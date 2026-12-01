@@ -4,6 +4,7 @@ use chrono::{DateTime, Duration, Utc};
 // A provider can keep a delayed kickoff marked "scheduled" and then report it
 // live well after the nominal time. The observation still needs a fresh
 // scheduled baseline, but the kickoff age alone must not swallow the alert.
+const START_EARLY_MINUTES: i64 = 5;
 const START_GRACE_MINUTES: i64 = 30;
 
 fn date(value: &str) -> Option<DateTime<Utc>> {
@@ -82,7 +83,7 @@ pub fn plan(snapshot: &mut Snapshot, now: DateTime<Utc>) -> Vec<(String, String)
         let subscribed = preference.is_some_and(|p| p.enabled);
         let followed = snapshot.settings.favorites.contains(&m.home.id)
             || snapshot.settings.favorites.contains(&m.away.id);
-        let eligible = preference.map(|p| p.enabled).unwrap_or(followed);
+        let override_eligible = preference.map(|p| p.enabled).unwrap_or(followed);
         let previous = snapshot.alert_baselines.get(&m.id);
         let fresh = previous
             .filter(|p| !p.priming)
@@ -96,7 +97,7 @@ pub fn plan(snapshot: &mut Snapshot, now: DateTime<Utc>) -> Vec<(String, String)
         let previous_reminder = previous.and_then(|p| p.reminder_kickoff.clone());
         let mut planned_reminder_kickoff = previous_reminder.clone();
         let name = format!("{} vs {}", m.home.name, m.away.name);
-        if eligible {
+        if override_eligible {
             let within_reminder_window = m.status == "scheduled"
                 && kickoff.is_some_and(|k| {
                     k > now
@@ -119,7 +120,11 @@ pub fn plan(snapshot: &mut Snapshot, now: DateTime<Utc>) -> Vec<(String, String)
                     if sent {
                         snapshot.sent_notifications.retain(|id| id != &reminder_id);
                     }
-                    alerts.push((reminder_id, format!("{name} kicks off soon")));
+                    let mins = kickoff
+                        .map(|k| ((k - now).num_seconds() + 59) / 60)
+                        .unwrap_or(snapshot.settings.reminder_minutes as i64)
+                        .max(1);
+                    alerts.push((reminder_id, format!("Kick-off in {mins} min · {name}")));
                 }
                 // Record the kickoff only once a reminder is allowed. Recording it
                 // while reminders are disabled would silently consume the current
@@ -129,20 +134,23 @@ pub fn plan(snapshot: &mut Snapshot, now: DateTime<Utc>) -> Vec<(String, String)
             // First/unconfirmed observations establish a baseline. A subscription
             // armed from a recent confirmed score keeps watching the next change.
             if let Some(previous) = previous.filter(|_| fresh) {
+                let in_start_window = kickoff.is_some_and(|k| {
+                    now >= k - Duration::minutes(START_EARLY_MINUTES)
+                        && now - k <= Duration::minutes(START_GRACE_MINUTES)
+                });
                 if (subscribed || snapshot.settings.starts)
                     && m.status == "live"
                     && previous.status == "scheduled"
-                    && kickoff.is_some_and(|k| {
-                        now >= k && now - k <= Duration::minutes(START_GRACE_MINUTES)
-                    })
+                    && in_start_window
                 {
-                    alerts.push((format!("{}:start", m.id), format!("{name} is underway")));
+                    alerts.push((
+                        format!("{}:start", m.id),
+                        format!("Kick-off · {name} is underway"),
+                    ));
                 }
                 let goal_baseline = if previous.status == "scheduled" {
                     matches!(m.status.as_str(), "live" | "halftime" | "suspended")
-                        && kickoff.is_some_and(|k| {
-                            now >= k && now - k <= Duration::minutes(START_GRACE_MINUTES)
-                        })
+                        && in_start_window
                 } else {
                     matches!(previous.status.as_str(), "live" | "halftime" | "suspended")
                         && previous.home.is_some()
@@ -162,12 +170,57 @@ pub fn plan(snapshot: &mut Snapshot, now: DateTime<Utc>) -> Vec<(String, String)
                 {
                     if let (Some(home), Some(away)) = (m.home_score, m.away_score) {
                         if u64::from(home) + u64::from(away) > previous.high_water {
+                            let prev_home = previous.home.unwrap_or(0);
+                            let prev_away = previous.away.unwrap_or(0);
+                            let detail = m.detail.trim();
+                            let clock = if m.status == "live" && !detail.is_empty() {
+                                format!(" ({detail})")
+                            } else {
+                                String::new()
+                            };
+                            let prefix = if home > prev_home && away == prev_away {
+                                format!("GOAL {}!", m.home.name)
+                            } else if away > prev_away && home == prev_home {
+                                format!("GOAL {}!", m.away.name)
+                            } else {
+                                "GOAL!".into()
+                            };
                             alerts.push((
                                 format!("{}:score:{home}:{away}", m.id),
-                                format!("{name} · {home}–{away}"),
+                                format!(
+                                    "{prefix} {} {home}–{away} {}{clock}",
+                                    m.home.name, m.away.name
+                                ),
                             ));
                         }
                     }
+                }
+            }
+        }
+        if let Some(previous) = previous.filter(|_| fresh) {
+            if override_eligible
+                && snapshot.settings.full_time
+                && fresh_score
+                && m.status == "fulltime"
+                && matches!(
+                    previous.status.as_str(),
+                    "scheduled" | "live" | "halftime" | "suspended"
+                )
+                && m.detail != crate::provider::FORFEIT_DETAIL
+            {
+                if let (Some(home), Some(away)) = (m.home_score, m.away_score) {
+                    let suffix = match m.shootout {
+                        Some(s) => format!(" (PEN {}–{})", s.home, s.away),
+                        None if m.detail.eq_ignore_ascii_case("AET") => " (AET)".into(),
+                        _ => String::new(),
+                    };
+                    alerts.push((
+                        format!("{}:fulltime", m.id),
+                        format!(
+                            "Full-time · {} {home}–{away} {}{suffix}",
+                            m.home.name, m.away.name
+                        ),
+                    ));
                 }
             }
         }
@@ -266,6 +319,46 @@ mod tests {
         s.matches[0].home_score = Some(3);
         assert!(plan(&mut s, at).is_empty());
     }
+    #[test]
+    fn rich_goal_reminder_and_fulltime_notifications() {
+        let mut s = fixture();
+        subscribe(&mut s, true);
+        s.settings.full_time = true;
+        let reminder = plan(&mut s, now());
+        assert_eq!(reminder.len(), 1);
+        assert!(reminder[0].1.contains("Kick-off in 10 min"));
+        s.matches[0].status = "live".into();
+        s.matches[0].detail = "62'".into();
+        plan(&mut s, now() + Duration::minutes(20));
+        s.matches[0].home_score = Some(1);
+        let goal = plan(&mut s, now() + Duration::minutes(21));
+        assert_eq!(goal.len(), 1);
+        assert!(goal[0]
+            .1
+            .starts_with(&format!("GOAL {}!", s.matches[0].home.name)));
+        assert!(goal[0].1.contains("(62')"));
+        s.matches[0].status = "fulltime".into();
+        s.matches[0].detail = "FT".into();
+        let ft = plan(&mut s, now() + Duration::minutes(22));
+        assert_eq!(ft.len(), 1);
+        assert_eq!(ft[0].0, "match-1:fulltime");
+        assert!(ft[0].1.starts_with("Full-time · "));
+    }
+
+    #[test]
+    fn a_muted_match_suppresses_a_followed_club_fulltime_result() {
+        let mut s = fixture();
+        s.settings.favorites.push(s.matches[0].home.id.clone());
+        s.settings.full_time = true;
+        subscribe(&mut s, false);
+        plan(&mut s, now());
+        s.matches[0].status = "live".into();
+        plan(&mut s, now() + Duration::minutes(20));
+        s.matches[0].status = "fulltime".into();
+        s.matches[0].detail = "FT".into();
+        assert!(plan(&mut s, now() + Duration::minutes(21)).is_empty());
+    }
+
     #[test]
     fn a_rescheduled_match_can_remind_again_but_duplicate_kickoffs_do_not() {
         let mut s = fixture();
@@ -373,6 +466,41 @@ mod tests {
         assert!(!plan(&mut s, now() + Duration::minutes(3))
             .iter()
             .any(|(id, _)| id.contains(":score:")));
+    }
+
+    #[test]
+    fn a_fresh_scheduled_to_fulltime_jump_still_plans_the_final_score() {
+        let mut s = fixture();
+        s.matches[0].kickoff = (now() - Duration::minutes(100)).to_rfc3339();
+        s.matches[0].home_score = None;
+        s.matches[0].away_score = None;
+        s.settings.full_time = true;
+        subscribe(&mut s, true);
+        plan(&mut s, now());
+        s.matches[0].status = "fulltime".into();
+        s.matches[0].detail = "FT".into();
+        s.matches[0].home_score = Some(1);
+        s.matches[0].away_score = Some(0);
+        let alerts = plan(&mut s, now() + Duration::minutes(1));
+        assert_eq!(alerts.len(), 1);
+        assert_eq!(alerts[0].0, "match-1:fulltime");
+        assert!(alerts[0].1.contains("1–0"));
+    }
+
+    #[test]
+    fn a_cold_scheduled_baseline_does_not_replay_a_fulltime_result() {
+        let mut s = fixture();
+        s.matches[0].kickoff = (now() - Duration::minutes(100)).to_rfc3339();
+        s.matches[0].home_score = None;
+        s.matches[0].away_score = None;
+        s.settings.favorites.push(s.matches[0].home.id.clone());
+        s.settings.full_time = true;
+        plan(&mut s, now() - Duration::hours(3));
+        s.matches[0].status = "fulltime".into();
+        s.matches[0].detail = "FT".into();
+        s.matches[0].home_score = Some(1);
+        s.matches[0].away_score = Some(0);
+        assert!(plan(&mut s, now()).is_empty());
     }
 
     #[test]
@@ -550,5 +678,21 @@ mod tests {
                 "{condition}"
             );
         }
+    }
+
+    #[test]
+    fn slightly_early_kickoff_still_alerts_start_and_first_goal() {
+        let mut s = fixture();
+        s.matches[0].kickoff = (now() + Duration::minutes(1)).to_rfc3339();
+        s.matches[0].home_score = None;
+        s.matches[0].away_score = None;
+        subscribe(&mut s, true);
+        plan(&mut s, now());
+        s.matches[0].status = "live".into();
+        s.matches[0].home_score = Some(1);
+        s.matches[0].away_score = Some(0);
+        let alerts = plan(&mut s, now() + Duration::seconds(30));
+        assert!(alerts.iter().any(|(id, _)| id == "match-1:start"));
+        assert!(alerts.iter().any(|(id, _)| id == "match-1:score:1:0"));
     }
 }

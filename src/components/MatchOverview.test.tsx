@@ -95,14 +95,46 @@ it('shows structured incidents instead of repeating the scorer list and excludes
   expect(screen.queryByText('Keeper')).toBeNull();
 });
 
-it('keeps statistics and repeated navigation out of Overview', () => {
-  const { container } = show(base, {
+it('shows a compact headline stats snapshot in Overview for live/completed matches', () => {
+  show(base, {
     ...data,
     statistics: [{ teamId: base.home.id, name: 'totalShots', label: 'Shots', value: '12' }],
   });
-  expect(container.querySelector('.overview-snapshot')).toBeNull();
-  expect(screen.queryByText('Shots')).toBeNull();
-  expect(screen.queryByRole('button')).toBeNull();
+  expect(screen.getByRole('region', { name: 'Key stats snapshot' })).toBeTruthy();
+  expect(screen.getByText('Shots')).toBeTruthy();
+  expect(screen.getByText('12')).toBeTruthy();
+});
+
+it('names the side that out-finished its chances instead of averaging both teams', () => {
+  show(
+    { ...base, status: 'fulltime', homeScore: 2, awayScore: 2 },
+    {
+      ...data,
+      statistics: [
+        { teamId: base.home.id, name: 'expectedGoals', label: 'Expected goals', value: '1.93' },
+        { teamId: base.away.id, name: 'expectedGoals', label: 'Expected goals', value: '1.10' },
+      ],
+    },
+  );
+  const story = document.querySelector('.overview-story')?.textContent ?? '';
+  expect(story).toContain(`${base.home.name} created the better openings`);
+  expect(story).toContain(`${base.away.name} finished above their chances (+0.90 xG)`);
+  expect(story).not.toMatch(/matched the chances|outran the chances/);
+});
+
+it('does not claim an over-performance when both sides finish within half a goal of their xG', () => {
+  show(
+    { ...base, status: 'fulltime', homeScore: 1, awayScore: 0 },
+    {
+      ...data,
+      statistics: [
+        { teamId: base.home.id, name: 'expectedGoals', label: 'Expected goals', value: '1.20' },
+        { teamId: base.away.id, name: 'expectedGoals', label: 'Expected goals', value: '0.80' },
+      ],
+    },
+  );
+  const story = document.querySelector('.overview-story')?.textContent ?? '';
+  expect(story).toContain('Neither side out-finished its chances');
 });
 
 it('includes red cards as compact incidents rather than commentary paragraphs', () => {
@@ -167,7 +199,7 @@ it('lists competition, broadcast, referee, weather and attendance rows in order 
     'Stadium',
     'Broadcast',
     'Referee',
-    'Kick-off weather',
+    'Weather',
     'Attendance',
   ]);
   expect(within(info).getByText('Premier League')).toBeTruthy();

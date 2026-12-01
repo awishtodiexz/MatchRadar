@@ -29,7 +29,7 @@ fn view(s: &Snapshot) -> Results {
     let mut leagues = HashMap::new();
     for league in Competition::ALL {
         let status = s.league_status.get(league.slug());
-        let legacy = league == Competition::PremierLeague;
+        let legacy = league == Competition::PremierLeague && s.league_status.is_empty();
         let (updated_at, error) = match status {
             Some(status) => (
                 status.recent_updated_at.clone(),
@@ -59,7 +59,7 @@ fn view(s: &Snapshot) -> Results {
 }
 fn timestamps(s: &Snapshot, league: Competition) -> (Option<String>, Option<String>) {
     let status = s.league_status.get(league.slug());
-    let legacy = league == Competition::PremierLeague;
+    let legacy = league == Competition::PremierLeague && s.league_status.is_empty();
     match status {
         Some(status) => (
             status.recent_updated_at.clone(),
@@ -190,6 +190,17 @@ fn apply_league(
     }
     refresh_aggregates(s);
 }
+fn record_save_error(s: &mut Snapshot, leagues: &[Competition], error: &str) {
+    let message = format!("Results cache could not be saved: {error}");
+    for &league in leagues {
+        let status = s.league_status.entry(league.slug().into()).or_default();
+        status.recent_error = Some(match status.recent_error.take() {
+            Some(existing) if !existing.is_empty() => format!("{existing}; {message}"),
+            _ => message.clone(),
+        });
+    }
+    refresh_aggregates(s);
+}
 #[tauri::command]
 pub async fn get_recent_results(
     app: tauri::AppHandle,
@@ -241,13 +252,15 @@ pub async fn get_recent_results(
         let mut s = state.snapshot.lock().map_err(|e| e.to_string())?;
         {
             let mut next = s.clone();
+            let mut updated = Vec::new();
             for (league, outcome, confirmed_at) in outcomes {
+                updated.push(league);
                 apply_league(&mut next, league, outcome, confirmed_at);
             }
             let saved = write_snapshot(&state, &next);
             *s = next;
             if let Err(e) = saved {
-                s.recent_error = Some(format!("Results cache could not be saved: {e}"));
+                record_save_error(&mut s, &updated, &e);
             }
         }
     }
@@ -618,5 +631,23 @@ mod tests {
                 .shootout,
             Some(crate::model::Shootout { home: 4, away: 3 })
         );
+    }
+
+    #[test]
+    fn save_error_populates_per_league_results_error() {
+        let mut s = Snapshot::default();
+        record_save_error(&mut s, &[Competition::ChampionsLeague], "disk full");
+        let results = view(&s);
+        assert!(results.leagues[Competition::ChampionsLeague.slug()]
+            .error
+            .as_deref()
+            .is_some_and(|e| e.contains("disk full")));
+        assert!(results.leagues[Competition::PremierLeague.slug()]
+            .error
+            .is_none());
+        assert!(results
+            .error
+            .as_deref()
+            .is_some_and(|e| e.contains("Champions League")));
     }
 }

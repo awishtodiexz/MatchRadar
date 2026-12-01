@@ -48,6 +48,8 @@ pub struct Statistic {
 pub struct Player {
     team_id: String,
     name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    short_name: Option<String>,
     position: String,
     starter: bool,
     #[serde(default)]
@@ -197,7 +199,6 @@ pub struct Details {
     pub stale: bool,
 }
 impl Details {
-    #[allow(dead_code)]
     pub fn content_eq(&self, other: &Self) -> bool {
         self.match_id == other.match_id
             && self.match_state == other.match_state
@@ -225,8 +226,21 @@ impl Details {
             && self.coaches == other.coaches
     }
 }
+fn strip_controls(value: &str, limit: usize) -> String {
+    value
+        .chars()
+        .filter_map(|c| {
+            if c.is_control() {
+                matches!(c, '\n' | '\r' | '\t').then_some(' ')
+            } else {
+                Some(c)
+            }
+        })
+        .take(limit)
+        .collect()
+}
 fn text(v: &Value, key: &str) -> String {
-    v[key].as_str().unwrap_or("").chars().take(500).collect()
+    strip_controls(v[key].as_str().unwrap_or(""), 500)
 }
 fn clean_text(v: &Value, limit: usize) -> Option<String> {
     v.as_str()
@@ -450,13 +464,27 @@ fn standing_rows(v: &Value, team_ids: &[String]) -> Vec<Standing> {
     }
     rows
 }
-fn commentary_kind(body: &str) -> &'static str {
+fn resolved_event_kind(kind: String, body: &str) -> String {
     let text = body.to_ascii_lowercase();
+    if text.starts_with("second half ends") {
+        "end-regular-time".into()
+    } else if text.starts_with("own goal by") || text.starts_with("goal! own goal by") {
+        "own-goal".into()
+    } else if matches!(kind.as_str(), "" | "aerial") && text.contains(") wins a free kick") {
+        "free-kick".into()
+    } else if kind.is_empty() {
+        commentary_kind(&text).into()
+    } else {
+        kind
+    }
+}
+
+fn commentary_kind(text: &str) -> &'static str {
     if text.starts_with("lineups") {
         "pre-match"
     } else if text.starts_with("match ends") {
         "full-time"
-    } else if text.contains("half ends") {
+    } else if text.starts_with("first half ends") {
         "half-time"
     } else if text.contains("half begins") {
         "kickoff"
@@ -596,13 +624,57 @@ fn incident_reason(kind: &str, body: &str) -> Option<String> {
 fn event_team(team: &Value, by_name: &HashMap<String, String>) -> Option<String> {
     team["id"]
         .as_str()
+        .map(|id| strip_controls(id, 128))
         .filter(|id| !id.is_empty())
-        .map(str::to_owned)
         .or_else(|| {
             team["displayName"]
                 .as_str()
                 .and_then(|name| by_name.get(name).cloned())
         })
+}
+
+fn incident_team(
+    team: &Value,
+    by_name: &HashMap<String, String>,
+    kind: &str,
+    body: &str,
+) -> Option<String> {
+    event_team(team, by_name).or_else(|| {
+        let canonical = |name: &str| name.to_lowercase().replace(" & ", " and ");
+        let described = if kind == "own-goal" || scoring_kind(kind) {
+            scorer_from_text(body).map(|(_, team)| team)
+        } else if kind == "substitution" {
+            body.strip_prefix("Substitution, ")
+                .and_then(|text| text.split_once(". "))
+                .map(|(team, _)| team.to_owned())
+        } else if kind == "free-kick" || (kind.starts_with("shot-") && body.starts_with("Attempt "))
+        {
+            body.split_once(" (")
+                .and_then(|(_, text)| text.split_once(')'))
+                .map(|(team, _)| team.to_owned())
+        } else {
+            None
+        };
+        let candidates: HashSet<_> = by_name
+            .iter()
+            .filter(|(name, _)| match &described {
+                Some(team) => canonical(name) == canonical(team),
+                None => body.contains(&format!("({name})")),
+            })
+            .map(|(_, id)| id.clone())
+            .collect();
+        if candidates.len() != 1 {
+            return None;
+        }
+        let identified = candidates.into_iter().next()?;
+        if kind == "own-goal" {
+            let sides: HashSet<_> = by_name.values().collect();
+            return (sides.len() == 2)
+                .then(|| sides.into_iter().find(|id| **id != identified).cloned())
+                .flatten();
+        }
+        Some(identified)
+    })
 }
 
 fn commentary_period(body: &str, display: &str, seconds: f64) -> Option<u64> {
@@ -682,10 +754,10 @@ fn add_substitution(
     rows.push((
         seconds,
         Substitution {
-            team_id,
-            player_in,
-            player_out,
-            minute,
+            team_id: strip_controls(&team_id, 128),
+            player_in: strip_controls(&player_in, 200),
+            player_out: strip_controls(&player_out, 200),
+            minute: strip_controls(&minute, 50),
         },
     ));
 }
@@ -753,12 +825,12 @@ fn add_scorer(
     rows.push((
         seconds,
         Scorer {
-            team_id,
-            team_name,
-            name: name.chars().take(120).collect(),
-            minute,
+            team_id: strip_controls(&team_id, 128),
+            team_name: strip_controls(&team_name, 200),
+            name: strip_controls(&name, 120),
+            minute: strip_controls(&minute, 50),
             own_goal: lower.contains("own goal"),
-            penalty: lower.contains("penalty"),
+            penalty: lower.contains("penalty") && !lower.contains("own goal"),
         },
     ));
 }
@@ -843,13 +915,8 @@ pub fn normalize(v: &Value, id: &str, league: Competition) -> Result<Details, St
     let mut seen_substitutions = HashSet::new();
     for e in array(&v["keyEvents"]).iter().take(1000) {
         let eid = text(e, "id");
-        let kind = text(&e["type"], "type");
-        let body = e["text"]
-            .as_str()
-            .unwrap_or("")
-            .chars()
-            .take(2000)
-            .collect::<String>();
+        let body = strip_controls(e["text"].as_str().unwrap_or(""), 2000);
+        let kind = resolved_event_kind(text(&e["type"], "type"), &body);
         let Some(seconds) = e["clock"]["value"]
             .as_f64()
             .filter(|n| n.is_finite() && *n >= 0.0)
@@ -865,7 +932,7 @@ pub fn normalize(v: &Value, id: &str, league: Competition) -> Result<Details, St
         if eid.is_empty() || body.is_empty() {
             continue;
         }
-        let team_id = event_team(&e["team"], &team_by_name);
+        let team_id = incident_team(&e["team"], &team_by_name, &kind, &body);
         let shootout = e["shootout"].as_bool() == Some(true) || period == 5;
         if !shootout
             && !non_goal_event(&kind, &body)
@@ -919,9 +986,7 @@ pub fn normalize(v: &Value, id: &str, league: Competition) -> Result<Details, St
                     reason: incident_reason(&kind, &body),
                     kind,
                     participants: event_participants(e, &body),
-                    short_text: e["shortText"]
-                        .as_str()
-                        .map(|s| s.chars().take(160).collect()),
+                    short_text: e["shortText"].as_str().map(|s| strip_controls(s, 160)),
                     text: body,
                     team_id,
                 },
@@ -938,31 +1003,36 @@ pub fn normalize(v: &Value, id: &str, league: Competition) -> Result<Details, St
         } else {
             text(&play["type"], "type")
         };
-        let body = play["text"]
-            .as_str()
-            .filter(|s| !s.is_empty())
-            .or_else(|| entry["text"].as_str())
-            .unwrap_or("")
-            .chars()
-            .take(2000)
-            .collect::<String>();
+        let body = strip_controls(
+            play["text"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .or_else(|| entry["text"].as_str())
+                .unwrap_or(""),
+            2000,
+        );
         if body.is_empty() {
             continue;
         }
-        if kind.is_empty() {
-            kind = commentary_kind(&body).into();
-        }
+        kind = resolved_event_kind(kind, &body);
         let raw_period = play["period"]["number"]
             .as_u64()
             .or_else(|| entry["time"]["period"].as_u64());
         let shootout = play["shootout"].as_bool() == Some(true)
             || entry["shootout"].as_bool() == Some(true)
             || raw_period == Some(5);
-        let mut seconds = play["clock"]["value"]
+        let play_seconds = play["clock"]["value"]
             .as_f64()
-            .or_else(|| entry["time"]["value"].as_f64())
-            .filter(|n| n.is_finite() && *n >= 0.0)
-            .unwrap_or(0.0);
+            .filter(|n| n.is_finite() && *n >= 0.0);
+        let entry_seconds = entry["time"]["value"]
+            .as_f64()
+            .filter(|n| n.is_finite() && *n >= 0.0);
+        let mut seconds = match (play_seconds, entry_seconds) {
+            (Some(a), Some(b)) => a.max(b),
+            (Some(a), None) => a,
+            (None, Some(b)) => b,
+            (None, None) => 0.0,
+        };
         let mut minute = if text(&play["clock"], "displayValue").is_empty() {
             text(&entry["time"], "displayValue")
         } else {
@@ -980,11 +1050,6 @@ pub fn normalize(v: &Value, id: &str, league: Competition) -> Result<Details, St
                 }
                 "full-time" => {
                     minute = "FT".into();
-                    seconds = events
-                        .values()
-                        .map(|entry: &SequencedEvent| entry.event.seconds)
-                        .fold(5400.0, f64::max)
-                        + 1.0;
                 }
                 _ => continue,
             }
@@ -1017,21 +1082,7 @@ pub fn normalize(v: &Value, id: &str, league: Competition) -> Result<Details, St
         if eid == "c-" || (!events.contains_key(&eid) && !seen_text.insert(text_key.clone())) {
             continue;
         }
-        let team_id = event_team(&play["team"], &team_by_name).or_else(|| {
-            let candidates: HashSet<_> = team_by_name
-                .iter()
-                .filter(|(name, _)| {
-                    body.contains(&format!("({name})"))
-                        || body.starts_with(&format!("Substitution, {name}."))
-                })
-                .map(|(_, id)| id.clone())
-                .collect();
-            if candidates.len() == 1 {
-                candidates.into_iter().next()
-            } else {
-                None
-            }
-        });
+        let team_id = incident_team(&play["team"], &team_by_name, &kind, &body);
         if !shootout
             && !non_goal_event(&kind, &body)
             && (scoring_kind(&kind) || (kind == "commentary" && body.starts_with("Goal!")))
@@ -1075,6 +1126,9 @@ pub fn normalize(v: &Value, id: &str, league: Competition) -> Result<Details, St
             if body.chars().count() > existing.event.text.chars().count() {
                 existing.event.text = body.clone();
             }
+            if seconds > existing.event.seconds {
+                existing.event.seconds = seconds;
+            }
             if existing.event.reason.is_none() {
                 existing.event.reason = incident_reason(&kind, &body);
             }
@@ -1105,9 +1159,7 @@ pub fn normalize(v: &Value, id: &str, league: Competition) -> Result<Details, St
                     reason: incident_reason(&kind, &body),
                     kind,
                     participants: event_participants(play, &body),
-                    short_text: play["shortText"]
-                        .as_str()
-                        .map(|s| s.chars().take(160).collect()),
+                    short_text: play["shortText"].as_str().map(|s| strip_controls(s, 160)),
                     text: body,
                     team_id,
                 },
@@ -1116,6 +1168,52 @@ pub fn normalize(v: &Value, id: &str, league: Competition) -> Result<Details, St
         );
     }
     let mut events: Vec<_> = events.into_values().collect();
+    let ended_periods: HashSet<u64> = events
+        .iter()
+        .filter(|entry| {
+            matches!(
+                entry.event.kind.as_str(),
+                "end-regular-time" | "end-extra-time" | "end-match"
+            )
+        })
+        .map(|entry| entry.event.period)
+        .collect();
+    let max_period = events
+        .iter()
+        .map(|entry| entry.event.period)
+        .max()
+        .unwrap_or(0);
+    events.retain(|entry| {
+        !(entry.event.kind == "full-time"
+            && entry.event.minute == "FT"
+            && ended_periods.contains(&entry.event.period))
+    });
+    let status = &v["header"]["competitions"][0]["status"];
+    let final_period = status["period"]
+        .as_u64()
+        .unwrap_or(max_period)
+        .max(max_period);
+    for entry in &mut events {
+        if status["type"]["state"] == "post"
+            && entry.event.period == final_period
+            && matches!(
+                entry.event.kind.as_str(),
+                "end-regular-time" | "end-extra-time" | "end-match"
+            )
+        {
+            entry.event.kind = "full-time".into();
+        }
+    }
+    let max_seconds = events
+        .iter()
+        .filter(|entry| !(entry.event.kind == "full-time" && entry.event.minute == "FT"))
+        .map(|entry| entry.event.seconds)
+        .fold(5400.0, f64::max);
+    for entry in &mut events {
+        if entry.event.kind == "full-time" && entry.event.minute == "FT" {
+            entry.event.seconds = max_seconds + 1.0;
+        }
+    }
     events.sort_by(|a, b| {
         a.event
             .period
@@ -1140,12 +1238,14 @@ pub fn normalize(v: &Value, id: &str, league: Competition) -> Result<Details, St
             .then(a.1.name.cmp(&b.1.name))
             .then(a.1.team_id.cmp(&b.1.team_id))
     });
+    scorer_rows.truncate(50);
     let scorers = scorer_rows.into_iter().map(|(_, scorer)| scorer).collect();
     substitution_rows.sort_by(|a, b| {
         a.0.total_cmp(&b.0)
             .then(a.1.minute.cmp(&b.1.minute))
             .then(a.1.player_in.cmp(&b.1.player_in))
     });
+    substitution_rows.truncate(40);
     let substitutions = substitution_rows
         .into_iter()
         .map(|(_, substitution)| substitution)
@@ -1160,10 +1260,10 @@ pub fn normalize(v: &Value, id: &str, league: Competition) -> Result<Details, St
             for s in array(&t["statistics"]).iter().take(40) {
                 if let Some(value) = s["displayValue"].as_str() {
                     statistics.push(Statistic {
-                        team_id: text(&t["team"], "id"),
+                        team_id: strip_controls(t["team"]["id"].as_str().unwrap_or(""), 128),
                         name: text(s, "name"),
                         label: text(s, "label"),
-                        value: value.chars().take(50).collect(),
+                        value: strip_controls(value, 50),
                     });
                 }
             }
@@ -1198,14 +1298,10 @@ pub fn normalize(v: &Value, id: &str, league: Competition) -> Result<Details, St
     }
     let mut formations = HashMap::new();
     for t in array(&v["rosters"]).iter().take(2) {
-        let team_id = text(&t["team"], "id");
-        if let Some(formation) = t["formation"]
-            .as_str()
-            .map(str::trim)
-            .filter(|value| !value.is_empty() && value.chars().count() <= 20)
-        {
+        let team_id = strip_controls(t["team"]["id"].as_str().unwrap_or(""), 128);
+        if let Some(formation) = clean_text(&t["formation"], 20) {
             if !team_id.is_empty() {
-                formations.insert(team_id.clone(), formation.to_string());
+                formations.insert(team_id.clone(), formation);
             }
         }
         for p in array(&t["roster"]).iter().take(40) {
@@ -1225,6 +1321,7 @@ pub fn normalize(v: &Value, id: &str, league: Competition) -> Result<Details, St
             players.push(Player {
                 team_id: team_id.clone(),
                 name,
+                short_name: clean_text(&p["athlete"]["shortName"], 100),
                 position: text(&p["position"], "abbreviation"),
                 starter: p["starter"].as_bool().unwrap_or(false),
                 jersey,
@@ -1264,7 +1361,7 @@ pub fn normalize(v: &Value, id: &str, league: Competition) -> Result<Details, St
         .map(|n| n as u32);
     let mut form = HashMap::new();
     for team in array(&v["lastFiveGames"]).iter().take(2) {
-        let team_id = text(&team["team"], "id");
+        let team_id = strip_controls(team["team"]["id"].as_str().unwrap_or(""), 128);
         if team_id.is_empty() {
             continue;
         }
@@ -1280,11 +1377,8 @@ pub fn normalize(v: &Value, id: &str, league: Competition) -> Result<Details, St
                 let at_home = text(game, "atVs") == "vs";
                 Some(FormGame {
                     opponent: opponent.chars().take(100).collect(),
-                    opponent_id: text(&game["opponent"], "id"),
-                    score: form_score(game, &result, at_home)
-                        .chars()
-                        .take(20)
-                        .collect(),
+                    opponent_id: strip_controls(game["opponent"]["id"].as_str().unwrap_or(""), 128),
+                    score: strip_controls(&form_score(game, &result, at_home), 20),
                     result,
                     at_home,
                     date: game["gameDate"]
@@ -1305,7 +1399,7 @@ pub fn normalize(v: &Value, id: &str, league: Competition) -> Result<Details, St
     let mut leaders = Vec::new();
     let mut seen_leaders = HashSet::new();
     for team in array(&v["leaders"]).iter().take(2) {
-        let team_id = text(&team["team"], "id");
+        let team_id = strip_controls(team["team"]["id"].as_str().unwrap_or(""), 128);
         if team_id.is_empty() {
             continue;
         }

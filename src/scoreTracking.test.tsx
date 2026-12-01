@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render } from '@testing-library/react';
-import App, { trackScores } from './App';
+import App from './App';
+import { trackScores } from './scoreTracking';
 import { mockSnapshot } from './test-fixtures/fixtures';
 import { useApp } from './store';
 import type { Match } from './types';

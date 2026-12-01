@@ -2,6 +2,7 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 import { MatchEvents } from './MatchEvents';
+import { teamCode } from '../teams';
 import { mockMatches } from '../test-fixtures/fixtures';
 import type { MatchSummary } from '../useMatchSummary';
 
@@ -38,16 +39,16 @@ it('shows verified running and period scores only when goal events reconcile wit
     <MatchEvents match={{ ...match, homeScore: 1, awayScore: 0 }} events={[goal]} />,
   );
   expect(container.querySelector('.incident-score')?.textContent).toBe('1–0');
-  expect(screen.getByLabelText('Period score').textContent).toBe('1–0');
+  expect(screen.getByText('HT · 1–0')).toBeTruthy();
   unmount();
   const incomplete = render(<MatchEvents match={{ ...match, homeScore: 2, awayScore: 0 }} events={[goal]} />);
   expect(incomplete.container.querySelector('.incident-score')).toBeNull();
-  expect(screen.queryByLabelText('Period score')).toBeNull();
+  expect(screen.queryByText(/HT ·/)).toBeNull();
 });
 it('supports chronological commentary without shortening its provider description', () => {
   const text = 'Full provider text. '.repeat(40);
   render(<MatchEvents match={match} events={[{ ...events[2], text }, events[0]]} commentary newestFirst={false} />);
-  expect(screen.getAllByRole('listitem')[0].querySelector('p')?.textContent).toBe(text);
+  expect(screen.getAllByRole('listitem')[0].querySelector('p')?.textContent).toBe(text.trim());
 });
 it('does not duplicate the team code when commentary crest fallback text is needed', () => {
   const home = { ...match.home, id: 'unresolved-club' };
@@ -160,6 +161,7 @@ it("shows added time as 90+7' and labels the event team by crest rather than cod
     />,
   );
   expect(screen.getByText("90+7'")).toBeTruthy();
+  expect(screen.getByText(`Foul by ${teamCode(match.home)}`)).toBeTruthy();
   expect(container.querySelector('.event-team')?.getAttribute('aria-label')).toBe(match.home.name);
 });
 it('uses the committing side for a foul even when the provider tagged the fouled side', () => {
@@ -252,4 +254,69 @@ it('preserves backend order for events tied on period, minute and second', () =>
   expect(screen.getAllByRole('listitem').map((row) => row.querySelector('p')?.textContent)).toEqual(
     ids.map((id) => `Tied event ${id}`),
   );
+});
+
+it('deduplicates synthetic FT rows when regular-time end already exists and keeps standalone FT last', () => {
+  const cached: MatchSummary['events'] = [
+    {
+      id: 'red',
+      minute: "90'+1'",
+      period: 2,
+      seconds: 5400,
+      kind: 'red-card',
+      text: 'Red card in 90+1',
+      teamId: match.away.id,
+    },
+    {
+      id: 'c-ft',
+      minute: 'FT',
+      period: 2,
+      seconds: 5401,
+      kind: 'full-time',
+      text: 'Match ends, Home 2, Away 0.',
+      teamId: null,
+    },
+    {
+      id: 'shot',
+      minute: "90'+3'",
+      period: 2,
+      seconds: 5400,
+      kind: 'shot-blocked',
+      text: 'Blocked in 90+3',
+      teamId: match.home.id,
+    },
+    {
+      id: 'end',
+      minute: "90'+4'",
+      period: 2,
+      seconds: 5400,
+      kind: 'halftime',
+      text: 'Second Half ends, Home 2, Away 0.',
+      teamId: null,
+    },
+  ];
+  const { unmount } = render(
+    <MatchEvents match={{ ...match, status: 'fulltime' }} events={cached} commentary newestFirst />,
+  );
+  expect(screen.getAllByRole('listitem').map((row) => row.querySelector('p')?.textContent)).toEqual([
+    'Second Half ends, Home 2, Away 0.',
+    'Blocked in 90+3',
+    'Red card in 90+1',
+  ]);
+  expect(screen.getAllByText('Full-time')).toHaveLength(1);
+  unmount();
+
+  render(
+    <MatchEvents
+      match={{ ...match, status: 'fulltime' }}
+      events={cached.filter((event) => event.id !== 'end')}
+      commentary
+      newestFirst
+    />,
+  );
+  expect(screen.getAllByRole('listitem').map((row) => row.querySelector('p')?.textContent)).toEqual([
+    'Match ends, Home 2, Away 0.',
+    'Blocked in 90+3',
+    'Red card in 90+1',
+  ]);
 });

@@ -1,20 +1,51 @@
-import { useEffect, useId, useMemo, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore } from 'react';
 import type { ReactNode } from 'react';
-import { ArrowLeft } from 'lucide-react';
+import ArrowLeft from 'lucide-react/icons/arrow-left';
 import { crestCandidates, competitionLogoCandidates } from '../teams';
 import { useApp } from '../store';
 import type { Competition, Team } from '../types';
 
-const subscribeTheme = (notify: () => void) => {
-  const query = window.matchMedia?.('(prefers-color-scheme: light)');
-  query?.addEventListener('change', notify);
-  return () => query?.removeEventListener('change', notify);
+let schemeQuery: MediaQueryList | undefined;
+let schemeFactory: typeof window.matchMedia | undefined;
+let listeningSchemeQuery: MediaQueryList | undefined;
+const schemeListeners = new Set<() => void>();
+const notifySchemeListeners = () => {
+  for (const listener of schemeListeners) listener();
 };
-const systemTheme = (): 'light' | 'dark' =>
-  window.matchMedia?.('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+function colorSchemeQuery() {
+  const factory = window.matchMedia;
+  if (!factory) return undefined;
+  if (!schemeQuery || schemeFactory !== factory) {
+    schemeQuery = factory.call(window, '(prefers-color-scheme: light)');
+    schemeFactory = factory;
+  }
+  return schemeQuery;
+}
+const subscribeTheme = (notify: () => void) => {
+  const query = colorSchemeQuery();
+  if (!query) return () => {};
+  if (!listeningSchemeQuery) {
+    listeningSchemeQuery = query;
+    query.addEventListener('change', notifySchemeListeners);
+  }
+  schemeListeners.add(notify);
+  return () => {
+    schemeListeners.delete(notify);
+    if (!schemeListeners.size && listeningSchemeQuery) {
+      listeningSchemeQuery.removeEventListener('change', notifySchemeListeners);
+      listeningSchemeQuery = undefined;
+    }
+  };
+};
+const systemTheme = (): 'light' | 'dark' => (colorSchemeQuery()?.matches ? 'light' : 'dark');
 function useCrestTheme(): 'light' | 'dark' {
   const preference = useApp((state) => state.snapshot?.settings.theme ?? 'dark');
-  const system = useSyncExternalStore(subscribeTheme, systemTheme, systemTheme);
+  const subscribe = useCallback(
+    (notify: () => void) => (preference === 'system' ? subscribeTheme(notify) : () => {}),
+    [preference],
+  );
+  const read = useCallback(() => (preference === 'system' ? systemTheme() : preference), [preference]);
+  const system = useSyncExternalStore(subscribe, read, read);
   return preference === 'system' ? system : preference;
 }
 
@@ -22,16 +53,30 @@ export function Badge({ team, fallback = true }: { team: Team; fallback?: boolea
   const theme = useCrestTheme();
   const candidates = useMemo(() => crestCandidates(team, theme), [team, theme]);
   const [index, setIndex] = useState(0);
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   useEffect(() => setIndex(0), [team.id, team.logo, theme]);
   const src = candidates[index];
+  const loaded = src !== undefined && src === loadedSrc;
+  const initials = (team.short || team.name.slice(0, 3)).slice(0, 3).toUpperCase();
   // Keep the layout slot, but leave it blank when the caller already shows the code.
   if (!src && !fallback) return <span className="badge badge-blank" aria-hidden="true" />;
   return (
-    <span className={'badge ' + (src ? 'has-crest' : '')} aria-hidden="true">
+    <span className={'badge ' + (loaded || (src && !fallback) ? 'has-crest' : '')} aria-hidden="true">
       {src ? (
-        <img src={src} loading="lazy" decoding="async" onError={() => setIndex((i) => i + 1)} alt="" />
+        <>
+          {fallback && !loaded && <span>{initials}</span>}
+          <img
+            className={loaded ? 'is-loaded' : undefined}
+            src={src}
+            loading="lazy"
+            decoding="async"
+            onLoad={() => setLoadedSrc(src)}
+            onError={() => setIndex((i) => i + 1)}
+            alt=""
+          />
+        </>
       ) : (
-        <span>{(team.short || team.name.slice(0, 3)).slice(0, 3).toUpperCase()}</span>
+        <span>{initials}</span>
       )}
     </span>
   );
@@ -57,30 +102,53 @@ function ChampionsGlyph() {
   );
 }
 
+function AllCompetitionsGlyph() {
+  return (
+    <svg viewBox="0 0 32 32" aria-hidden="true">
+      <circle cx="16" cy="16" r="11" fill="none" stroke="currentColor" strokeWidth="1.8" />
+      <path
+        d="M5.5 12.5h21M5.5 19.5h21M16 5c-5.8 6.4-5.8 15.6 0 22M16 5c5.8 6.4 5.8 15.6 0 22"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
 // Official competition badges from the same ESPN CDN as club crests. The
 // inline glyph stays as the offline fallback.
 function CompetitionArt({ league }: { league: Competition }) {
   const theme = useCrestTheme();
   const candidates = useMemo(() => competitionLogoCandidates(league, theme), [league, theme]);
   const [index, setIndex] = useState(0);
+  const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   useEffect(() => setIndex(0), [league, theme]);
   const src = candidates[index];
-  if (!src) return league === 'championsLeague' ? <ChampionsGlyph /> : <LeagueGlyph />;
-  return <img src={src} alt="" decoding="async" onError={() => setIndex((i) => i + 1)} />;
+  const loaded = src !== undefined && src === loadedSrc;
+  const glyph = league === 'championsLeague' ? <ChampionsGlyph /> : <LeagueGlyph />;
+  if (!src) return glyph;
+  return (
+    <>
+      {!loaded && glyph}
+      <img
+        className={loaded ? 'is-loaded' : undefined}
+        src={src}
+        alt=""
+        decoding="async"
+        onLoad={() => setLoadedSrc(src)}
+        onError={() => setIndex((i) => i + 1)}
+      />
+    </>
+  );
 }
 
 export function CompetitionMark({ league }: { league: Competition | 'both' }) {
   if (league === 'both')
     return (
-      <span className="league-mark both-mark" role="img" aria-label="Premier League and Champions League">
-        <span className="mark-pair" aria-hidden="true">
-          <span className="league-mark">
-            <CompetitionArt league="premierLeague" />
-          </span>
-          <span className="league-mark">
-            <CompetitionArt league="championsLeague" />
-          </span>
-        </span>
+      <span className="league-mark both-mark" role="img" aria-label="All competitions">
+        <AllCompetitionsGlyph />
       </span>
     );
   return (

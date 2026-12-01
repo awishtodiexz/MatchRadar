@@ -16,8 +16,11 @@ async function load(snapshot: Snapshot) {
   useApp.setState({ snapshot, loading: false, error: null });
   await useApp.getState().load();
 }
-const premierValue = (name: string) =>
-  screen.getByRole('button', { name: new RegExp(`Competition: ${name}.*Change competition`) });
+const compTrigger = () => screen.getByRole('button', { name: /^Competition:/ });
+const selectCompetition = (name: 'Premier League' | 'Champions League' | 'All competitions') => {
+  fireEvent.click(compTrigger());
+  fireEvent.click(screen.getByRole('option', { name: new RegExp(`^${name}`) }));
+};
 
 beforeEach(async () => {
   await load(structuredClone(mockSnapshotWithUcl));
@@ -27,33 +30,29 @@ afterEach(cleanup);
 describe('competition selector', () => {
   it('defaults to the Premier League and hides Champions League fixtures', () => {
     render(<App />);
-    expect(premierValue('Premier League')).toBeTruthy();
+    expect(compTrigger().textContent).toContain('Premier League');
     expect(screen.queryByRole('button', { name: /Match details:.*Real Madrid.*Bayern Munich/ })).toBeNull();
-    expect(screen.getByLabelText(/Premier League: 4 live matches/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Live' }).textContent).toContain('4');
   });
 
   it('switches to Champions League and persists the choice optimistically', async () => {
     render(<App />);
-    fireEvent.click(premierValue('Premier League'));
-    fireEvent.click(screen.getByRole('option', { name: /^Champions League/ }));
-    await waitFor(() => expect(premierValue('Champions League')).toBeTruthy());
+    selectCompetition('Champions League');
+    await waitFor(() => expect(compTrigger().textContent).toContain('Champions League'));
     expect(screen.getByRole('button', { name: /Match details:.*Real Madrid.*Bayern Munich/ })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /Match details:.*Arsenal.*Chelsea/ })).toBeNull();
     expect(useApp.getState().snapshot?.settings.competitionView).toBe('championsLeague');
-    expect(screen.getByLabelText(/Champions League: checking live status/)).toBeTruthy();
-    expect(screen.getByText('CHECKING LIVE', { exact: true })).toBeTruthy();
-    expect(screen.getByText('CONNECTING')).toBeTruthy();
+    expect(screen.getByText('Connecting…')).toBeTruthy();
   });
 
   it('keeps a failed Champions League score check unavailable instead of checking', async () => {
     const base = structuredClone(mockSnapshotWithUcl);
     await load({ ...base, leagueStatus: { 'uefa.champions': { scoreError: 'HTTP 503' } } });
     render(<App />);
-    fireEvent.click(premierValue('Premier League'));
-    fireEvent.click(screen.getByRole('option', { name: /^Champions League/ }));
-    expect(screen.getByLabelText(/Champions League: live status unavailable/)).toBeTruthy();
-    expect(screen.queryByText('CHECKING LIVE')).toBeNull();
-    expect(screen.getByText(/UPDATE FAILED/)).toBeTruthy();
+    selectCompetition('Champions League');
+    fireEvent.click(screen.getByRole('button', { name: 'Live' }));
+    expect(screen.getByText('Live status unavailable')).toBeTruthy();
+    expect(screen.getByText(/Offline · showing saved scores/)).toBeTruthy();
   });
 
   it('reports a confirmed quiet Champions League score check as no live matches', async () => {
@@ -65,46 +64,38 @@ describe('competition selector', () => {
       },
     });
     render(<App />);
-    fireEvent.click(premierValue('Premier League'));
-    fireEvent.click(screen.getByRole('option', { name: /^Champions League/ }));
-    expect(screen.getByLabelText(/Champions League: no confirmed live matches/)).toBeTruthy();
-    expect(screen.getByText('NO LIVE MATCHES', { exact: true })).toBeTruthy();
-    expect(screen.queryByText('CHECKING LIVE')).toBeNull();
-    expect(screen.getByText('SCORES CHECKED')).toBeTruthy();
+    selectCompetition('Champions League');
+    fireEvent.click(screen.getByRole('button', { name: 'Live' }));
+    expect(screen.getByText(/No Champions League matches are live right now/)).toBeTruthy();
+    expect(screen.getByText('Updated')).toBeTruthy();
   });
 
-  it('shows both competitions chronologically with per-match competition tags', async () => {
+  it('shows both competitions chronologically under competition group headings', async () => {
     render(<App />);
-    fireEvent.click(premierValue('Premier League'));
-    fireEvent.click(screen.getByRole('option', { name: /Both competitions/ }));
-    await waitFor(() => expect(premierValue('Both competitions')).toBeTruthy());
+    selectCompetition('All competitions');
+    await waitFor(() => expect(compTrigger().textContent).toContain('All competitions'));
     expect(screen.getByRole('button', { name: /Match details:.*Real Madrid.*Bayern Munich/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /Match details:.*Arsenal.*Chelsea/ })).toBeTruthy();
-    expect(screen.getAllByText('UCL').length).toBe(1);
-    expect(screen.getAllByText('PL').length).toBeGreaterThan(0);
+    expect(document.querySelectorAll('.competition-group-title').length).toBeGreaterThan(0);
     const cards = [...document.querySelectorAll<HTMLElement>('[data-match-id]')].map((card) => card.dataset.matchId);
     expect(cards).toContain(uclMatch.id);
-    // The visual PL/UCL tag is hidden from name computation, so the card
-    // description carries the competition and the article gets a matching name.
     const uclCard = screen.getByRole('button', { name: /Match details:.*Real Madrid.*Bayern Munich/ });
-    expect(document.getElementById(uclCard.getAttribute('aria-describedby') ?? '')?.textContent).toContain(
-      'Champions League',
-    );
+    expect(uclCard.closest('.competition-group')?.textContent).toContain('Champions League');
     expect(uclCard.closest('article')?.getAttribute('aria-labelledby')).toBe(uclCard.id);
     const plCard = screen.getByRole('button', { name: /Match details:.*Arsenal.*Chelsea/ });
-    expect(document.getElementById(plCard.getAttribute('aria-describedby') ?? '')?.textContent).toContain(
-      'Premier League',
-    );
-    // Chronological/day ordering is covered deterministically in fixtures.test.ts.
+    expect(plCard.closest('.competition-group')?.textContent).toContain('Premier League');
   });
 
-  it('supports keyboard opening and Escape without leaving the view', async () => {
+  it('supports keyboard arrow navigation inside the competition menu', async () => {
     render(<App />);
-    const trigger = premierValue('Premier League');
+    const trigger = compTrigger();
     fireEvent.keyDown(trigger, { key: 'ArrowDown' });
-    expect(screen.getByRole('listbox', { name: 'Competition' })).toBeTruthy();
-    fireEvent.keyDown(screen.getByRole('option', { name: /^Champions League/ }), { key: 'Escape' });
-    expect(screen.queryByRole('listbox', { name: 'Competition' })).toBeNull();
+    const plOption = screen.getByRole('option', { name: /Premier League/ });
+    fireEvent.keyDown(plOption, { key: 'ArrowDown' });
+    const uclOption = screen.getByRole('option', { name: /Champions League/ });
+    expect(document.activeElement).toBe(uclOption);
+    fireEvent.click(uclOption);
+    await waitFor(() => expect(compTrigger().textContent).toContain('Champions League'));
     expect(screen.getByRole('navigation', { name: 'Fixture views' })).toBeTruthy();
   });
 
@@ -121,13 +112,11 @@ describe('competition selector', () => {
     );
     await load(snapshot);
     render(<App />);
-    expect(screen.getByLabelText(/Premier League: 2 live matches/)).toBeTruthy();
-    fireEvent.click(premierValue('Premier League'));
-    fireEvent.click(screen.getByRole('option', { name: /^Champions League/ }));
-    await waitFor(() => expect(screen.getByLabelText(/Champions League: 1 live match/)).toBeTruthy());
-    fireEvent.click(premierValue('Champions League'));
-    fireEvent.click(screen.getByRole('option', { name: /Both competitions/ }));
-    await waitFor(() => expect(screen.getByLabelText(/Both competitions: 3 live matches/)).toBeTruthy());
+    expect(screen.getByRole('button', { name: 'Live' }).textContent).toContain('2');
+    selectCompetition('Champions League');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Live' }).textContent).toContain('1'));
+    selectCompetition('All competitions');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Live' }).textContent).toContain('3'));
   });
 
   it('tolerates legacy snapshots without a competition view', async () => {
@@ -135,7 +124,7 @@ describe('competition selector', () => {
     delete (legacy.settings as Partial<Snapshot['settings']>).competitionView;
     await load(legacy);
     render(<App />);
-    expect(premierValue('Premier League')).toBeTruthy();
+    expect(compTrigger().textContent).toContain('Premier League');
     expect(screen.getByRole('button', { name: /Match details:.*Arsenal.*Chelsea/ })).toBeTruthy();
   });
 });

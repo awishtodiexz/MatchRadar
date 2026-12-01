@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import raw from '../../tests/fixtures/summary-live-compact.json';
 import { MatchLineups } from './MatchLineups';
 import { mockSnapshot } from '../test-fixtures/fixtures';
@@ -25,6 +25,21 @@ const formations = Object.fromEntries(raw.rosters.map((team) => [team.team.id, t
 const renderLineups = (extra: Partial<Parameters<typeof MatchLineups>[0]> = {}) =>
   render(<MatchLineups match={match} players={players} formations={formations} {...extra} />);
 afterEach(cleanup);
+
+it.each([
+  ['Alexis Mac Allister', 'A. Mac Allister', undefined],
+  ['Virgil van Dijk', 'V. van Dijk', undefined],
+  ['Kevin De Bruyne', 'K. De Bruyne', undefined],
+  ['Diogo Jota', 'D. Jota', undefined],
+  ['Sávio', 'Sávio', undefined],
+  ['John St. Clair', 'J. St. Clair', undefined],
+  ['Patrick O’ Brien', 'P. O’ Brien', undefined],
+  ['Dejan Kulusevski', 'Deki', 'Deki'],
+])('labels %s as %s on the pitch', (name, label, shortName) => {
+  const starter = players.find((player) => player.teamId === match.home.id && player.starter);
+  renderLineups({ players: players.map((player) => (player === starter ? { ...player, name, shortName } : player)) });
+  expect(screen.getByText(label, { selector: '.pitch-name' })).toBeTruthy();
+});
 
 it('keeps full-backs outside centre-backs and preserves the supplied midfield lines', () => {
   const { container } = renderLineups();
@@ -71,27 +86,34 @@ it('orders a five-player defence and falls back to formation slots for ambiguous
   expect(defenderNumbers()).toEqual(['2', '3', '4', '5', '6']);
 });
 
-it('preserves compound surnames and exposes full player names by focus and tap', () => {
+it('preserves compound surnames and persists player inspection until toggled or dismissed', () => {
   const { container } = renderLineups();
   const player = screen.getByRole('button', { name: /#29 Maxim De Cuyper/ });
   expect(within(player).getByText('M. De Cuyper')).toBeTruthy();
   expect(screen.getByRole('button', { name: /Chema Andrés/ }).textContent).toContain('C. Andrés');
-  fireEvent.focus(player);
+  fireEvent.click(player);
   expect(container.querySelector('.pitch-inspection')?.textContent).toContain('Maxim De Cuyper');
+  expect(container.querySelector('.pitch-inspection')?.textContent).toContain('#29 · Attacking midfielder (left)');
   expect(player.getAttribute('aria-describedby')).toBe(container.querySelector('.pitch-inspection')?.id);
+  // Stays open across blur so the user can read or scroll without losing details.
+  fireEvent.blur(player);
+  expect(container.querySelector('.pitch-inspection')).toBeTruthy();
   fireEvent.keyDown(player, { key: 'Escape' });
   expect(container.querySelector('.pitch-inspection')).toBeNull();
   fireEvent.click(player);
-  expect(container.querySelector('.pitch-inspection')?.textContent).toContain('#29 · AM-L');
-  fireEvent.blur(player);
+  expect(container.querySelector('.pitch-inspection')).toBeTruthy();
+  fireEvent.click(player);
   expect(container.querySelector('.pitch-inspection')).toBeNull();
 });
 
-it('labels kickoff positions, collapses the full roster and resets inspection when switching teams', () => {
+it('labels kickoff positions, shows dual formations, collapses the full roster and resets inspection when switching teams', () => {
   const { container } = renderLineups();
   expect(screen.getByRole('group', { name: 'Brighton & Hove Albion starting XI at kickoff' })).toBeTruthy();
-  expect(screen.getByText(/not a live tactical view/)).toBeTruthy();
-  expect(screen.getByRole('tab', { name: 'Brighton & Hove Albion 20 players' })).toBeTruthy();
+  expect(screen.getAllByText('4-2-3-1')).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button', { name: 'About this lineup' }));
+  expect(screen.getByText(/Starting positions at kickoff/)).toBeTruthy();
+  expect(screen.getByRole('tab', { name: /Brighton & Hove Albion.*4-2-3-1.*20 players/ })).toBeTruthy();
+  expect(screen.getByRole('tab', { name: /Brentford.*4-4-2.*20 players/ })).toBeTruthy();
   const roster = container.querySelector('details');
   expect(roster?.open).toBe(false);
   fireEvent.click(screen.getByRole('button', { name: /Maxim De Cuyper/ }));
@@ -111,7 +133,7 @@ it('mirrors goals and cards in the full roster and separates used from unused su
       kind: 'goal',
       text: 'Goal',
       teamId: match.home.id,
-      participants: ['Charalambos Kostoulas'],
+      participants: ['Charalambos Kostoulas', 'Lewis Dunk'],
     },
     {
       id: 'card',
@@ -135,7 +157,7 @@ it('mirrors goals and cards in the full roster and separates used from unused su
   expect(screen.getByRole('heading', { name: 'Unused bench · 8' })).toBeTruthy();
   expect(container.querySelector('.bench-list li')?.textContent).toContain('for Chema Andrés');
   expect(container.querySelector('.bench-list li .sub-marker.on')?.textContent).toBe("↑ 60'");
-  expect(screen.getByText(/Ball = goal/)).toBeTruthy();
+  expect(screen.getByRole('button', { name: /Lewis Dunk.*Assist 23'/ }).querySelector('.badge-assist')).toBeTruthy();
 });
 
 it.each(['formation', 'slots', 'partial'] as const)(
@@ -186,4 +208,75 @@ it('keeps mirrored side forwards together behind a central striker in a 3-4-2-1'
     [...row.querySelectorAll('button')].map((button) => button.getAttribute('aria-label'));
   expect(names(rows[0])).toEqual([expect.stringContaining('Player 9')]);
   expect(names(rows[1])).toEqual([expect.stringContaining('Player 11'), expect.stringContaining('Player 10')]);
+});
+
+it('does not mark penalty shootout kicks, own goals, or disallowed goals as match goals', () => {
+  const events: MatchSummary['events'] = [
+    {
+      id: 'shootout',
+      minute: "120'",
+      period: 5,
+      seconds: 7200,
+      kind: 'penalty---scored',
+      text: 'Converts the penalty.',
+      teamId: match.home.id,
+      participants: ['Charalambos Kostoulas'],
+    },
+    {
+      id: 'og',
+      minute: "30'",
+      period: 1,
+      seconds: 1800,
+      kind: 'own-goal',
+      text: 'Own Goal by Lewis Dunk.',
+      teamId: match.home.id,
+      participants: ['Lewis Dunk'],
+    },
+    {
+      id: 'var-disallowed',
+      minute: "55'",
+      period: 2,
+      seconds: 3300,
+      kind: 'goal',
+      text: 'Goal! Maxim De Cuyper scores. The goal is disallowed after a VAR review.',
+      teamId: match.home.id,
+      participants: ['Maxim De Cuyper'],
+    },
+  ];
+  const { container } = renderLineups({ events });
+  expect(container.querySelector('.badge-goal')).toBeNull();
+  expect(screen.queryByText(/Goal 120'|Goal 30'|Goal 55'/)).toBeNull();
+});
+
+it('keeps the inspected player when the store owns the selection', () => {
+  const onInspect = vi.fn();
+  const onChange = vi.fn();
+  const selection = {
+    teamId: match.home.id,
+    inspectedPlayer: { teamId: match.home.id, name: 'Maxim De Cuyper' },
+    onChange,
+    onInspect,
+  };
+  const { container, rerender } = render(
+    <MatchLineups match={match} players={players} formations={formations} selection={selection} />,
+  );
+  // The remembered player is reopened instead of resetting on remount.
+  expect(container.querySelector('.pitch-inspection')?.textContent).toContain('Maxim De Cuyper');
+  const inspected = container.querySelector('.pitch-player.is-inspected');
+  expect(inspected?.getAttribute('aria-pressed')).toBe('true');
+
+  fireEvent.click(screen.getByRole('tab', { name: /Brentford/ }));
+  expect(onChange).toHaveBeenCalledWith(match.away.id);
+
+  rerender(<MatchLineups match={match} players={players} formations={formations} selection={selection} />);
+  expect(container.querySelector('.pitch-inspection')?.textContent).toContain('Maxim De Cuyper');
+
+  // Selecting someone else replaces the remembered player, and clicking the
+  // inspected one again dismisses it.
+  fireEvent.click(screen.getByRole('button', { name: /Lewis Dunk/ }));
+  expect(onInspect).toHaveBeenLastCalledWith({ teamId: match.home.id, name: 'Lewis Dunk' });
+  fireEvent.click(inspected!);
+  expect(onInspect).toHaveBeenLastCalledWith(null);
+  fireEvent.click(screen.getByRole('button', { name: 'Close player details' }));
+  expect(onInspect).toHaveBeenLastCalledWith(null);
 });

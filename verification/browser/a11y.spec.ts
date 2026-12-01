@@ -18,7 +18,7 @@ async function violations(page: Page) {
 async function setTheme(page: Page, theme: 'dark' | 'light') {
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('tab', { name: 'Appearance', exact: true }).click();
-  await page.getByRole('combobox', { name: 'Theme', exact: true }).selectOption(theme);
+  await page.getByRole('button', { name: theme === 'dark' ? 'Dark' : 'Light', exact: true }).click();
   await page.getByRole('button', { name: 'Back to matches' }).click();
 }
 
@@ -38,7 +38,7 @@ test('home has no serious accessibility violations in either theme', async ({ pa
   expect(await violations(page)).toEqual([]);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('tab', { name: 'Appearance', exact: true }).click();
-  await page.getByRole('combobox', { name: 'Theme', exact: true }).selectOption('light');
+  await page.getByRole('button', { name: 'Light', exact: true }).click();
   await page.getByRole('button', { name: 'Back to matches' }).click();
   expect(await violations(page)).toEqual([]);
 });
@@ -60,7 +60,7 @@ test('settings sections have no serious accessibility violations in either theme
   for (const theme of ['dark', 'light'] as const) {
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('tab', { name: 'Appearance', exact: true }).click();
-    await page.getByRole('combobox', { name: 'Theme', exact: true }).selectOption(theme);
+    await page.getByRole('button', { name: theme === 'dark' ? 'Dark' : 'Light', exact: true }).click();
     for (const section of ['Teams', 'Appearance', 'Alerts', 'App']) {
       await page.getByRole('tab', { name: section, exact: true }).click();
       await expect(page.getByRole('tabpanel', { name: section })).toBeVisible();
@@ -102,6 +102,7 @@ test('a scheduled match centre has no serious accessibility violations in either
       scheduled,
     );
     await page
+      .locator('[data-status="scheduled"]')
       .getByRole('button', { name: /Match details:/ })
       .first()
       .click();
@@ -121,7 +122,7 @@ test('the rate-limited header has no serious accessibility violations', async ({
     (snapshot) => window.dispatchEvent(new CustomEvent('test:set-snapshot', { detail: snapshot })),
     limited,
   );
-  await expect(page.getByText(/RATE LIMITED/)).toBeVisible();
+  await expect(page.getByText(/Paused until/)).toBeVisible();
   expect(await violations(page)).toEqual([]);
 });
 

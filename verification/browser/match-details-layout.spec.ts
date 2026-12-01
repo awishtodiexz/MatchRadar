@@ -26,6 +26,7 @@ const summary: MatchSummary = {
   venue: raw.summary.gameInfo.venue.fullName,
   venueCity: raw.summary.gameInfo.venue.address.city,
   attendance: raw.summary.gameInfo.attendance,
+  weather: { temperatureF: 54, condition: 'Partly Cloudy' },
   updatedAt: '2026-11-08T17:00:00Z',
   stale: false,
   error: null,
@@ -110,32 +111,39 @@ for (const [width, theme] of [
     await page.goto('/');
     await page.getByRole('button', { name: /Match details:.*Brighton & Hove Albion.*Brentford/ }).click();
     await expect(page.locator('.overview-intro')).toHaveCount(0);
-    await expect(page.locator('.match-events .summary-icon[aria-label="Substitution"]')).toHaveCount(10);
+    await expect(page.locator('.moment-subs')).not.toHaveAttribute('open');
+    await expect(page.locator('.moment-subs .summary-icon[aria-label="Substitution"]')).toHaveCount(10);
     await expect(page.locator('.incident-score').last()).toHaveText('2–0');
     await page.screenshot({ path: info.outputPath('overview-incidents.png') });
     await page.getByRole('heading', { name: 'Match information' }).scrollIntoViewIfNeeded();
     await expect(page.getByText('American Express Stadium', { exact: true })).toBeVisible();
     await expect(page.getByText(/^Falmer/)).toBeVisible();
     await expect(page.getByText('31,629', { exact: true })).toBeVisible();
+    await expect(page.getByText('12°C', { exact: true })).toBeVisible();
     await expect(page.getByText('Not provided', { exact: true })).toHaveCount(0);
     await page.screenshot({ path: info.outputPath('match-information.png') });
+    await page.getByRole('button', { name: 'Settings', exact: true }).click();
+    await page.getByRole('tab', { name: 'Appearance' }).click();
+    await expect(page.getByRole('heading', { name: 'Appearance', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: '°F', exact: true }).click();
+    await page.getByRole('button', { name: 'Back to match', exact: true }).click();
+    await expect(page.getByText('54°F', { exact: true })).toBeVisible();
     await page.getByRole('tab', { name: 'Stats', exact: true }).click();
     await expect(page.getByRole('row', { name: /Expected goals \(xG\)/ })).toContainText('2.20');
     await expect(page.getByRole('row', { name: /Expected goals \(xG\)/ })).toContainText('0.73');
     await page.screenshot({ path: info.outputPath('statistics.png') });
-    await page.getByRole('combobox', { name: 'Statistic group' }).selectOption('Defending');
+    await page.getByRole('button', { name: 'Defending' }).click();
     await expect(page.getByRole('row', { name: /Ball recoveries/ })).toContainText('40');
     await expect(page.getByRole('row', { name: /Expected goals/ })).toHaveCount(0);
     await page.getByRole('tab', { name: 'Commentary', exact: true }).click();
-    await page.getByRole('combobox', { name: 'Commentary event type' }).selectOption('substitutions');
+    await page.getByRole('button', { name: 'Substitutions' }).click();
     await expect(page.locator('.commentary .event')).toHaveCount(10);
-    await page.getByRole('combobox', { name: 'Commentary order' }).selectOption('oldest');
-    const oldest = await page.locator('.commentary .event time').first().textContent();
-    await page.getByRole('combobox', { name: 'Commentary order' }).selectOption('newest');
-    expect(await page.locator('.commentary .event time').first().textContent()).not.toBe(oldest);
-    await page.getByRole('combobox', { name: 'Commentary event type' }).selectOption('shots');
+    const newest = await page.locator('.commentary .event time').first().textContent();
+    await page.getByRole('button', { name: 'Newest first' }).click();
+    expect(await page.locator('.commentary .event time').first().textContent()).not.toBe(newest);
+    await page.getByRole('button', { name: 'Shots' }).click();
     expect(await page.locator('.commentary .event').count()).toBeGreaterThan(10);
-    await page.getByRole('combobox', { name: 'Commentary event type' }).selectOption('all');
+    await page.getByRole('button', { name: 'All' }).click();
     expect(await page.locator('.commentary .event').count()).toBeGreaterThan(80);
     expect(await page.locator('.detail-body').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     await page.screenshot({ path: info.outputPath('commentary.png') });

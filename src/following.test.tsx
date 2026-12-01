@@ -15,14 +15,11 @@ async function load(snapshot: Snapshot) {
   useApp.setState({ snapshot, loading: false, error: null });
   await useApp.getState().load();
 }
-const picker = () => screen.getByRole('button', { name: /Competition: .*Change competition/ });
-async function choose(name: string) {
-  const label = name === 'Both' ? 'Both competitions' : name;
-  fireEvent.click(picker());
+async function choose(name: 'Premier League' | 'Champions League' | 'Both') {
+  const label = name === 'Both' ? 'All competitions' : name;
+  fireEvent.click(screen.getByRole('button', { name: /^Competition:/ }));
   fireEvent.click(screen.getByRole('option', { name: new RegExp(`^${label}`) }));
-  await waitFor(() =>
-    expect(screen.getByRole('button', { name: new RegExp(`Competition: ${label}.*Change competition`) })).toBeTruthy(),
-  );
+  await waitFor(() => expect(screen.getByRole('button', { name: /^Competition:/ }).textContent).toContain(label));
 }
 const card = (name: string) =>
   screen.queryByRole('button', { name: new RegExp(`Match details:.*${name.split(' versus ').join('.*')}`) });
@@ -33,7 +30,7 @@ beforeEach(async () => {
 afterEach(cleanup);
 
 describe('unified club following', () => {
-  it('organizes followed, Premier League and other clubs without duplicating them', async () => {
+  it('organizes followed, Premier League and Champions League clubs without duplicating them', async () => {
     const snapshot = structuredClone(mockSnapshotWithUcl);
     snapshot.settings.matchAlerts = { 'demo-1': { enabled: true, expiresAt: '2099-01-01T00:00:00Z' } };
     await load(snapshot);
@@ -42,14 +39,12 @@ describe('unified club following', () => {
 
     expect(screen.getByRole('heading', { name: 'Your clubs' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: /Followed clubs/ })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: /Premier League clubs/ })).toBeTruthy();
-    const other = screen.getByRole('button', { name: /Other clubs/ });
-    expect(other.getAttribute('aria-expanded')).toBe('false');
-    expect(screen.queryByRole('button', { name: 'Real Madrid' })).toBeNull();
+    expect(screen.getByRole('heading', { name: /Premier League/ })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: /Champions League/ })).toBeTruthy();
+    // Champions League clubs are immediately visible without hiding behind an accordion.
+    expect(screen.getByRole('button', { name: 'Real Madrid' })).toBeTruthy();
     expect(screen.getAllByRole('button', { name: 'Arsenal' })).toHaveLength(1);
 
-    fireEvent.click(other);
-    expect(other.getAttribute('aria-expanded')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: 'Real Madrid' }));
     await waitFor(() => expect(useApp.getState().snapshot?.settings.favorites).toContain('86'));
     expect(screen.getByRole('button', { name: 'Real Madrid' })).toBeTruthy();
@@ -66,7 +61,7 @@ describe('unified club following', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Arsenal' }));
     await waitFor(() => expect(useApp.getState().snapshot?.settings.favorites).not.toContain('359'));
-    const premier = screen.getByRole('heading', { name: /Premier League clubs/ }).closest('section')!;
+    const premier = screen.getByRole('heading', { name: /Premier League/ }).closest('section')!;
     expect(within(premier).getByRole('button', { name: 'Arsenal' })).toBeTruthy();
     expect(useApp.getState().snapshot?.settings.matchAlerts['demo-1'].enabled).toBe(true);
   });

@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { installBridge } from './bridge';
 import { mockSnapshot } from '../../src/test-fixtures/fixtures';
 import type { MatchSummary } from '../../src/useMatchSummary';
+import type { Match } from '../../src/types';
 
 const match = mockSnapshot.matches[0];
 const squad = (teamId: string) =>
@@ -42,6 +43,204 @@ const summary: MatchSummary = {
   ]),
 };
 
+test('audit fixes fit the default desktop widget', async ({ page }, info) => {
+  const now = new Date('2026-11-08T15:00:00Z');
+  await page.clock.setFixedTime(now);
+  const completed: Match = { ...match, status: 'fulltime', detail: 'Full-time', kickoff: '2026-11-08T12:00:00Z' };
+  const today: Match = { ...mockSnapshot.matches[2], kickoff: '2026-11-08T15:45:00Z' };
+  const tomorrow: Match = { ...today, id: 'later', kickoff: '2026-11-09T17:00:00Z' };
+  const home = completed.home.id;
+  const away = completed.away.id;
+  const events: MatchSummary['events'] = [
+    { id: 'pre', period: 0, minute: 'Before', seconds: 0, kind: 'pre-match', text: 'Lineups announced.', teamId: null },
+    {
+      id: 'goal',
+      period: 1,
+      minute: "12'",
+      seconds: 720,
+      kind: 'goal',
+      text: 'Goal.',
+      teamId: home,
+      participants: ['Test Player 11', 'Alexis Mac Allister'],
+    },
+    {
+      id: 'og',
+      period: 1,
+      minute: "23'",
+      seconds: 1380,
+      kind: 'own-goal',
+      text: 'Own goal.',
+      teamId: away,
+      participants: ['Alexis Mac Allister'],
+    },
+    {
+      id: 'card',
+      period: 2,
+      minute: "88'",
+      seconds: 5280,
+      kind: 'yellow-card',
+      text: 'Yellow card.',
+      teamId: home,
+      participants: ['Bench Player'],
+    },
+    {
+      id: 'sub',
+      period: 2,
+      minute: "63'",
+      seconds: 3780,
+      kind: 'substitution',
+      text: 'Substitution.',
+      teamId: home,
+      participants: ['Bench Player', 'Test Player 9'],
+    },
+  ];
+  await page.route('https://**/*', (route) => route.abort());
+  await installBridge(page, {
+    snapshot: {
+      ...mockSnapshot,
+      updatedAt: now.toISOString(),
+      matches: [completed, { ...completed, id: 'finished-2', kickoff: '2026-11-08T12:05:00Z' }, today, tomorrow],
+    },
+    summary: {
+      ...summary,
+      events,
+      players: [
+        ...squad(home).map((player, index) => (index === 9 ? { ...player, name: 'Alexis Mac Allister' } : player)),
+        ...squad(away),
+        { teamId: home, name: 'Bench Player', position: 'CM', starter: false, subbedIn: true, jersey: '15' },
+      ],
+      substitutions: [{ teamId: home, playerIn: 'Bench Player', playerOut: 'Test Player 9', minute: "63'" }],
+      statistics: [
+        ['bigChanceCreated', 'Big chances created', '0', '1'],
+        ['passPct', 'Pass completion', '81.5%', '89.6%'],
+        ['foulsCommitted', 'Fouls', '3', '9'],
+      ].flatMap(([name, label, left, right]) => [
+        { teamId: home, name, label, value: left },
+        { teamId: away, name, label, value: right },
+      ]),
+    },
+  });
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Results', exact: true }).locator('.tab-count')).toHaveText('2');
+  await expect(page.getByRole('button', { name: 'All', exact: true }).locator('.tab-count')).toHaveText('4');
+  const footer = page.locator('footer');
+  await expect(footer.locator('.connection')).not.toHaveClass(/is-live/);
+  await expect(footer.locator('.status-copy')).toHaveText(/Updated\s*just now/i);
+  const statusLabel = await footer.locator('.status-copy > span').boundingBox();
+  const timestamp = await footer.locator('.status-copy time').boundingBox();
+  expect(timestamp?.y).toBe(statusLabel?.y);
+  await expect(page.locator('.kickoff-countdown')).toHaveCount(1);
+  await expect(page.locator('.kickoff-countdown')).toHaveText('in 45m');
+  const fixtures = page.locator('.match-card');
+  await expect(fixtures.locator('.fav')).toHaveCount(8);
+  const alignment = await fixtures.evaluateAll((rows) =>
+    rows.map((row) => row.querySelector('.teams .badge')!.getBoundingClientRect().x),
+  );
+  expect(new Set(alignment).size).toBe(1);
+  expect(await fixtures.evaluateAll((rows) => rows.map((row) => row.getAttribute('data-status')))).toEqual([
+    'scheduled',
+    'fulltime',
+    'fulltime',
+    'scheduled',
+  ]);
+  await page.screenshot({ path: info.outputPath('fixtures.png') });
+
+  const openMatch = () =>
+    page
+      .getByRole('button', { name: /Match details:.*Arsenal.*Chelsea/ })
+      .first()
+      .click();
+  const tab = (name: string) => page.getByRole('tab', { name, exact: true }).click();
+  await page.evaluate((snapshot) => window.dispatchEvent(new CustomEvent('test:set-snapshot', { detail: snapshot })), {
+    ...mockSnapshot,
+    updatedAt: now.toISOString(),
+    matches: [completed, mockSnapshot.matches[1], today, tomorrow],
+  });
+  await expect(footer.locator('.connection')).toHaveClass(/is-live/);
+  await openMatch();
+  await expect(footer.locator('.connection')).not.toHaveClass(/is-live/);
+  const moments = page.getByRole('region', { name: 'Key moments' });
+  await expect(moments.locator('.own-goal .football-icon circle')).toHaveAttribute('fill', '#f87171');
+  await expect(moments.locator('.goal .football-icon circle')).toHaveAttribute('fill', '#f3f6f7');
+  await expect(moments.locator('.own-goal time')).toHaveCSS('color', 'rgb(248, 113, 113)');
+  await expect(moments.getByRole('button', { name: /Commentary/ })).toHaveCount(0);
+  await expect(moments.locator('.card-yellow')).toHaveCSS('background-color', 'rgb(250, 204, 21)');
+  await expect(moments.getByText('Own goal for Chelsea')).toBeVisible();
+  const pressure = page.getByRole('region', { name: 'Attacking pressure' });
+  await expect(pressure.locator('.pressure-legend')).toHaveText(/0'\s*HT\s*90'/);
+  await expect(pressure.locator('.pressure-key')).toContainText('ARS');
+  await expect(pressure.locator('.pressure-key')).toContainText('CHE');
+  const subs = moments.locator('.moment-subs');
+  await expect(subs.locator('.event')).toBeHidden();
+  await subs.locator('summary').click();
+  await expect(subs.locator('.event')).toBeVisible();
+  await subs.locator('summary').click();
+  await page.screenshot({ path: info.outputPath('overview.png') });
+
+  await tab('Stats');
+  const bar = page.getByRole('row', { name: /Big chances created/ });
+  const track = await bar.locator('.stat-bar').boundingBox();
+  const awayFill = await bar.locator('.bar-away').boundingBox();
+  expect(awayFill!.width).toBeGreaterThan(track!.width * 0.45);
+  await expect(bar.locator('.bar-away')).toHaveAttribute('style', /100%/);
+  await expect(bar.locator('.bar-home')).toHaveCSS('width', '0px');
+  for (const [team, left] of [
+    [completed.home.name, true],
+    [completed.away.name, false],
+  ] as const) {
+    const header = (await page.getByRole('columnheader', { name: team }).boundingBox())!;
+    expect(left ? header.x : header.x + header.width).toBeCloseTo(left ? track!.x : track!.x + track!.width, 0);
+  }
+  const passes = page.getByRole('row', { name: /Pass completion/ });
+  await expect(passes.locator('.bar-home')).toHaveAttribute('style', /81\.5%/);
+  await expect(passes.locator('.bar-away')).toHaveAttribute('style', /89\.6%/);
+  await expect(passes).toHaveClass(/away-higher/);
+  await page.getByRole('button', { name: 'Discipline' }).click();
+  await expect(page.getByRole('row', { name: /Fouls/ }).getByRole('cell')).toHaveText(['3', 'Fouls', '9']);
+  await page.getByRole('button', { name: /^All/ }).click();
+  await page.screenshot({ path: info.outputPath('stats.png') });
+
+  await tab('Lineups');
+  const player = page.getByRole('button', { name: /Alexis Mac Allister.*Assist.*Own goal/ });
+  await expect(player.locator('.pitch-name')).toHaveText('A. Mac Allister');
+  const number = await player.locator('.pitch-shirt').boundingBox();
+  const ownGoal = await player.locator('.badge-og').boundingBox();
+  expect(ownGoal!.x + ownGoal!.width).toBeLessThan(number!.x + number!.width / 2);
+  expect(ownGoal!.y).toBeGreaterThan(number!.y + number!.height / 2);
+  await expect(player.locator('.badge-assist')).toBeVisible();
+  const assist = (await player.locator('.badge-assist').boundingBox())!;
+  expect(assist.x).toBeGreaterThan(number!.x + number!.width);
+  await expect(page.locator('.lineup-legend')).toContainText('A Assist');
+  await expect(player.locator('.pitch-shirt')).toHaveCSS('background-color', 'rgb(241, 245, 249)');
+  await expect(page.locator('.lineup-heading')).not.toContainText('4-3-3');
+  const infoButton = page.getByRole('button', { name: 'About this lineup' });
+  await infoButton.click();
+  await expect(infoButton).toHaveAttribute('aria-expanded', 'true');
+  await infoButton.click();
+  await page.screenshot({ path: info.outputPath('lineups.png') });
+  const bench = page.locator('.bench-list li').filter({ hasText: 'Bench Player' });
+  await expect(bench).toContainText("Yellow card 88'");
+  await expect(bench.locator('.card-yellow')).toHaveCSS('background-color', 'rgb(250, 204, 21)');
+  await bench.scrollIntoViewIfNeeded();
+  await expect(page.locator('.mini-score small')).toHaveText('FT');
+  await expect(page.locator('.detail-route')).toHaveCSS('padding-top', '9px');
+  await page.screenshot({ path: info.outputPath('used-substitute.png') });
+
+  await tab('Commentary');
+  await expect(page.getByRole('button', { name: 'Newest first' })).toHaveCSS('border-top-style', 'solid');
+  await expect(page.getByRole('button', { name: 'Goals' })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'VAR' })).toHaveCount(0);
+  await expect(page.locator('.commentary .event time').first()).toHaveText("88'");
+  await expect(page.locator('.commentary .event time').last()).toHaveText('—');
+  await page.screenshot({ path: info.outputPath('commentary.png') });
+  await page.getByRole('button', { name: 'Newest first' }).click();
+  await page.reload();
+  await openMatch();
+  await tab('Commentary');
+  await expect(page.getByRole('button', { name: 'Oldest first' })).toBeVisible();
+  await expect(page.locator('.commentary .event time').first()).toHaveText('—');
+});
+
 for (const width of [320, 390])
   for (const theme of ['dark', 'light'] as const) {
     test(`unified match layout ${width} ${theme}`, async ({ page }, info) => {
@@ -55,7 +254,7 @@ for (const width of [320, 390])
       await page.screenshot({ path: info.outputPath('fixtures.png') });
       await page.getByRole('button', { name: /Match details:.*Arsenal.*Chelsea/ }).click();
       await expect(page.locator('.overview-intro')).toHaveCount(0);
-      await expect(page.locator('.match-events .event')).toHaveCount(18);
+      await expect(page.locator('.match-events .event:visible')).toHaveCount(12);
       await expect(page.getByLabel('Match snapshot')).toHaveCount(0);
       await expect(page.getByRole('button', { name: /Full statistics|Match commentary/ })).toHaveCount(0);
       expect(await page.locator('.detail-body').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
@@ -125,7 +324,7 @@ for (const width of [320, 390])
     await page.getByRole('tab', { name: 'Stats', exact: true }).click();
     const row = page.getByRole('row', { name: /Possession/ });
     await expect(row).toHaveText('1%Possession99%');
-    await expect(row.locator('.stat-leading')).toHaveText('99%');
+    await expect(row.locator('.bar-away')).toHaveAttribute('style', /99%/);
     await page.screenshot({ path: info.outputPath('low-possession.png') });
     await page.getByRole('tab', { name: 'Lineups', exact: true }).click();
     await page.locator('.lineup-roster summary').click();

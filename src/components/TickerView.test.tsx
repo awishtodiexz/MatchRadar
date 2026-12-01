@@ -20,7 +20,7 @@ it('shows a scheduled kick-off with its time and day', () => {
 
 it('shows a live score with the match clock', () => {
   const { container } = render(<TickerView match={live} onExpand={vi.fn()} />);
-  expect(screen.getByText('2 – 1')).toBeTruthy();
+  expect(container.querySelector('.ticker-score')?.textContent).toBe('2 – 1');
   expect(screen.getByText('67′')).toBeTruthy();
   expect(container.querySelector('.ticker-centre')?.classList.contains('is-live')).toBe(true);
   expect(container.textContent).not.toMatch(/undefined|NaN/);
@@ -30,7 +30,7 @@ it('renders a dash for a missing score instead of undefined', () => {
   const { container } = render(
     <TickerView match={{ ...live, homeScore: null, awayScore: undefined }} onExpand={vi.fn()} />,
   );
-  expect(screen.getByText('– – –')).toBeTruthy();
+  expect(container.querySelector('.ticker-score')?.textContent).toBe('– – –');
   expect(container.textContent).not.toMatch(/undefined|NaN/);
 });
 
@@ -45,7 +45,7 @@ it('keeps the score visible while a match is suspended', () => {
   const { container } = render(
     <TickerView match={{ ...live, status: 'suspended', detail: 'Suspended' }} onExpand={vi.fn()} />,
   );
-  expect(screen.getByText('2 – 1')).toBeTruthy();
+  expect(container.querySelector('.ticker-score')?.textContent).toBe('2 – 1');
   expect(screen.getByText('SUSPENDED')).toBeTruthy();
   expect(container.querySelector('.dot')).toBeNull();
 });
@@ -53,7 +53,7 @@ it('keeps the score visible while a match is suspended', () => {
 it('shows the final score rather than the original kick-off time for a finished match', () => {
   const ended = { ...live, status: 'fulltime' as const, detail: 'Full-time', homeScore: 3, awayScore: 1 };
   render(<TickerView match={ended} onExpand={vi.fn()} />);
-  expect(screen.getByText('3 – 1')).toBeTruthy();
+  expect(document.querySelector('.ticker-score')?.textContent).toBe('3 – 1');
   expect(screen.queryByText(timeLabel(ended.kickoff))).toBeNull();
 });
 
@@ -71,7 +71,7 @@ it('does not present the original kick-off time as current for postponed or canc
 
 it('shows the empty message when there is no match', () => {
   render(<TickerView match={null} onExpand={vi.fn()} />);
-  expect(screen.getByText('No live or upcoming matches')).toBeTruthy();
+  expect(screen.getByText('No recent, live or upcoming matches')).toBeTruthy();
 });
 
 it('expands the full widget when the card is clicked', () => {
@@ -116,4 +116,60 @@ it('shows that a pinned scheduled game is awaiting a provider update after kicko
     />,
   );
   expect(screen.getByText('Awaiting update')).toBeTruthy();
+});
+
+it('locks the visible match beside the step controls and counts the position', () => {
+  const onTogglePin = vi.fn();
+  const { rerender } = render(
+    <TickerView
+      match={live}
+      onExpand={vi.fn()}
+      navigation={{
+        canCycle: true,
+        index: 1,
+        total: 4,
+        pinned: false,
+        onTogglePin,
+        onPrevious: vi.fn(),
+        onNext: vi.fn(),
+      }}
+    />,
+  );
+  const lock = screen.getByRole('button', { name: 'Lock ticker match' });
+  expect(lock.getAttribute('aria-pressed')).toBe('false');
+  expect(screen.getByLabelText('Match 2 of 4').textContent).toBe('2/4');
+  // The lock control sits with the step buttons rather than in the card body.
+  expect(lock.closest('.ticker-nav-end')).toBeTruthy();
+  fireEvent.click(lock);
+  expect(onTogglePin).toHaveBeenCalledTimes(1);
+
+  rerender(
+    <TickerView
+      match={live}
+      onExpand={vi.fn()}
+      navigation={{
+        canCycle: true,
+        index: 1,
+        total: 4,
+        pinned: true,
+        onTogglePin,
+        onPrevious: vi.fn(),
+        onNext: vi.fn(),
+      }}
+    />,
+  );
+  expect(screen.getByRole('button', { name: 'Lock ticker match' }).getAttribute('aria-pressed')).toBe('true');
+});
+
+it('hides the lock and counter when there is nowhere to navigate', () => {
+  render(
+    <TickerView
+      match={live}
+      onExpand={vi.fn()}
+      navigation={{ canCycle: false, index: 0, total: 1, pinned: false, onPrevious: vi.fn(), onNext: vi.fn() }}
+    />,
+  );
+  expect(screen.queryByRole('button', { name: 'Lock ticker match' })).toBeNull();
+  expect(screen.queryByLabelText(/^Match \d+ of/)).toBeNull();
+  expect(screen.getByRole('button', { name: 'Next ticker match' }).hasAttribute('disabled')).toBe(true);
 });

@@ -7,7 +7,7 @@ export const competitionSlug = (league: Competition) => (league === 'premierLeag
 export const competitionName = (league: Competition) =>
   league === 'premierLeague' ? 'Premier League' : 'Champions League';
 
-export interface ViewStatus {
+interface ViewStatus {
   updatedAt?: string | null;
   fixtureUpdatedAt?: string | null;
   fixtureError?: string | null;
@@ -102,28 +102,24 @@ export function updateStatus(
   view: CompetitionView = 'premierLeague',
   now = Date.now(),
 ): { label: string; timestamp?: string | null } {
-  if (snapshot?.refreshing) return { label: 'UPDATING' };
+  if (snapshot?.refreshing) return { label: 'Updating…' };
   // A manual refresh cannot bypass the provider's cooldown; say so instead of
   // flashing the spinner and silently leaving the data unchanged.
   const limited = rateLimitedUntil(snapshot, now);
-  if (limited) return { label: 'RATE LIMITED · RETRY AT', timestamp: limited };
+  if (limited) return { label: 'Paused until', timestamp: limited };
   const status = competitionStatus(snapshot, view);
   if (status.error) {
-    const suffix = status.updatedAt
-      ? status.scoreError
-        ? 'SCORES SAVED'
-        : 'SCORES CHECKED'
-      : status.fixtureUpdatedAt
-        ? 'FIXTURES UPDATED'
-        : status.hasData
-          ? 'DATA SAVED'
-          : 'NO CACHE';
+    const label = status.partial
+      ? 'Partial update · showing saved'
+      : status.updatedAt || status.fixtureUpdatedAt || status.hasData
+        ? 'Offline · showing saved scores'
+        : 'Offline · no saved scores';
     return {
-      label: (status.partial ? 'PARTIAL' : 'UPDATE FAILED') + ' · ' + suffix,
+      label,
       timestamp: status.updatedAt ?? status.fixtureUpdatedAt,
     };
   }
-  if (status.updatedAt) return { label: 'SCORES CHECKED', timestamp: status.updatedAt };
-  if (status.fixtureUpdatedAt) return { label: 'FIXTURES UPDATED', timestamp: status.fixtureUpdatedAt };
-  return { label: 'CONNECTING' };
+  if (status.updatedAt) return { label: 'Updated', timestamp: status.updatedAt };
+  if (status.fixtureUpdatedAt) return { label: 'Fixtures updated', timestamp: status.fixtureUpdatedAt };
+  return { label: 'Connecting…' };
 }

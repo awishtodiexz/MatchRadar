@@ -1,6 +1,10 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import type { Ref } from 'react';
-import { ArrowLeft, Star } from 'lucide-react';
+import ArrowLeft from 'lucide-react/icons/arrow-left';
+import ChevronLeft from 'lucide-react/icons/chevron-left';
+import ChevronRight from 'lucide-react/icons/chevron-right';
+import Minimize2 from 'lucide-react/icons/minimize-2';
+import Star from 'lucide-react/icons/star';
 import { useApp } from '../store';
 import { MatchCentreView } from './MatchCentre';
 import type { Match, Settings, Team } from '../types';
@@ -8,14 +12,18 @@ import { isLive } from '../fixtures';
 import { Badge, CompetitionMark } from './WidgetUi';
 import {
   dateLabel,
+  formatMinute,
+  isForfeit,
+  relativeDay,
   resultLabel,
   resultWinner,
   shootoutResult,
-  relativeDay,
   timeLabel,
   timeParts,
 } from '../presentation';
 import { MatchAlertsButton } from './MatchCard';
+import { ScoreLine } from './ScoreLine';
+import { goalScorers } from './MatchOverview';
 import { useMatchSummary, type MatchSummary } from '../useMatchSummary';
 import { countdownLabel, timezoneLabel, useNow } from '../countdown';
 import { teamCode } from '../teams';
@@ -23,11 +31,9 @@ import { createMatchMemory } from '../matchMemory';
 import type { MatchMemory, MatchSection } from '../matchMemory';
 
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-// 1st, 2nd, 3rd, 4th … 11th–13th take "th".
 const ordinal = (n: number) =>
   `${n}${(n % 100 >= 11 && n % 100 <= 13) || n % 10 > 3 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10]}`;
 
-// Only this line re-renders on the 15s tick, not the whole detail view.
 function Countdown({ kickoff }: { kickoff: string }) {
   const now = useNow(15000);
   const label = countdownLabel(kickoff, now);
@@ -46,17 +52,7 @@ function Countdown({ kickoff }: { kickoff: string }) {
   );
 }
 
-// Renders nothing unless the summary carries a valid table row for this club.
-// Standings are the current table, not the table at kick-off, so past matches say "now".
-function TablePill({
-  team,
-  standings,
-  current,
-}: {
-  team: Team;
-  standings?: MatchSummary['standings'];
-  current: boolean;
-}) {
+function TablePill({ team, standings }: { team: Team; standings?: MatchSummary['standings'] }) {
   const row = standings?.find((s) => s.teamId === team.id);
   if (!row || !Number.isInteger(row.rank) || row.rank < 1 || !Number.isInteger(row.points)) return null;
   const played =
@@ -65,11 +61,7 @@ function TablePill({
       : '';
   const points = `${row.points} ${row.points === 1 ? 'point' : 'points'}`;
   return (
-    <span
-      className="table-pill"
-      title={`${ordinal(row.rank)} in the ${current ? 'current ' : ''}table · ${points}${played}`}
-    >
-      {current && 'Now '}
+    <span className="table-pill" title={`${ordinal(row.rank)} in the table · ${points}${played}`}>
       {ordinal(row.rank)} · {row.points} {row.points === 1 ? 'pt' : 'pts'}
     </span>
   );
@@ -86,6 +78,13 @@ export function MatchDetails({
   ref,
   onBusyChange,
   sessions,
+  onReturnToTicker,
+  canPrevious = false,
+  canNext = false,
+  previousLabel,
+  nextLabel,
+  onPrevious,
+  onNext,
 }: {
   match: Match;
   settings: Settings;
@@ -93,6 +92,13 @@ export function MatchDetails({
   ref?: Ref<MatchDetailsHandle>;
   onBusyChange?: (busy: boolean) => void;
   sessions?: Map<string, MatchMemory>;
+  onReturnToTicker?: () => void;
+  canPrevious?: boolean;
+  canNext?: boolean;
+  previousLabel?: string;
+  nextLabel?: string;
+  onPrevious?: () => void;
+  onNext?: () => void;
 }) {
   const save = useApp((state) => state.save);
   const [memory] = useState(() => sessions?.get(match.id) ?? createMatchMemory());
@@ -101,22 +107,18 @@ export function MatchDetails({
   }, [sessions, match.id, memory]);
   const [section, setSection] = useState(memory.view.section);
   const [collapsed, setCollapsed] = useState(false);
-  const lineupView = section === 'Lineups';
   const hero = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const restoredSection = useRef<MatchSection | null>(null);
   const live = isLive(match);
-  // Single summary owner for the page: the hero reads standings, the centre reads everything else.
   const summary = useMatchSummary(match.id, live, match.status === 'fulltime');
   useLayoutEffect(() => {
     if (restoredSection.current === section || (summary.loading && !summary.data) || !body.current) return;
     if (!summary.data && (memory.scroll[section] ?? 0) > 0) return;
     body.current.scrollTop = memory.scroll[section] ?? 0;
     restoredSection.current = section;
-    setCollapsed(
-      !lineupView && body.current.scrollTop > 0 && body.current.scrollTop >= (hero.current?.offsetHeight ?? 180) - 24,
-    );
-  }, [section, summary.loading, summary.data, memory, lineupView]);
+    setCollapsed(body.current.scrollTop > 0 && body.current.scrollTop >= (hero.current?.offsetHeight ?? 180) - 24);
+  }, [section, summary.loading, summary.data, memory]);
   useImperativeHandle(ref, () => ({ refresh: summary.refresh }));
   useEffect(() => {
     onBusyChange?.(summary.loading || summary.refreshing);
@@ -142,29 +144,73 @@ export function MatchDetails({
   const context = [match.leg, match.aggregate && `Aggregate ${match.aggregate}`].filter(Boolean).join(' · ');
   const winner = resultWinner(match);
   const shootout = shootoutResult(match);
+  const playing = ['live', 'halftime', 'fulltime', 'suspended'].includes(match.status) && !isForfeit(match);
+  const scorers = playing ? goalScorers(summary.data) : [];
+  const groupedScorers = (teamId: string) => {
+    const map = new Map<string, string[]>();
+    for (const scorer of scorers.filter((s) => s.teamId === teamId)) {
+      const list = map.get(scorer.name) ?? [];
+      const min = scorer.minute ? formatMinute(scorer.minute) : '';
+      const tag = `${scorer.penalty ? ' (P)' : ''}${scorer.ownGoal ? ' (OG)' : ''}`;
+      list.push(`${min}${tag}`.trim());
+      map.set(scorer.name, list);
+    }
+    return [...map.entries()];
+  };
+  const homeScorers = groupedScorers(match.home.id);
+  const awayScorers = groupedScorers(match.away.id);
+  const hasHeroScorers = homeScorers.length > 0 || awayScorers.length > 0;
   return (
     <>
       <div className="detail-route">
-        <button className="back-link" onClick={back} aria-label="Back to matches" title="Back to matches (Esc)">
-          <ArrowLeft size={16} />
-          Matches
-        </button>
+        <div className="detail-route-left">
+          <button className="back-link" onClick={back} aria-label="Back to matches" title="Back to matches (Esc)">
+            <ArrowLeft size={16} />
+            Matches
+          </button>
+          {onReturnToTicker && (
+            <button
+              type="button"
+              className="back-link ticker-return"
+              onClick={onReturnToTicker}
+              aria-label="Return to ticker"
+              title="Return to slim ticker mode"
+            >
+              <Minimize2 size={13} />
+              Ticker
+            </button>
+          )}
+        </div>
         <h2 className="sr-only" data-view-heading tabIndex={-1}>
           Match details
         </h2>
-        {collapsed || lineupView ? (
+        {collapsed ? (
           <div
             className="mini-score"
             aria-label={`${match.home.name} ${score} ${match.away.name}, ${shootout?.outcome ?? statusText}`}
           >
-            <Badge team={match.home} fallback={false} />
-            <span>{teamCode(match.home)}</span>
-            <div>
-              <strong>{score}</strong>
-              <small>{shootout ? `PEN ${shootout.tally}` : statusText}</small>
+            <span className="mini-side home">
+              <Badge team={match.home} fallback={false} />
+              <span className="mini-code">{teamCode(match.home)}</span>
+            </span>
+            <div className="mini-center">
+              <strong className={showKickoff ? 'is-time' : undefined}>
+                {showKickoff ? score : <ScoreLine home={match.homeScore} away={match.awayScore} />}
+              </strong>
+              <small>
+                {shootout
+                  ? `PEN ${shootout.tally}`
+                  : match.status === 'fulltime'
+                    ? match.scoreStale
+                      ? 'FT · Saved'
+                      : 'FT'
+                    : statusText}
+              </small>
             </div>
-            <span>{teamCode(match.away)}</span>
-            <Badge team={match.away} fallback={false} />
+            <span className="mini-side away">
+              <span className="mini-code">{teamCode(match.away)}</span>
+              <Badge team={match.away} fallback={false} />
+            </span>
           </div>
         ) : (
           <div className="detail-league">
@@ -172,40 +218,68 @@ export function MatchDetails({
             <span>{match.competition}</span>
           </div>
         )}
-        <MatchAlertsButton match={match} settings={settings} />
+        <div className="detail-route-actions">
+          {(onPrevious || onNext) && (
+            <div className="detail-steppers" role="group" aria-label="Step between matches">
+              <button
+                type="button"
+                className="icon-button detail-step"
+                aria-label={previousLabel ? `Previous match: ${previousLabel}` : 'Previous match'}
+                title={previousLabel ? `Previous: ${previousLabel} ([)` : 'Previous match ([)'}
+                disabled={!canPrevious}
+                onClick={onPrevious}
+              >
+                <ChevronLeft size={15} />
+              </button>
+              <button
+                type="button"
+                className="icon-button detail-step"
+                aria-label={nextLabel ? `Next match: ${nextLabel}` : 'Next match'}
+                title={nextLabel ? `Next: ${nextLabel} (])` : 'Next match (])'}
+                disabled={!canNext}
+                onClick={onNext}
+              >
+                <ChevronRight size={15} />
+              </button>
+            </div>
+          )}
+          <MatchAlertsButton match={match} settings={settings} />
+        </div>
       </div>
       <div
         className="detail-body"
         ref={body}
         onScroll={(event) => {
-          // Record every scroll, not only post-restore ones: a user who scrolls
-          // while the summary is still loading must keep that position when the
-          // restore pass arms, not be dragged back to the top.
           memory.scroll[section] = event.currentTarget.scrollTop;
-          if (!lineupView)
-            setCollapsed(
-              event.currentTarget.scrollTop > 0 &&
-                event.currentTarget.scrollTop >= (hero.current?.offsetHeight ?? 180) - 24,
-            );
+          setCollapsed(
+            event.currentTarget.scrollTop > 0 &&
+              event.currentTarget.scrollTop >= (hero.current?.offsetHeight ?? 180) - 24,
+          );
         }}
       >
-        <div className={'detail-hero' + (live ? ' is-live' : '')} ref={hero} hidden={lineupView}>
+        <div className={'detail-hero' + (live ? ' is-live' : '')} ref={hero}>
           <div className="versus">
             <div className={winner === 'away' ? 'is-beaten' : undefined}>
               <span className="crest-ring">
                 <Badge team={match.home} />
+                <FollowTeam team={match.home} settings={settings} save={save} />
               </span>
               <span className="versus-name">
                 <b title={`${match.home.name} · home`}>{match.home.name}</b>
-                <FollowTeam team={match.home} settings={settings} save={save} />
               </span>
               <small className="sr-only">Home</small>
-              <TablePill team={match.home} standings={summary.data?.standings} current={!scheduled && !live} />
+              <TablePill team={match.home} standings={summary.data?.standings} />
             </div>
             <div className="detail-score">
-              <span className={showKickoff ? 'is-time' : undefined}>
-                {clock}
-                {meridiem && <small>{meridiem}</small>}
+              <span className={showKickoff ? 'is-time' : 'is-score'}>
+                {showKickoff ? (
+                  <>
+                    {clock}
+                    {meridiem && <small>{meridiem}</small>}
+                  </>
+                ) : (
+                  <ScoreLine home={match.homeScore} away={match.awayScore} />
+                )}
               </span>
               <small className={'detail-status ' + match.status + (match.scoreStale ? ' saved' : '')}>
                 {live && !match.scoreStale && <i className="dot" />}
@@ -215,15 +289,40 @@ export function MatchDetails({
             <div className={winner === 'home' ? 'is-beaten' : undefined}>
               <span className="crest-ring">
                 <Badge team={match.away} />
+                <FollowTeam team={match.away} settings={settings} save={save} />
               </span>
               <span className="versus-name">
                 <b title={`${match.away.name} · away`}>{match.away.name}</b>
-                <FollowTeam team={match.away} settings={settings} save={save} />
               </span>
               <small className="sr-only">Away</small>
-              <TablePill team={match.away} standings={summary.data?.standings} current={!scheduled && !live} />
+              <TablePill team={match.away} standings={summary.data?.standings} />
             </div>
           </div>
+          {hasHeroScorers && (
+            <div className="hero-scorers" aria-label="Goalscorers">
+              <ul className="hero-scorers-side home" aria-label={`${match.home.name} goalscorers`}>
+                {homeScorers.map(([name, mins]) => (
+                  <li key={name}>
+                    <span className="scorer-name" title={name}>
+                      {name}
+                    </span>
+                    {mins.some(Boolean) && <small className="scorer-mins">{mins.filter(Boolean).join(', ')}</small>}
+                  </li>
+                ))}
+              </ul>
+              <span className="hero-scorers-divider" aria-hidden="true" />
+              <ul className="hero-scorers-side away" aria-label={`${match.away.name} goalscorers`}>
+                {awayScorers.map(([name, mins]) => (
+                  <li key={name}>
+                    <span className="scorer-name" title={name}>
+                      {name}
+                    </span>
+                    {mins.some(Boolean) && <small className="scorer-mins">{mins.filter(Boolean).join(', ')}</small>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <p className="detail-date">
             {scheduled ? (
               <Countdown kickoff={match.kickoff} />
@@ -247,11 +346,20 @@ export function MatchDetails({
           match={match}
           summary={summary}
           memory={memory}
+          temperatureUnit={settings.temperatureUnit ?? 'celsius'}
+          heroShowsScorers={hasHeroScorers}
           onSectionChange={(next) => {
             if (next === section) return;
             if (body.current) memory.scroll[section] = body.current.scrollTop;
+            if (
+              next === 'Lineups' &&
+              memory.scroll.Lineups === undefined &&
+              (summary.data?.players.length ?? 0) > 0 &&
+              window.innerHeight <= 540
+            ) {
+              memory.scroll.Lineups = hero.current?.offsetHeight ?? 0;
+            }
             setSection(next);
-            setCollapsed(false);
           }}
         />
       </div>
@@ -276,11 +384,15 @@ function FollowTeam({
       aria-pressed={following}
       aria-label={`${following ? 'Unfollow' : 'Follow'} ${team.name}`}
       title={following ? `Following ${team.name} · click to unfollow` : `Follow ${team.name}`}
-      onClick={() =>
-        void save({
-          favorites: following ? settings.favorites.filter((id) => id !== team.id) : [...settings.favorites, team.id],
-        })
-      }
+      onClick={() => {
+        const favorites = following
+          ? settings.favorites.filter((id) => id !== team.id)
+          : [...settings.favorites, team.id];
+        const favoriteClubs = { ...(settings.favoriteClubs ?? {}) };
+        if (following) delete favoriteClubs[team.id];
+        else favoriteClubs[team.id] = team;
+        void save({ favorites, favoriteClubs });
+      }}
     >
       <Star size={14} aria-hidden="true" fill={following ? 'currentColor' : 'none'} />
     </button>

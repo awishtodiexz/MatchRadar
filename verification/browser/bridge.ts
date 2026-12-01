@@ -153,6 +153,90 @@ export async function installBridge(page: Page, options: BridgeOptions = {}) {
             state = { ...state, settings: args.settings as typeof state.settings };
             return state.settings;
           }
+          if (command === 'get_standings') {
+            const league = args.league === 'championsLeague' ? 'championsLeague' : 'premierLeague';
+            const rows =
+              league === 'championsLeague'
+                ? [
+                    {
+                      team: { id: '86', name: 'Real Madrid', short: 'RMA' },
+                      rank: 1,
+                      played: 5,
+                      wins: 4,
+                      draws: 1,
+                      losses: 0,
+                      goalsFor: 12,
+                      goalsAgainst: 4,
+                      goalDifference: 8,
+                      points: 13,
+                      zone: 'ucl',
+                    },
+                    {
+                      team: { id: '359', name: 'Arsenal', short: 'ARS' },
+                      rank: 2,
+                      played: 5,
+                      wins: 4,
+                      draws: 0,
+                      losses: 1,
+                      goalsFor: 10,
+                      goalsAgainst: 3,
+                      goalDifference: 7,
+                      points: 12,
+                      zone: 'ucl',
+                    },
+                  ]
+                : [
+                    {
+                      team: { id: '359', name: 'Arsenal', short: 'ARS' },
+                      rank: 1,
+                      played: 12,
+                      wins: 9,
+                      draws: 2,
+                      losses: 1,
+                      goalsFor: 28,
+                      goalsAgainst: 9,
+                      goalDifference: 19,
+                      points: 29,
+                      zone: 'ucl',
+                    },
+                    {
+                      team: { id: '364', name: 'Liverpool', short: 'LIV' },
+                      rank: 2,
+                      played: 12,
+                      wins: 8,
+                      draws: 3,
+                      losses: 1,
+                      goalsFor: 25,
+                      goalsAgainst: 10,
+                      goalDifference: 15,
+                      points: 27,
+                      zone: 'ucl',
+                    },
+                    {
+                      team: { id: '379', name: 'Burnley', short: 'BUR' },
+                      rank: 18,
+                      played: 12,
+                      wins: 2,
+                      draws: 2,
+                      losses: 8,
+                      goalsFor: 9,
+                      goalsAgainst: 24,
+                      goalDifference: -15,
+                      points: 8,
+                      zone: 'relegation',
+                    },
+                  ];
+            return {
+              league,
+              name: league === 'championsLeague' ? 'Champions League' : 'Premier League',
+              season: '2026-27',
+              updatedAt: state.updatedAt ?? new Date().toISOString(),
+              stale: false,
+              error: null,
+              rows,
+            };
+          }
+          if (command === 'hide_to_tray' || command === 'quit_app') return null;
           if (command === 'get_recent_results') {
             stats.results++;
             if (args.force) stats.resultsForced++;

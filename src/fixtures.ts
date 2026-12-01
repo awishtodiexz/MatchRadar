@@ -15,40 +15,47 @@ const groupDayLabel = new Intl.DateTimeFormat(undefined, { weekday: 'long', day:
 
 export function groupFixtures(
   matches: Match[],
-  favorites: string[],
+  _favorites: string[] = [],
   now = new Date(),
   sort: 'fixtures' | 'results' = 'fixtures',
 ) {
+  void _favorites;
   const tomorrow = new Date(now);
   tomorrow.setDate(now.getDate() + 1);
-  const followed = (m: Match) => favorites.includes(m.home.id) || favorites.includes(m.away.id);
+  const todayKey = dayKey(now);
+  const fixtureOrder = (match: Match) => {
+    if (isInProgress(match)) return 0;
+    if (match.status === 'fulltime') return 2;
+    return dayKey(new Date(match.kickoff)) === todayKey ? 1 : 3;
+  };
   const ordered = matches.slice().sort(
     (a, b) =>
       Number(isInProgress(b)) - Number(isInProgress(a)) ||
       // Within the in-progress group, games being played lead paused ones.
       Number(isLive(b)) - Number(isLive(a)) ||
-      (sort === 'results'
-        ? (Number.isFinite(Date.parse(a.kickoff)) ? 0 : 1) - (Number.isFinite(Date.parse(b.kickoff)) ? 0 : 1) ||
+      (sort === 'fixtures' ? fixtureOrder(a) - fixtureOrder(b) : 0) ||
+      (sort === 'results' || (a.status === 'fulltime' && b.status === 'fulltime')
+        ? Number(!Number.isFinite(kickoffTime(a.kickoff))) - Number(!Number.isFinite(kickoffTime(b.kickoff))) ||
           kickoffTime(b.kickoff) - kickoffTime(a.kickoff)
-        : dayKey(new Date(a.kickoff)) === dayKey(new Date(b.kickoff))
-          ? Number(followed(b)) - Number(followed(a)) || kickoffTime(a.kickoff) - kickoffTime(b.kickoff)
-          : kickoffTime(a.kickoff) - kickoffTime(b.kickoff)) ||
+        : kickoffTime(a.kickoff) - kickoffTime(b.kickoff)) ||
       a.id.localeCompare(b.id),
   );
   const groups = new Map<string, { label: string; matches: Match[] }>();
   for (const match of ordered) {
     const date = new Date(match.kickoff);
     const valid = !Number.isNaN(date.getTime());
-    const key = isInProgress(match) ? 'live' : dayKey(date);
-    const label = isInProgress(match)
+    const completed = sort === 'fixtures' && match.status === 'fulltime';
+    const key = isInProgress(match) ? 'live' : completed ? `completed-${dayKey(date)}` : dayKey(date);
+    const dateLabel = isInProgress(match)
       ? 'LIVE NOW'
       : !valid
         ? 'DATE UNAVAILABLE'
-        : dayKey(date) === dayKey(now)
-          ? 'TODAY'
+        : dayKey(date) === todayKey
+          ? `Today · ${groupDayLabel.format(date)}`
           : dayKey(date) === dayKey(tomorrow)
-            ? 'TOMORROW'
+            ? `Tomorrow · ${groupDayLabel.format(date)}`
             : groupDayLabel.format(date);
+    const label = completed ? `Results · ${dateLabel}` : dateLabel;
     if (!groups.has(key)) groups.set(key, { label, matches: [] });
     groups.get(key)!.matches.push(match);
   }

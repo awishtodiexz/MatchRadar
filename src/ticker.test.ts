@@ -53,3 +53,27 @@ it('keeps scheduled matches in the ticker through the kickoff confirmation grace
     ),
   ).toEqual(['ten-minutes-past', 'two-minutes-past', 'later']);
 });
+
+it('keeps a recently finished match in the ticker and drops an old one', () => {
+  const now = Date.parse('2026-01-01T18:00:00Z');
+  const base = { ...mockSnapshot.matches[0], status: 'fulltime' as const, detail: 'Full-time' };
+  const justFinished = { ...base, id: 'just-finished', kickoff: '2026-01-01T15:30:00Z' };
+  const longAgo = { ...base, id: 'long-ago', kickoff: '2026-01-01T10:00:00Z' };
+  expect(tickerMatches([longAgo], [], now)).toEqual([]);
+  expect(tickerMatches([longAgo, justFinished], [], now).map((match) => match.id)).toEqual(['just-finished']);
+});
+
+it('keeps a long match that finished late through its score timestamp', () => {
+  const now = Date.parse('2026-01-01T18:00:00Z');
+  // Extra time and penalties can push full time past the three-hour kickoff window.
+  const marathon = {
+    ...mockSnapshot.matches[0],
+    id: 'marathon',
+    status: 'fulltime' as const,
+    detail: 'FT-Pens',
+    kickoff: '2026-01-01T14:15:00Z',
+    scoreUpdatedAt: '2026-01-01T17:40:00Z',
+  };
+  expect(tickerMatches([marathon], [], now).map((match) => match.id)).toEqual(['marathon']);
+  expect(tickerMatches([{ ...marathon, scoreUpdatedAt: '2026-01-01T16:00:00Z' }], [], now)).toEqual([]);
+});

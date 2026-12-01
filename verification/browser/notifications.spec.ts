@@ -16,7 +16,7 @@ test('a pending notification opens its match on startup despite hidden league an
   await expect(page.locator('.versus')).toContainText('Arsenal');
   await expect(page.getByRole('tab', { name: 'Overview', exact: true })).toHaveAttribute('aria-selected', 'true');
   await page.getByRole('button', { name: 'Back to matches' }).click();
-  await expect(page.getByRole('button', { name: /Competition: Champions League/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Competition: Champions League/ })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Following only', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',

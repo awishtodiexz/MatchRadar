@@ -1,0 +1,501 @@
+use crate::{
+    model::{Competition, Team},
+    provider,
+};
+use chrono::Utc;
+use serde::Serialize;
+use serde_json::Value;
+use std::{
+    collections::HashMap,
+    sync::Mutex,
+    time::{Duration, Instant},
+};
+
+const CACHE_TTL: Duration = Duration::from_secs(900);
+const FORCE_FLOOR: Duration = Duration::from_secs(30);
+const FAILURE_BACKOFF: Duration = Duration::from_secs(90);
+const MAX_BYTES: usize = 4_000_000;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StandingsRow {
+    pub team: Team,
+    pub rank: u32,
+    pub played: u32,
+    pub wins: u32,
+    pub draws: u32,
+    pub losses: u32,
+    pub goals_for: i32,
+    pub goals_against: i32,
+    pub goal_difference: i32,
+    pub points: u32,
+    pub note: Option<String>,
+    pub zone: Option<String>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LeagueTable {
+    pub league: Competition,
+    pub name: String,
+    pub season: Option<String>,
+    pub updated_at: String,
+    pub stale: bool,
+    pub error: Option<String>,
+    pub rows: Vec<StandingsRow>,
+}
+
+struct CachedTable {
+    table: LeagueTable,
+    fetched_at: Instant,
+    retry_at: Option<Instant>,
+    error: Option<String>,
+}
+
+impl CachedTable {
+    fn served(&self, stale: bool) -> LeagueTable {
+        let mut table = self.table.clone();
+        if stale {
+            table.stale = true;
+            table.error = self.error.clone();
+        }
+        table
+    }
+    fn waiting(&self, now: Instant) -> bool {
+        self.retry_at.is_some_and(|retry| now < retry)
+    }
+}
+
+#[derive(Default)]
+pub struct Cache {
+    entries: Mutex<HashMap<&'static str, CachedTable>>,
+    fetch_lock: tokio::sync::Mutex<()>,
+}
+
+fn bounded(value: Option<&str>, limit: usize) -> Option<String> {
+    let text = value?.trim();
+    (!text.is_empty() && !text.chars().any(char::is_control))
+        .then(|| text.chars().take(limit).collect())
+}
+
+fn safe_logo(value: Option<&str>, team_id: &str) -> Option<String> {
+    let raw = value?.trim();
+    let url = reqwest::Url::parse(raw).ok()?;
+    if url.scheme() != "https" || url.host_str() != Some("a.espncdn.com") {
+        return None;
+    }
+    let path = url.path();
+    if !path.starts_with("/i/teamlogos/soccer/") {
+        return None;
+    }
+    let file = path.rsplit('/').next().unwrap_or("");
+    let stem = file.split('.').next().unwrap_or("");
+    if stem == team_id || stem.starts_with(&format!("{team_id}-")) {
+        Some(url.to_string())
+    } else {
+        None
+    }
+}
+
+fn classify_zone(note: Option<&str>) -> Option<String> {
+    let lower = note?.to_ascii_lowercase();
+    if lower.contains("relegation") {
+        Some("relegation".into())
+    } else if lower.contains("champions league") || lower.contains("round of 16") {
+        Some("ucl".into())
+    } else if lower.contains("europa league") {
+        Some("uel".into())
+    } else if lower.contains("conference league") {
+        Some("uecl".into())
+    } else if lower.contains("playoff") || lower.contains("knockout") {
+        Some("playoff".into())
+    } else {
+        None
+    }
+}
+
+fn stat_f64(stats: &[Value], name: &str) -> Option<f64> {
+    stats
+        .iter()
+        .find(|item| item["name"].as_str() == Some(name))
+        .and_then(|item| {
+            item["value"]
+                .as_f64()
+                .or_else(|| item["displayValue"].as_str()?.trim().parse::<f64>().ok())
+        })
+        .filter(|v| v.is_finite())
+}
+
+fn stat_u32(stats: &[Value], name: &str) -> Option<u32> {
+    let v = stat_f64(stats, name)?;
+    if (0.0..=500.0).contains(&v) {
+        Some(v.round() as u32)
+    } else {
+        None
+    }
+}
+
+fn stat_i32(stats: &[Value], name: &str) -> Option<i32> {
+    let v = stat_f64(stats, name)?;
+    if (-500.0..=500.0).contains(&v) {
+        Some(v.round() as i32)
+    } else {
+        None
+    }
+}
+
+fn parse_entry(entry: &Value, fallback_rank: u32) -> Option<StandingsRow> {
+    let team_obj = &entry["team"];
+    let id = bounded(team_obj["id"].as_str(), 64)
+        .or_else(|| team_obj["id"].as_u64().map(|n| n.to_string()))?;
+    let name = bounded(
+        team_obj["displayName"]
+            .as_str()
+            .or_else(|| team_obj["name"].as_str()),
+        120,
+    )?;
+    let short = bounded(team_obj["abbreviation"].as_str(), 12)
+        .unwrap_or_else(|| name.chars().take(3).collect::<String>().to_uppercase());
+    let logo = team_obj["logos"]
+        .as_array()
+        .and_then(|logos| logos.first())
+        .and_then(|logo| safe_logo(logo["href"].as_str(), &id));
+    let stats = entry["stats"].as_array().map(Vec::as_slice).unwrap_or(&[]);
+    let rank = stat_u32(stats, "rank")
+        .filter(|&r| r >= 1)
+        .unwrap_or(fallback_rank);
+    let played = stat_u32(stats, "gamesPlayed").unwrap_or(0);
+    let wins = stat_u32(stats, "wins").unwrap_or(0);
+    let draws = stat_u32(stats, "ties").unwrap_or(0);
+    let losses = stat_u32(stats, "losses").unwrap_or(0);
+    let goals_for = stat_i32(stats, "pointsFor").unwrap_or(0);
+    let goals_against = stat_i32(stats, "pointsAgainst").unwrap_or(0);
+    let goal_difference = stat_i32(stats, "pointDifferential").unwrap_or(goals_for - goals_against);
+    let points = stat_u32(stats, "points").unwrap_or(0);
+    let note = bounded(entry["note"]["description"].as_str(), 120);
+    let zone = classify_zone(note.as_deref());
+    Some(StandingsRow {
+        team: Team {
+            id,
+            name,
+            short,
+            logo,
+        },
+        rank,
+        played,
+        wins,
+        draws,
+        losses,
+        goals_for,
+        goals_against,
+        goal_difference,
+        points,
+        note,
+        zone,
+    })
+}
+
+pub fn parse_standings(
+    league: Competition,
+    body: &str,
+    updated_at: String,
+) -> Result<LeagueTable, String> {
+    let value: Value =
+        serde_json::from_str(body).map_err(|e| format!("Invalid standings JSON: {e}"))?;
+    let season = bounded(
+        value["season"]["displayName"]
+            .as_str()
+            .or_else(|| value["seasonDisplayName"].as_str())
+            .or_else(|| value["name"].as_str()),
+        80,
+    );
+    let mut rows = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    if let Some(entries) = value["standings"]["entries"].as_array() {
+        for (idx, entry) in entries.iter().take(100).enumerate() {
+            if let Some(row) = parse_entry(entry, (idx + 1) as u32) {
+                if seen.insert(row.team.id.clone()) {
+                    rows.push(row);
+                }
+            }
+        }
+    }
+    if rows.is_empty() {
+        if let Some(children) = value["children"].as_array() {
+            for child in children.iter().take(16) {
+                if let Some(entries) = child["standings"]["entries"].as_array() {
+                    for (idx, entry) in entries.iter().take(100).enumerate() {
+                        if let Some(row) = parse_entry(entry, (idx + 1) as u32) {
+                            if seen.insert(row.team.id.clone()) {
+                                rows.push(row);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if rows.is_empty() {
+        return Err(format!("No standings rows returned for {}", league.name()));
+    }
+    rows.sort_by(|a, b| {
+        a.rank
+            .cmp(&b.rank)
+            .then_with(|| b.points.cmp(&a.points))
+            .then_with(|| b.goal_difference.cmp(&a.goal_difference))
+            .then_with(|| a.team.name.cmp(&b.team.name))
+    });
+    Ok(LeagueTable {
+        league,
+        name: league.name().to_string(),
+        season,
+        updated_at,
+        stale: false,
+        error: None,
+        rows,
+    })
+}
+
+async fn fetch(league: Competition) -> Result<LeagueTable, String> {
+    let client = provider::client().map_err(|e| e.message)?;
+    let mut response = client
+        .get(format!(
+            "https://site.api.espn.com/apis/v2/sports/soccer/{}/standings",
+            league.slug()
+        ))
+        .send()
+        .await
+        .map_err(|e| format!("Could not fetch {} standings: {e}", league.name()))?;
+    let status = response.status();
+    if !status.is_success() {
+        return Err(format!(
+            "{} standings request failed (HTTP {})",
+            league.name(),
+            status.as_u16()
+        ));
+    }
+    if response
+        .content_length()
+        .is_some_and(|length| length > MAX_BYTES as u64)
+    {
+        return Err(format!(
+            "{} standings response exceeds size limit",
+            league.name()
+        ));
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|e| format!("Could not read {} standings: {e}", league.name()))?
+    {
+        if bytes.len() + chunk.len() > MAX_BYTES {
+            return Err(format!(
+                "{} standings response exceeds size limit",
+                league.name()
+            ));
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    let body = String::from_utf8(bytes)
+        .map_err(|e| format!("{} standings response was not UTF-8: {e}", league.name()))?;
+    parse_standings(league, &body, Utc::now().to_rfc3339())
+}
+
+impl Cache {
+    pub async fn get(&self, league: Competition, force: bool) -> Result<LeagueTable, String> {
+        let key = league.slug();
+        let now = Instant::now();
+        {
+            let entries = self
+                .entries
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            if let Some(cached) = entries.get(key) {
+                let age = now.saturating_duration_since(cached.fetched_at);
+                if cached.waiting(now) {
+                    return Ok(cached.served(true));
+                }
+                if (!force && age < CACHE_TTL) || (force && age < FORCE_FLOOR) {
+                    return Ok(cached.served(false));
+                }
+            }
+        }
+        let _guard = self.fetch_lock.lock().await;
+        {
+            let entries = self
+                .entries
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner());
+            if let Some(cached) = entries.get(key) {
+                let now = Instant::now();
+                let age = now.saturating_duration_since(cached.fetched_at);
+                if cached.waiting(now) {
+                    return Ok(cached.served(true));
+                }
+                if (!force && age < CACHE_TTL) || (force && age < FORCE_FLOOR) {
+                    return Ok(cached.served(false));
+                }
+            }
+        }
+        match fetch(league).await {
+            Ok(table) => {
+                let mut entries = self
+                    .entries
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                entries.insert(
+                    key,
+                    CachedTable {
+                        table: table.clone(),
+                        fetched_at: Instant::now(),
+                        retry_at: None,
+                        error: None,
+                    },
+                );
+                Ok(table)
+            }
+            Err(error) => {
+                let mut entries = self
+                    .entries
+                    .lock()
+                    .unwrap_or_else(|poisoned| poisoned.into_inner());
+                match entries.get_mut(key) {
+                    Some(cached) => {
+                        cached.retry_at = Some(Instant::now() + FAILURE_BACKOFF);
+                        cached.error = Some(error);
+                        Ok(cached.served(true))
+                    }
+                    None => Err(error),
+                }
+            }
+        }
+    }
+}
+
+#[tauri::command]
+pub async fn get_standings(
+    league: Competition,
+    force: Option<bool>,
+    cache: tauri::State<'_, Cache>,
+) -> Result<LeagueTable, String> {
+    cache.get(league, force.unwrap_or(false)).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_grouped_premier_league_standings_and_zones() {
+        let body = r#"{
+            "name": "English Premier League",
+            "season": {"displayName": "2026-27 English Premier League"},
+            "children": [{
+                "standings": {
+                    "entries": [
+                        {
+                            "team": {"id": "359", "displayName": "Arsenal", "abbreviation": "ARS"},
+                            "note": {"description": "Qualification - Champions League (Group Stage: )"},
+                            "stats": [
+                                {"name": "rank", "value": 1},
+                                {"name": "gamesPlayed", "value": 12},
+                                {"name": "wins", "value": 9},
+                                {"name": "ties", "value": 2},
+                                {"name": "losses", "value": 1},
+                                {"name": "pointsFor", "value": 28},
+                                {"name": "pointsAgainst", "value": 9},
+                                {"name": "pointDifferential", "value": 19},
+                                {"name": "points", "value": 29}
+                            ]
+                        },
+                        {
+                            "team": {"id": "379", "displayName": "Burnley", "abbreviation": "BUR"},
+                            "note": {"description": "Relegation - Championship"},
+                            "stats": [
+                                {"name": "rank", "value": 18},
+                                {"name": "gamesPlayed", "value": 12},
+                                {"name": "wins", "value": 2},
+                                {"name": "ties", "value": 2},
+                                {"name": "losses", "value": 8},
+                                {"name": "pointsFor", "value": 9},
+                                {"name": "pointsAgainst", "value": 24},
+                                {"name": "pointDifferential", "value": -15},
+                                {"name": "points", "value": 8}
+                            ]
+                        }
+                    ]
+                }
+            }]
+        }"#;
+        let table = parse_standings(
+            Competition::PremierLeague,
+            body,
+            "2026-11-30T12:00:00Z".into(),
+        )
+        .unwrap();
+        assert_eq!(
+            table.season.as_deref(),
+            Some("2026-27 English Premier League")
+        );
+        assert_eq!(table.rows.len(), 2);
+        assert_eq!(table.rows[0].team.name, "Arsenal");
+        assert_eq!(table.rows[0].rank, 1);
+        assert_eq!(table.rows[0].points, 29);
+        assert_eq!(table.rows[0].goal_difference, 19);
+        assert_eq!(table.rows[0].zone.as_deref(), Some("ucl"));
+        assert_eq!(table.rows[1].zone.as_deref(), Some("relegation"));
+    }
+
+    #[test]
+    fn rejects_empty_standings_payload() {
+        let err = parse_standings(
+            Competition::ChampionsLeague,
+            r#"{"children":[]}"#,
+            "2026-11-30T12:00:00Z".into(),
+        )
+        .unwrap_err();
+        assert!(err.contains("Champions League"));
+    }
+
+    #[test]
+    fn zone_notes_keep_the_competition_ahead_of_the_round() {
+        for (note, zone) in [
+            ("Qualification - Champions League (Group Stage: )", "ucl"),
+            ("Qualification - Round of 16", "ucl"),
+            ("Qualification - Europa League (League Phase)", "uel"),
+            ("UEFA Conference League (Playoff Round)", "uecl"),
+            ("Europa League (Knockout Round Playoffs)", "uel"),
+            ("Knockout Round Playoffs", "playoff"),
+            ("Relegation - Championship", "relegation"),
+        ] {
+            assert_eq!(classify_zone(Some(note)).as_deref(), Some(zone), "{note}");
+        }
+        assert_eq!(classify_zone(None), None);
+        assert_eq!(classify_zone(Some("   ")), None);
+    }
+
+    #[test]
+    fn a_failed_fetch_serves_the_saved_table_until_the_backoff_ends() {
+        let entry = CachedTable {
+            table: LeagueTable {
+                league: Competition::PremierLeague,
+                name: "Premier League".into(),
+                season: None,
+                updated_at: "2026-11-08T12:00:00Z".into(),
+                stale: false,
+                error: None,
+                rows: Vec::new(),
+            },
+            fetched_at: Instant::now(),
+            retry_at: Some(Instant::now() + FAILURE_BACKOFF),
+            error: Some("offline".into()),
+        };
+        assert!(entry.waiting(Instant::now()));
+        assert!(!entry.waiting(Instant::now() + FAILURE_BACKOFF * 2));
+        assert!(!entry.served(false).stale);
+        let served = entry.served(true);
+        assert!(served.stale);
+        assert_eq!(served.error.as_deref(), Some("offline"));
+    }
+}

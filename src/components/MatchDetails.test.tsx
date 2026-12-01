@@ -19,15 +19,21 @@ afterEach(() => {
   vi.mocked(timezoneLabel).mockReturnValue('Local');
 });
 
-it('uses a compact scoreboard for lineups and restores the full header on Overview', () => {
+it('keeps the hero visible on Lineups and collapses to mini-score only on scroll', () => {
   const match = mockMatches[4];
-  render(<MatchDetails match={match} settings={defaults} back={() => {}} />);
+  const { container } = render(<MatchDetails match={match} settings={defaults} back={() => {}} />);
   fireEvent.click(screen.getByRole('tab', { name: 'Lineups' }));
-  expect(document.querySelector('.detail-hero')?.hasAttribute('hidden')).toBe(true);
-  expect(document.querySelector('.mini-score')?.getAttribute('aria-label')).toContain(match.home.name);
-  expect(document.querySelector('.mini-score small')?.textContent).toBe('FULL-TIME');
-  fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
   expect(document.querySelector('.detail-hero')?.hasAttribute('hidden')).toBe(false);
+  const body = container.querySelector('.detail-body')!;
+  // At the top of the page the full hero stays; only scrolling past it swaps in
+  // the compact score line, so this must not collapse unconditionally.
+  Object.defineProperty(body, 'scrollTop', { value: 0, writable: true });
+  fireEvent.scroll(body);
+  expect(document.querySelector('.mini-score')).toBeNull();
+  Object.defineProperty(body, 'scrollTop', { value: 260, writable: true });
+  fireEvent.scroll(body);
+  expect(document.querySelector('.mini-score')?.getAttribute('aria-label')).toContain(match.home.name);
+  expect(document.querySelector('.mini-score small')?.textContent).toBe('FT');
 });
 
 it('does not duplicate team codes in the compact scoreboard when crest fallback text is needed', () => {
@@ -37,9 +43,11 @@ it('does not duplicate team codes in the compact scoreboard when crest fallback 
     home: { ...base.home, id: 'home-unresolved' },
     away: { ...base.away, id: 'away-unresolved' },
   };
-  render(<MatchDetails match={match} settings={defaults} back={() => {}} />);
-  fireEvent.click(screen.getByRole('tab', { name: 'Lineups' }));
-  expect(document.querySelector('.mini-score')?.textContent).toBe('BHA1 – 1FULL-TIMEEVE');
+  const { container } = render(<MatchDetails match={match} settings={defaults} back={() => {}} />);
+  const body = container.querySelector('.detail-body')!;
+  Object.defineProperty(body, 'scrollTop', { value: 260, writable: true });
+  fireEvent.scroll(body);
+  expect(document.querySelector('.mini-score')?.textContent).toBe('BHA1 – 1FTEVE');
 });
 
 it.each([

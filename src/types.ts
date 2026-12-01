@@ -1,12 +1,36 @@
-export type Status =
-  'scheduled' | 'live' | 'halftime' | 'fulltime' | 'postponed' | 'cancelled' | 'suspended' | 'unknown';
+type Status = 'scheduled' | 'live' | 'halftime' | 'fulltime' | 'postponed' | 'cancelled' | 'suspended' | 'unknown';
 export type Competition = 'premierLeague' | 'championsLeague';
 export type CompetitionView = Competition | 'both';
+export type TemperatureUnit = 'celsius' | 'fahrenheit';
+export type TimeFormat = 'system' | '12h' | '24h';
 export interface Team {
   id: string;
   name: string;
   short: string;
   logo?: string | null;
+}
+export interface StandingsRow {
+  team: Team;
+  rank: number;
+  played: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  goalsFor: number;
+  goalsAgainst: number;
+  goalDifference: number;
+  points: number;
+  note?: string | null;
+  zone?: 'ucl' | 'uel' | 'uecl' | 'playoff' | 'relegation' | string | null;
+}
+export interface LeagueTable {
+  league: Competition;
+  name: string;
+  season?: string | null;
+  updatedAt: string;
+  stale: boolean;
+  error?: string | null;
+  rows: StandingsRow[];
 }
 export interface Match {
   id: string;
@@ -25,11 +49,11 @@ export interface Match {
   scoreStale?: boolean;
   scoreUpdatedAt?: string | null;
 }
-export interface MatchAlert {
+interface MatchAlert {
   enabled: boolean;
   expiresAt: string;
 }
-export interface LeagueStatus {
+interface LeagueStatus {
   fixtureUpdatedAt?: string | null;
   updatedAt?: string | null;
   fixtureError?: string | null;
@@ -45,19 +69,25 @@ export interface LeagueResults {
 export interface Settings {
   matchAlerts: Record<string, MatchAlert>;
   favorites: string[];
+  favoriteClubs?: Record<string, Team>;
+  onboardingCompleted?: boolean;
   followedOnly: boolean;
   compact: boolean;
   alwaysOnTop: boolean;
   startHidden: boolean;
+  hideHintShown?: boolean;
   reducedMotion: boolean;
   singleKeyShortcuts: boolean;
   opacity: number;
   theme: 'dark' | 'light' | 'system';
+  temperatureUnit?: TemperatureUnit;
+  timeFormat?: TimeFormat;
   competitionView: CompetitionView;
   reminders: boolean;
   reminderMinutes: number;
   starts: boolean;
   goals: boolean;
+  fullTime?: boolean;
 }
 export interface Snapshot {
   matches: Match[];

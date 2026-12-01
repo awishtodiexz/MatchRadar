@@ -93,6 +93,9 @@ const baseSnapshot = {
     startHidden: false,
     reducedMotion: true,
     singleKeyShortcuts: true,
+    onboardingCompleted: true,
+    temperatureUnit: 'celsius',
+    timeFormat: '24h',
     opacity: 96,
     theme: 'dark',
     competitionView: 'premierLeague',
@@ -100,6 +103,7 @@ const baseSnapshot = {
     reminderMinutes: 15,
     starts: true,
     goals: false,
+    fullTime: true,
   },
   matches: [
     {
@@ -150,6 +154,36 @@ const baseSnapshot = {
     },
   ],
 };
+const recentResults = {
+  updatedAt: new Date(now).toISOString(),
+  error: null,
+  matches: [
+    {
+      id: 'result-chelsea-everton',
+      league: 'premierLeague',
+      competition: 'Premier League',
+      home: { id: '363', name: 'Chelsea', short: 'CHE' },
+      away: { id: '368', name: 'Everton', short: 'EVE' },
+      homeScore: 2,
+      awayScore: 2,
+      kickoff: iso(-1500),
+      status: 'fulltime',
+      detail: 'Full-time',
+    },
+    {
+      id: 'result-united-fulham',
+      league: 'premierLeague',
+      competition: 'Premier League',
+      home: { id: '360', name: 'Manchester United', short: 'MUN' },
+      away: { id: '370', name: 'Fulham', short: 'FUL' },
+      homeScore: 1,
+      awayScore: 0,
+      kickoff: iso(-2900),
+      status: 'fulltime',
+      detail: 'Full-time',
+    },
+  ],
+};
 const snapshotFor = (theme) => ({ ...baseSnapshot, settings: { ...baseSnapshot.settings, theme } });
 const summary = {
   matchId: '401879268',
@@ -164,9 +198,13 @@ const summary = {
   substitutions,
   scorers,
   formations: {},
+  standings: [
+    { teamId: arsenal.id, rank: 1, points: 27, played: 10 },
+    { teamId: leeds.id, rank: 12, points: 14, played: 10 },
+  ],
 };
 
-const installBridge = ({ snapshot, summary }) => {
+const installBridge = ({ snapshot, summary, recentResults }) => {
   let state = snapshot;
   const internals = {
     metadata: { currentWindow: { label: 'main' }, currentWebview: { label: 'main', windowLabel: 'main' } },
@@ -180,7 +218,7 @@ const installBridge = ({ snapshot, summary }) => {
         state = { ...state, settings: args.settings };
         return state.settings;
       }
-      if (command === 'get_recent_results') return { matches: [], updatedAt: state.updatedAt, error: null };
+      if (command === 'get_recent_results') return recentResults;
       if (command === 'get_match_details') return { ...summary, matchId: args.id };
       if (command === 'plugin:event|listen') return 1;
       if (command === 'plugin:event|unlisten') return;
@@ -242,14 +280,14 @@ const openWidget = async (browser, theme) => {
     colorScheme: theme,
   });
   await serveCrests(page);
-  await page.addInitScript(installBridge, { snapshot: snapshotFor(theme), summary });
+  await page.addInitScript(installBridge, { snapshot: snapshotFor(theme), summary, recentResults });
   await page.goto(baseURL, { waitUntil: 'networkidle' });
   await settle(page);
   return page;
 };
 
 const writeBanner = async (browser) => {
-  const logo = (await readFile(join(root, 'src', 'assets', 'logo.png'))).toString('base64');
+  const logo = (await readFile(join(root, 'public', 'logo.png'))).toString('base64');
   const { version } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
   const page = await browser.newPage({
     viewport: { width: 1600, height: 560 },
@@ -267,69 +305,53 @@ const writeBanner = async (browser) => {
   body { font-family: "Segoe UI Variable Display", "Segoe UI", sans-serif; }
   .banner {
     position: relative; width: 1600px; height: 560px; overflow: hidden;
-    padding: 54px 72px; border: 1px solid rgba(160, 175, 183, .24); border-radius: 24px;
-    background:
-      radial-gradient(760px 500px at 10% 0%, rgba(177, 237, 80, .17), transparent 64%),
-      radial-gradient(720px 560px at 100% 110%, rgba(177, 237, 80, .09), transparent 62%),
-      linear-gradient(124deg, #0a1114 0%, #0b1418 46%, #091014 100%);
-    color: #f0f4f5;
+    padding: 54px 72px; border: 1px solid rgba(160, 175, 183, .24); border-radius: 10px;
+    background: #111317;
+    color: #f3f4f6;
   }
   .banner::after {
-    content: ""; position: absolute; inset: 0; border-radius: 24px; pointer-events: none;
+    content: ""; position: absolute; inset: 0; border-radius: 10px; pointer-events: none;
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, .09), inset 0 0 120px rgba(0, 0, 0, .22);
-  }
-  .grid {
-    position: absolute; inset: 0; opacity: .7;
-    background-image:
-      linear-gradient(rgba(255, 255, 255, .035) 1px, transparent 1px),
-      linear-gradient(90deg, rgba(255, 255, 255, .035) 1px, transparent 1px);
-    background-size: 44px 44px;
-    mask-image: radial-gradient(circle at 82% 48%, #000 0%, transparent 72%);
-    -webkit-mask-image: radial-gradient(circle at 82% 48%, #000 0%, transparent 72%);
   }
   .radar {
     position: absolute; width: 720px; height: 720px; right: -120px; top: 50%;
     transform: translateY(-50%); border-radius: 50%;
   }
   .ring {
-    position: absolute; border: 1px solid rgba(177, 237, 80, .16); border-radius: 50%;
-    box-shadow: 0 0 60px rgba(177, 237, 80, .025);
+    position: absolute; border: 1px solid rgba(34, 197, 94, .16); border-radius: 50%;
+    box-shadow: 0 0 60px rgba(34, 197, 94, .025);
   }
   .ring.one { inset: 0; }
   .ring.two { inset: 106px; }
   .ring.three { inset: 212px; }
-  .ring.four { inset: 318px; border-color: rgba(177, 237, 80, .28); }
+  .ring.four { inset: 318px; border-color: rgba(34, 197, 94, .28); }
   .sweep {
     position: absolute; inset: 0; border-radius: 50%;
-    background: conic-gradient(from 205deg, transparent 0deg 76deg, rgba(177, 237, 80, .17) 92deg, transparent 112deg);
+    background: conic-gradient(from 205deg, transparent 0deg 76deg, rgba(34, 197, 94, .17) 92deg, transparent 112deg);
     filter: blur(1px);
   }
   .blip {
-    position: absolute; width: 7px; height: 7px; border-radius: 50%; background: #b1ed50;
-    box-shadow: 0 0 0 5px rgba(177, 237, 80, .09), 0 0 20px rgba(177, 237, 80, .7);
+    position: absolute; width: 7px; height: 7px; border-radius: 50%; background: #22c55e;
+    box-shadow: 0 0 0 5px rgba(34, 197, 94, .09), 0 0 20px rgba(34, 197, 94, .7);
   }
   .blip.one { left: 27%; top: 30%; }
   .blip.two { left: 63%; top: 66%; width: 5px; height: 5px; opacity: .75; }
   .content { position: relative; z-index: 2; width: 970px; }
-  .topline { display: flex; align-items: center; justify-content: space-between; font-size: 18px; letter-spacing: 2.4px; text-transform: uppercase; font-weight: 700; color: #a0afb7; }
-  .eyebrow { display: inline-flex; align-items: center; gap: 10px; color: #b1ed50; }
-  .eyebrow .dot { width: 7px; height: 7px; border-radius: 50%; background: #b1ed50; box-shadow: 0 0 12px rgba(177, 237, 80, .8); }
-  .version { color: #8fa2aa; font-size: 16px; letter-spacing: 1.6px; text-transform: none; }
+  .topline { display: flex; align-items: center; justify-content: flex-end; font-size: 18px; letter-spacing: 2.4px; text-transform: uppercase; font-weight: 700; color: #9ca3af; }
+  .version { color: #8b93a1; font-size: 16px; letter-spacing: 1.6px; text-transform: none; }
   .brand { display: flex; align-items: center; gap: 18px; margin-top: 24px; }
   .brand img { width: 68px; height: 68px; }
-  .wordmark { font-size: 46px; line-height: 1; font-weight: 800; letter-spacing: -2.6px; }
-  .wordmark span { color: #b1ed50; }
-  .wordmark sup { position: relative; top: -17px; margin-left: 4px; font-size: 11px; letter-spacing: 0; color: #72858d; font-weight: 600; }
-  h1 { margin: 30px 0 0; font-size: 66px; line-height: 1.01; letter-spacing: -3.6px; font-weight: 700; }
-  h1 span { color: #b1ed50; }
-  p { margin: 18px 0 0; max-width: 780px; color: #a0afb7; font-size: 20px; line-height: 1.5; letter-spacing: -.2px; }
+  .wordmark { font-family: 'Segoe UI Variable Display', 'Segoe UI', sans-serif; font-size: 46px; line-height: 1; font-weight: 700; letter-spacing: .02em; }
+  .wordmark span { color: #22c55e; }
+  h1 { margin: 30px 0 0; font-family: 'Bahnschrift', 'Segoe UI Variable Display', 'Segoe UI', sans-serif; font-size: 76px; line-height: 1.01; letter-spacing: .01em; font-weight: 700; text-transform: uppercase; }
+  h1 span { color: #22c55e; }
+  p { margin: 18px 0 0; max-width: 780px; color: #9ca3af; font-size: 20px; line-height: 1.5; letter-spacing: -.2px; }
   .chips { display: flex; gap: 9px; margin-top: 28px; }
-  .chip { padding: 8px 16px; border: 1px solid rgba(160, 175, 183, .22); border-radius: 999px; background: rgba(255, 255, 255, .035); color: #c9d4d9; font-size: 17px; font-weight: 600; letter-spacing: .2px; }
+  .chip { padding: 8px 16px; border: 1px solid rgba(160, 175, 183, .22); border-radius: 8px; background: rgba(255, 255, 255, .035); color: #d1d5db; font-size: 17px; font-weight: 600; letter-spacing: .2px; }
 </style>
 </head>
 <body>
   <div class="banner">
-    <div class="grid"></div>
     <div class="radar" aria-hidden="true">
       <div class="sweep"></div>
       <div class="ring one"></div>
@@ -341,12 +363,11 @@ const writeBanner = async (browser) => {
     </div>
     <div class="content">
       <div class="topline">
-        <span class="eyebrow"><i class="dot"></i>Windows desktop widget</span>
         <span class="version">v${version}</span>
       </div>
       <div class="brand">
         <img src="data:image/png;base64,${logo}" alt="">
-        <div class="wordmark">match<span>radar</span><sup>®</sup></div>
+        <div class="wordmark">MATCH<span>RADAR</span></div>
       </div>
       <h1>Live football.<br><span>Zero clutter.</span></h1>
       <p>Premier League and Champions League scores, Match Centre and alerts, pinned to your Windows desktop.</p>

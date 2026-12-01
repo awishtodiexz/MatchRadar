@@ -56,15 +56,21 @@ describe('fixture list tabs and grouping', () => {
     expect(screen.getByRole('button', { name: 'Upcoming' }).className).not.toContain('is-empty');
   });
 
-  it('labels followed clubs ahead of other matches on the same day, and spells out the count', async () => {
+  it('highlights followed clubs with a star in chronological order without redundant sub-headings', async () => {
     const snapshot = structuredClone(mockSnapshot);
-    // Arsenal (followed) kicks off later than Brighton v Wolves but is listed first.
     snapshot.matches = [fixture('other', 9, 10, inDays(3, 13)), fixture('followed', 0, 6, inDays(3, 17))];
     await load(snapshot);
     render(<App />);
-    const labels = screen.getAllByText(/^(Your clubs|Other matches)$/).map((node) => node.textContent);
-    expect(labels).toEqual(['Your clubs', 'Other matches']);
+    expect(screen.queryByText('Your clubs')).toBeNull();
+    expect(screen.queryByText('Other matches')).toBeNull();
+    expect(document.querySelector('[data-match-id="followed"]')?.querySelector('.fav')).not.toBeNull();
+    expect(document.querySelector('[data-match-id="other"]')?.querySelector('.fav')).toBeNull();
     expect(screen.getByText('2 matches')).toBeTruthy();
+    // 17:00 follows 13:00 even though the followed club sorts last by name.
+    expect([...document.querySelectorAll('[data-match-id]')].map((row) => row.getAttribute('data-match-id'))).toEqual([
+      'other',
+      'followed',
+    ]);
   });
 
   it('does not add sub-headings when a day has only one kind of match', async () => {

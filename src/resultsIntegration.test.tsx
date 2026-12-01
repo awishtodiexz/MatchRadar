@@ -5,6 +5,7 @@ import App from './App';
 import { useApp } from './store';
 import { mockSnapshot } from './test-fixtures/fixtures';
 import type { MatchSummary } from './useMatchSummary';
+import type { Snapshot } from './types';
 const bridge = vi.hoisted(() => ({ invoke: vi.fn() }));
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => true, invoke: bridge.invoke }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn().mockResolvedValue(() => {}) }));
@@ -35,9 +36,10 @@ it('orders result days and matches newest first', async () => {
     'old',
   ]);
 });
-it('shows a result outside yesterday/today and fetches its summary only when opened', async () => {
+it('shows recent results in All and Results with consistent counts and loads details only when opened', async () => {
   const completed = { ...mockSnapshot.matches[4], id: '401879268', kickoff: '2026-10-20T12:00:00Z' };
-  const snapshot = { ...structuredClone(mockSnapshot), matches: [], settings: { ...mockSnapshot.settings } };
+  const upcoming = { ...mockSnapshot.matches[2], id: 'upcoming', kickoff: '2099-01-01T12:00:00Z' };
+  const snapshot = { ...structuredClone(mockSnapshot), matches: [upcoming] };
   bridge.invoke.mockImplementation(async (cmd: string, args?: { id: string }) => {
     if (cmd === 'get_snapshot') return snapshot;
     if (cmd === 'get_recent_results') return { matches: [completed], updatedAt: '2026-10-29T12:00:00Z', error: null };
@@ -56,9 +58,18 @@ it('shows a result outside yesterday/today and fetches its summary only when ope
   });
   useApp.setState({ snapshot: null, loading: true, error: null });
   render(<App />);
-  await waitFor(() => expect(screen.getByText('No fixtures in this window')).toBeTruthy());
-  expect(bridge.invoke.mock.calls.some((c) => c[0] === 'get_recent_results')).toBe(false);
+  const allTab = screen.getByRole('button', { name: 'All' });
+  const resultsTab = screen.getByRole('button', { name: 'Results' });
+  await waitFor(() => expect(allTab.textContent).toBe('All2'));
+  expect(resultsTab.textContent).toBe('Results1');
+  expect([...document.querySelectorAll('[data-match-id]')].map((card) => card.getAttribute('data-match-id'))).toEqual([
+    completed.id,
+    upcoming.id,
+  ]);
+  expect(bridge.invoke.mock.calls.some((c) => c[0] === 'get_match_details')).toBe(false);
   fireEvent.click(screen.getByRole('button', { name: 'Results' }));
+  expect(allTab.textContent).toBe('All2');
+  expect(resultsTab.textContent).toBe('Results1');
   const card = await screen.findByRole('button', { name: /Match details:.*Brighton & Hove Albion.*Everton/ });
   expect(bridge.invoke.mock.calls.some((c) => c[0] === 'get_match_details')).toBe(false);
   fireEvent.click(card);
@@ -213,7 +224,7 @@ it('marks a complete results list without claiming a day count', async () => {
   render(<App />);
   fireEvent.click(await screen.findByRole('button', { name: 'Results' }));
   await screen.findByRole('button', { name: /Match details:.*Brighton & Hove Albion.*Everton/ });
-  expect(document.querySelector('.list-end')?.textContent).toMatch(/That’s every recent result/);
+  expect(document.querySelector('.list-end')?.textContent).toMatch(/Recent results/);
 });
 
 it('says results were found recently instead of naming a window the backend exceeds', async () => {
@@ -227,4 +238,49 @@ it('says results were found recently instead of naming a window the backend exce
   render(<App />);
   fireEvent.click(await screen.findByRole('button', { name: 'Results' }));
   await waitFor(() => expect(screen.getByText(/were found recently\./)).toBeTruthy());
+});
+
+it('shows an unavailable Results count when a competition has no cached results and the request fails', async () => {
+  const completed = { ...mockSnapshot.matches[4], id: 'result-pl', league: 'premierLeague' as const };
+  const snapshot = { ...structuredClone(mockSnapshot), matches: [], settings: { ...mockSnapshot.settings } };
+  bridge.invoke.mockImplementation(
+    async (cmd: string, args?: { leagues?: string[]; settings?: Snapshot['settings'] }) => {
+      if (cmd === 'get_snapshot') return snapshot;
+      if (cmd === 'save_settings' && args?.settings) {
+        snapshot.settings = args.settings;
+        return snapshot.settings;
+      }
+      if (cmd === 'get_recent_results') {
+        if (args?.leagues?.includes('uefa.champions')) {
+          return {
+            matches: [completed],
+            updatedAt: '2026-10-29T12:00:00Z',
+            error: 'Champions League: HTTP 500',
+            leagues: {
+              'eng.1': { updatedAt: '2026-10-29T12:00:00Z', error: null },
+              'uefa.champions': { updatedAt: null, error: 'HTTP 500' },
+            },
+          };
+        }
+        return {
+          matches: [completed],
+          updatedAt: '2026-10-29T12:00:00Z',
+          error: null,
+          leagues: {
+            'eng.1': { updatedAt: '2026-10-29T12:00:00Z', error: null },
+            'uefa.champions': { updatedAt: null, error: null },
+          },
+        };
+      }
+      throw Error('Unexpected command ' + cmd);
+    },
+  );
+  useApp.setState({ snapshot: null, loading: true, error: null });
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Results' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: /^Results/ }).textContent).toBe('Results1'));
+  fireEvent.click(screen.getByRole('button', { name: /^Competition:/ }));
+  fireEvent.click(screen.getByRole('option', { name: 'Champions League' }));
+  await waitFor(() => expect(screen.getByText('Unable to update results')).toBeTruthy());
+  expect(screen.getByRole('button', { name: /^Results/ }).textContent).toBe('Results—');
 });

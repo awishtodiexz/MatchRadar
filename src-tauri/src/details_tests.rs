@@ -381,8 +381,13 @@ fn live_summary_keeps_compact_participants_and_accepts_old_photo_caches() {
         .iter()
         .all(|player| player.get("headshot").is_none()));
     v["rosters"][0]["coaches"] = serde_json::json!([{"displayName":"Test coach"}]);
+    v["rosters"][0]["roster"][0]["athlete"]["shortName"] = serde_json::json!("A. Mac Allister");
     let d = normalize(&v, "401879244", Competition::PremierLeague).unwrap();
     assert_eq!(d.coaches[0].name, "Test coach");
+    assert!(d
+        .players
+        .iter()
+        .any(|player| player.short_name.as_deref() == Some("A. Mac Allister")));
     let mut saved = serde_json::to_value(d).unwrap();
     saved.as_object_mut().unwrap().remove("coaches");
     for event in saved["events"].as_array_mut().unwrap() {
@@ -390,10 +395,15 @@ fn live_summary_keeps_compact_participants_and_accepts_old_photo_caches() {
         event.as_object_mut().unwrap().remove("shortText");
     }
     for player in saved["players"].as_array_mut().unwrap() {
+        player.as_object_mut().unwrap().remove("shortName");
         player["headshot"] = serde_json::json!("https://a.espncdn.com/old-photo.png");
     }
     let legacy: Details = serde_json::from_value(saved).unwrap();
     assert!(legacy.coaches.is_empty());
+    assert!(legacy
+        .players
+        .iter()
+        .all(|player| player.short_name.is_none()));
     assert!(legacy
         .events
         .iter()
@@ -1727,4 +1737,120 @@ fn mixed_sequenced_and_unsequenced_same_minute_events_sort_transitively() {
             "Card without sequence",
         ]
     );
+}
+
+#[test]
+fn regular_time_match_emits_single_full_time_event_after_stoppage_time() {
+    let v: Value = serde_json::from_str(include_str!(
+        "../../tests/fixtures/summary-brighton-full.json"
+    ))
+    .unwrap();
+    let details = normalize(&v["summary"], "401879244", Competition::PremierLeague).unwrap();
+    let full_time_events: Vec<_> = details
+        .events
+        .iter()
+        .filter(|e| matches!(e.kind.as_str(), "full-time" | "end-regular-time"))
+        .collect();
+    assert_eq!(full_time_events.len(), 1);
+    assert_eq!(full_time_events[0].kind, "full-time");
+    assert_eq!(full_time_events[0].minute, "90'+6'");
+    assert_eq!(
+        details.events.last().map(|e| e.kind.as_str()),
+        Some("full-time")
+    );
+}
+
+#[test]
+fn control_characters_and_overflow_lists_in_summary_still_pass_cache_validation() {
+    let mut events = Vec::new();
+    for i in 0..55 {
+        events.push(serde_json::json!({
+            "id": format!("g-{i}"),
+            "type": {"type": "goal"},
+            "text": format!("Goal!\nPlayer {i} (Home)\tscores.\r"),
+            "shortText": format!("Goal\t{i}"),
+            "clock": {"displayValue": format!("{i}'"), "value": (i * 60) as f64},
+            "period": {"number": 1},
+            "team": {"id": "10", "displayName": "Home"},
+            "participants": [{"athlete": {"displayName": format!("Player\t{i}")}}]
+        }));
+    }
+    let payload = serde_json::json!({
+        "header": {
+            "id": "401879999",
+            "competitions": [{
+                "status": {"type": {"state": "post"}},
+                "competitors": [
+                    {"team": {"id": "10", "displayName": "Home"}},
+                    {"team": {"id": "20", "displayName": "Away"}}
+                ]
+            }]
+        },
+        "keyEvents": events,
+        "boxscore": {
+            "teams": [{
+                "team": {"id": "10"},
+                "statistics": [{"name": "totalShots", "label": "Shots\nTotal", "displayValue": "12\r"}]
+            }]
+        },
+        "rosters": [{
+            "team": {"id": "10"},
+            "formation": "4-3-3\n",
+            "roster": [{"athlete": {"displayName": "Player\nOne"}, "position": {"abbreviation": "F\t"}, "starter": true}]
+        }]
+    });
+    let details = normalize(&payload, "401879999", Competition::PremierLeague).unwrap();
+    assert!(valid_cached(&details));
+    assert_eq!(details.scorers.len(), 50);
+    assert!(!details.events[0].text.chars().any(char::is_control));
+    assert!(!details.statistics[0].value.chars().any(char::is_control));
+    assert!(!details.players[0].name.chars().any(char::is_control));
+}
+
+#[test]
+fn untyped_second_half_end_is_a_full_time_boundary() {
+    let source: Value =
+        serde_json::from_str(include_str!("../../tests/fixtures/summary-completed.json")).unwrap();
+    let end = source["keyEvents"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|event| event["type"]["type"] == "end-regular-time")
+        .unwrap();
+    let mut payload = source.clone();
+    payload["keyEvents"] = serde_json::json!([]);
+    payload["commentary"] = serde_json::json!([
+        {"sequence": 1, "time": end["clock"], "text": end["text"]}
+    ]);
+    let details = normalize(&payload, "401879268", Competition::PremierLeague).unwrap();
+    assert_eq!(details.events.len(), 1);
+    assert_eq!(details.events[0].period, 2);
+    assert_eq!(details.events[0].kind, "full-time");
+}
+
+#[test]
+fn own_goal_without_provider_team_credits_the_opposition() {
+    let payload = serde_json::json!({
+        "header": {
+            "id": "690573",
+            "competitions": [{
+                "status": { "type": { "state": "post" } },
+                "competitors": [
+                    { "team": { "id": "481", "displayName": "Germany" } },
+                    { "team": { "id": "580", "displayName": "Scotland" } }
+                ]
+            }]
+        },
+        "commentary": [{
+            "sequence": 100,
+            "time": { "value": 5192.0, "displayValue": "87'" },
+            "text": "Own Goal by Antonio Rüdiger, Germany.  Germany 4, Scotland 1."
+        }]
+    });
+    let details = normalize(&payload, "690573", Competition::PremierLeague).unwrap();
+    assert_eq!(details.events[0].kind, "own-goal");
+    assert_eq!(details.events[0].team_id.as_deref(), Some("580"));
+    assert_eq!(details.scorers[0].team_id, "580");
+    assert_eq!(details.scorers[0].name, "Antonio Rüdiger");
+    assert!(details.scorers[0].own_goal);
 }

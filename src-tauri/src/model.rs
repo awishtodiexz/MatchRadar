@@ -125,6 +125,7 @@ pub enum NotificationKind {
     Reminder,
     Start,
     Goal { home: u32, away: u32 },
+    FullTime { home: u32, away: u32 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -142,7 +143,7 @@ pub struct PendingNotification {
     pub attempts: u8,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Team {
     pub id: String,
@@ -211,18 +212,70 @@ fn opacity<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u8, D::Error> {
     Ok(value.as_i64().map(|v| v.clamp(70, 100) as u8).unwrap_or(96))
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TemperatureUnit {
+    #[default]
+    Celsius,
+    Fahrenheit,
+}
+impl<'de> Deserialize<'de> for TemperatureUnit {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = serde_json::Value::deserialize(deserializer)?;
+        Ok(match value.as_str() {
+            Some("fahrenheit") => Self::Fahrenheit,
+            _ => Self::Celsius,
+        })
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+pub enum TimeFormat {
+    #[default]
+    #[serde(rename = "system")]
+    System,
+    #[serde(rename = "12h")]
+    H12,
+    #[serde(rename = "24h")]
+    H24,
+}
+impl<'de> Deserialize<'de> for TimeFormat {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = serde_json::Value::deserialize(deserializer)?;
+        Ok(match value.as_str() {
+            Some("12h") => Self::H12,
+            Some("24h") => Self::H24,
+            _ => Self::System,
+        })
+    }
+}
+
+fn default_true() -> bool {
+    true
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
 pub struct Settings {
     pub match_alerts: HashMap<String, MatchAlert>,
     pub favorites: Vec<String>,
+    #[serde(default)]
+    pub favorite_clubs: HashMap<String, Team>,
+    #[serde(default = "default_true")]
+    pub onboarding_completed: bool,
     pub followed_only: bool,
     pub compact: bool,
     pub always_on_top: bool,
     pub start_hidden: bool,
+    #[serde(default)]
+    pub hide_hint_shown: bool,
     pub reduced_motion: bool,
     pub single_key_shortcuts: bool,
     pub theme: Theme,
+    #[serde(default)]
+    pub temperature_unit: TemperatureUnit,
+    #[serde(default)]
+    pub time_format: TimeFormat,
     #[serde(deserialize_with = "opacity")]
     pub opacity: u8,
     pub competition_view: CompetitionView,
@@ -230,6 +283,8 @@ pub struct Settings {
     pub reminder_minutes: u32,
     pub starts: bool,
     pub goals: bool,
+    #[serde(default)]
+    pub full_time: bool,
     // Read only to migrate preferences saved by older versions.
     #[serde(skip_serializing)]
     pub mock: bool,
@@ -238,23 +293,26 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             match_alerts: HashMap::new(),
-            favorites: ["359", "363", "364", "382", "360", "367"]
-                .iter()
-                .map(|s| s.to_string())
-                .collect(),
+            favorites: Vec::new(),
+            favorite_clubs: HashMap::new(),
+            onboarding_completed: false,
             followed_only: false,
             compact: false,
             always_on_top: true,
             start_hidden: false,
+            hide_hint_shown: false,
             reduced_motion: false,
             single_key_shortcuts: true,
             theme: Theme::Dark,
+            temperature_unit: TemperatureUnit::Celsius,
+            time_format: TimeFormat::System,
             opacity: 96,
             competition_view: CompetitionView::PremierLeague,
             reminders: true,
             reminder_minutes: 15,
             starts: true,
             goals: false,
+            full_time: false,
             mock: false,
         }
     }
@@ -540,9 +598,42 @@ pub(crate) fn apply_settings_at(
     now: chrono::DateTime<chrono::Utc>,
 ) -> SettingsEffects {
     settings.mock = false;
+    settings.hide_hint_shown |= snapshot.settings.hide_hint_shown;
     settings
         .match_alerts
         .retain(|id, _| !id.starts_with("demo-"));
+    if !settings.favorites.is_empty() {
+        settings.onboarding_completed = true;
+    }
+    let favorite_set: std::collections::HashSet<&str> =
+        settings.favorites.iter().map(String::as_str).collect();
+    settings.favorite_clubs.retain(|id, team| {
+        favorite_set.contains(id.as_str())
+            && !id.is_empty()
+            && id.len() <= 64
+            && !team.name.trim().is_empty()
+            && team.name.len() <= 120
+            && !team.name.chars().any(char::is_control)
+    });
+    for m in snapshot
+        .matches
+        .iter()
+        .chain(snapshot.recent_results.iter())
+    {
+        for team in [&m.home, &m.away] {
+            if favorite_set.contains(team.id.as_str()) {
+                settings
+                    .favorite_clubs
+                    .entry(team.id.clone())
+                    .or_insert_with(|| team.clone());
+            }
+        }
+    }
+    if settings.favorite_clubs.len() > 100 {
+        let keep: std::collections::HashSet<String> =
+            settings.favorites.iter().take(100).cloned().collect();
+        settings.favorite_clubs.retain(|id, _| keep.contains(id));
+    }
     crate::alerts::prepare_preferences(snapshot, &mut settings, now);
     settings.opacity = settings.opacity.clamp(70, 100);
     let effects = SettingsEffects::between(&snapshot.settings, &settings);
@@ -680,6 +771,7 @@ mod tests {
         next.compact = true;
         next.always_on_top = false;
         next.favorites = vec!["368".into()];
+        next.onboarding_completed = true;
         next.followed_only = true;
         next.goals = true;
         next.starts = false;
@@ -706,6 +798,44 @@ mod tests {
         assert!(!snapshot.settings.mock);
         assert_eq!(snapshot.updated_at.as_deref(), Some("new score time"));
         assert_eq!(snapshot.fixture_updated_at.as_deref(), Some("fixture time"));
+    }
+    #[test]
+    fn onboarding_starts_only_for_new_installs_and_stays_completed() {
+        assert!(!Settings::default().onboarding_completed);
+        assert!(Settings::default().favorites.is_empty());
+        let legacy: Settings = serde_json::from_str(r#"{"favorites":["362"]}"#).unwrap();
+        assert!(legacy.onboarding_completed);
+        let explicit: Settings =
+            serde_json::from_str(r#"{"onboardingCompleted":false,"favorites":[]}"#).unwrap();
+        assert!(!explicit.onboarding_completed);
+        let mut snapshot = Snapshot::default();
+        assert!(!snapshot.settings.onboarding_completed);
+        let mut followed = snapshot.settings.clone();
+        followed.favorites = vec!["362".into()];
+        apply_settings(&mut snapshot, followed);
+        assert!(snapshot.settings.onboarding_completed);
+        let mut unfollowed = snapshot.settings.clone();
+        unfollowed.favorites.clear();
+        apply_settings(&mut snapshot, unfollowed);
+        assert!(snapshot.settings.onboarding_completed);
+    }
+    #[test]
+    fn a_settings_save_cannot_reopen_the_first_hide_hint() {
+        let mut snapshot = Snapshot::default();
+        snapshot.settings.hide_hint_shown = true;
+        let mut client = snapshot.settings.clone();
+        client.hide_hint_shown = false;
+        apply_settings(&mut snapshot, client);
+        assert!(snapshot.settings.hide_hint_shown);
+        assert_eq!(
+            serde_json::to_value(&snapshot.settings).unwrap()["hideHintShown"].as_bool(),
+            Some(true)
+        );
+        let mut fresh = Snapshot::default();
+        let mut client = fresh.settings.clone();
+        client.hide_hint_shown = true;
+        apply_settings(&mut fresh, client);
+        assert!(fresh.settings.hide_hint_shown);
     }
     #[test]
     fn settings_effects_identify_native_window_changes() {

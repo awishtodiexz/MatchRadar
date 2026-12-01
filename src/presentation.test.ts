@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   dateLabel,
   matchButtonId,
+  relativeDay,
   resultLabel,
   resultWinner,
+  setPreferredTimeFormat,
   shootoutResult,
   timeLabel,
   timeParts,
@@ -34,6 +36,37 @@ describe('time labels', () => {
     expect(timeParts('2:30 PM')).toEqual(['2:30', ' PM']);
     expect(timeParts('12:05\u202fam')).toEqual(['12:05', '\u202fam']);
     expect(timeParts('14:30')).toEqual(['14:30', '']);
+  });
+});
+
+describe('clock preferences', () => {
+  // Locales differ in the space they place before a meridiem and some use
+  // narrow no-break spaces; compare the visible text, not the code points.
+  const plain = (value: string) => value.replace(/[\u202f\u00a0]/g, ' ').trim();
+  const at = (hour: number) => new Date(2026, 8, 27, hour, 7, 0).toISOString();
+  it('pads every 24h hour to two digits and never shows a meridiem', () => {
+    for (const hour of [0, 9, 12, 23]) {
+      const label = plain(timeLabel(at(hour), '24h'));
+      expect(label).toBe(`${String(hour).padStart(2, '0')}:07`);
+      expect(label).not.toMatch(/[ap]\.?m/i);
+    }
+  });
+  it('keeps 12h free of leading zeros and names midnight and noon correctly', () => {
+    expect(plain(timeLabel(at(9), '12h'))).toMatch(/^9:07/);
+    const midnight = plain(timeLabel(at(0), '12h'));
+    const noon = plain(timeLabel(at(12), '12h'));
+    expect(midnight).toMatch(/^12:07\s*[ap]\.?m\.?$/i);
+    expect(noon).toMatch(/^12:07\s*[ap]\.?m\.?$/i);
+    expect(midnight).toMatch(/a/i);
+    expect(noon).toMatch(/p/i);
+  });
+  it('applies the saved format to labels that do not pass one explicitly', () => {
+    setPreferredTimeFormat('24h');
+    expect(plain(timeLabel(at(18)))).toBe('18:07');
+    setPreferredTimeFormat('12h');
+    expect(plain(timeLabel(at(18)))).toMatch(/^6:07/);
+    setPreferredTimeFormat('system');
+    expect(plain(timeLabel(at(18)))).toMatch(/^(18:07|6:07)/);
   });
 });
 
@@ -87,5 +120,14 @@ describe('shootout presentation', () => {
     // Regulation results still resolve from the scoreline when no shootout exists.
     expect(resultWinner({ ...decided, detail: 'FT', shootout: undefined, homeScore: 2 })).toBe('home');
     expect(resultWinner({ ...decided, status: 'live' as const })).toBeNull();
+  });
+});
+
+describe('relativeDay', () => {
+  it('labels today, tomorrow and yesterday by calendar day', () => {
+    const now = new Date(2026, 8, 27, 12, 0, 0);
+    expect(relativeDay(new Date(2026, 8, 27, 23, 30, 0).toISOString(), now)).toBe('Today');
+    expect(relativeDay(new Date(2026, 8, 28, 0, 30, 0).toISOString(), now)).toBe('Tomorrow');
+    expect(relativeDay(new Date(2026, 8, 26, 18, 0, 0).toISOString(), now)).toBe('Yesterday');
   });
 });

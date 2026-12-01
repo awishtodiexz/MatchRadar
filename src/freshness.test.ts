@@ -13,7 +13,7 @@ describe('independent source freshness', () => {
         updatedAt: 'old scores',
         fixtureUpdatedAt: 'new fixtures',
       }),
-    ).toEqual({ label: 'PARTIAL · SCORES SAVED', timestamp: 'old scores' });
+    ).toEqual({ label: 'Partial update · showing saved', timestamp: 'old scores' });
     expect(
       updateStatus({
         ...mockSnapshot,
@@ -23,7 +23,7 @@ describe('independent source freshness', () => {
         updatedAt: null,
         fixtureUpdatedAt: 'new fixtures',
       }),
-    ).toEqual({ label: 'PARTIAL · FIXTURES UPDATED', timestamp: 'new fixtures' });
+    ).toEqual({ label: 'Partial update · showing saved', timestamp: 'new fixtures' });
     expect(
       updateStatus({
         ...mockSnapshot,
@@ -32,7 +32,7 @@ describe('independent source freshness', () => {
         updatedAt: null,
         fixtureUpdatedAt: null,
       }),
-    ).toEqual({ label: 'PARTIAL · DATA SAVED', timestamp: null });
+    ).toEqual({ label: 'Partial update · showing saved', timestamp: null });
   });
   it('shows valid scores with a fixture error, or a complete failure without a false success time', () => {
     expect(
@@ -43,7 +43,7 @@ describe('independent source freshness', () => {
         fixtureError: 'HTTP 500',
         updatedAt: 'new scores',
       }),
-    ).toEqual({ label: 'PARTIAL · SCORES CHECKED', timestamp: 'new scores' });
+    ).toEqual({ label: 'Partial update · showing saved', timestamp: 'new scores' });
     expect(
       updateStatus({
         ...mockSnapshot,
@@ -52,27 +52,25 @@ describe('independent source freshness', () => {
         scoreError: 'HTTP 500',
         updatedAt: 'old scores',
       }),
-    ).toEqual({ label: 'UPDATE FAILED · SCORES SAVED', timestamp: 'old scores' });
+    ).toEqual({ label: 'Offline · showing saved scores', timestamp: 'old scores' });
   });
   it('reports an active ESPN rate limit with its retry time, then reverts when it passes', () => {
     const now = Date.parse('2026-11-12T12:00:00Z');
     const limited = { ...mockSnapshot, updatedAt: 'old scores', rateLimitedUntil: '2026-11-12T12:10:00Z' };
     expect(updateStatus(limited, 'premierLeague', now)).toEqual({
-      label: 'RATE LIMITED · RETRY AT',
+      label: 'Paused until',
       timestamp: '2026-11-12T12:10:00Z',
     });
-    expect(updateStatus(limited, 'premierLeague', Date.parse('2026-11-12T12:11:00Z')).label).not.toContain(
-      'RATE LIMITED',
-    );
-    expect(updateStatus({ ...limited, refreshing: true }, 'premierLeague', now)).toEqual({ label: 'UPDATING' });
+    expect(updateStatus(limited, 'premierLeague', Date.parse('2026-11-12T12:11:00Z')).label).not.toContain('Paused');
+    expect(updateStatus({ ...limited, refreshing: true }, 'premierLeague', now)).toEqual({ label: 'Updating…' });
   });
   it('keeps ordinary success, loading and empty startup distinguishable', () => {
     expect(updateStatus({ ...mockSnapshot, updatedAt: 'checked' })).toEqual({
-      label: 'SCORES CHECKED',
+      label: 'Updated',
       timestamp: 'checked',
     });
-    expect(updateStatus({ ...mockSnapshot, refreshing: true })).toEqual({ label: 'UPDATING' });
-    expect(updateStatus(null)).toEqual({ label: 'CONNECTING' });
+    expect(updateStatus({ ...mockSnapshot, refreshing: true })).toEqual({ label: 'Updating…' });
+    expect(updateStatus(null)).toEqual({ label: 'Connecting…' });
   });
   it('never claims a checked timestamp when only one selected competition reported', () => {
     const snapshot = {
@@ -85,7 +83,7 @@ describe('independent source freshness', () => {
     expect(both.error).toBeNull();
     // The Premier League alone is still reported accurately.
     expect(competitionStatus(snapshot, 'premierLeague').updatedAt).toBe('2026-11-06T10:00:00Z');
-    expect(updateStatus(snapshot, 'both').label).toBe('CONNECTING');
+    expect(updateStatus(snapshot, 'both').label).toBe('Connecting…');
   });
 });
 

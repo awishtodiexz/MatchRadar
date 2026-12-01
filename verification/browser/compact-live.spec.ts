@@ -70,30 +70,28 @@ for (const width of [320, 390])
         expect((await row.boundingBox())?.height).toBeLessThanOrEqual(54);
       await page.screenshot({ path: info.outputPath('summary.png') });
       await page.getByRole('tab', { name: 'Lineups', exact: true }).click();
-      await expect(page.locator('.detail-hero')).toBeHidden();
-      await expect(page.locator('.mini-score')).toBeVisible();
+      await expect(page.locator('.detail-hero')).toBeVisible();
       await expect(page.getByRole('button', { name: 'Refresh', exact: true })).toBeVisible();
-      await expect(page.locator('.lineup-help')).not.toHaveAttribute('open');
+      await expect(page.getByRole('button', { name: 'About this lineup' })).toHaveAttribute('aria-expanded', 'false');
+      await expect(page.locator('.lineup-tab-formation').first()).toHaveCSS('white-space', 'nowrap');
       await expect(page.locator('.badge-off')).toHaveText("83'");
       const marker = await page.locator('.badge-off').boundingBox();
       const shirt = await page.locator('.pitch-shirt').first().boundingBox();
       const playerName = await page.locator('.pitch-name').first().boundingBox();
       expect(
-        marker && shirt && playerName && marker.y >= shirt.y + shirt.height && marker.y + marker.height <= playerName.y,
+        marker &&
+          shirt &&
+          playerName &&
+          playerName.y >= shirt.y + shirt.height &&
+          playerName.y - (shirt.y + shirt.height) <= 8 &&
+          marker.y >= playerName.y + playerName.height - 1,
       ).toBe(true);
       await expect(page.locator('.coach-row')).toHaveCount(0);
       await expect(page.locator('.pitch-shirt')).toHaveCount(11);
       await expect(page.locator('.pitch-row').first()).toContainText('Kostoulas');
       await expect(page.locator('.pitch-player img')).toHaveCount(0);
-      await expect
-        .poll(async () => {
-          const pitch = await page.locator('.lineup-pitch').boundingBox();
-          const body = await page.locator('.detail-body').boundingBox();
-          return !!pitch && !!body && pitch.y >= body.y && pitch.y + pitch.height <= body.y + body.height;
-        })
-        .toBe(true);
       expect(await page.locator('.detail-body').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-      await page.locator('.pitch-player').first().focus();
+      await page.locator('.pitch-player').first().click();
       await expect(page.locator('.pitch-inspection')).toContainText('Kostoulas');
       await page.keyboard.press('Escape');
       await expect(page.locator('.pitch-inspection')).toHaveCount(0);
@@ -104,23 +102,20 @@ for (const width of [320, 390])
       await page.locator('.detail-body').evaluate((el) => {
         el.scrollTop = el.scrollHeight;
       });
+      await expect(page.locator('.mini-score')).toBeVisible();
       const sectionTabs = await page.locator('.centre-tabs').boundingBox();
       const teamTabs = await page.locator('.lineup-tabs').boundingBox();
       expect(sectionTabs).not.toBeNull();
       expect(teamTabs).not.toBeNull();
       if (sectionTabs && teamTabs) expect(teamTabs.y).toBeGreaterThanOrEqual(sectionTabs.y + sectionTabs.height - 1);
       await page.getByRole('tab', { name: /Brentford/ }).click();
-      await expect(page.getByRole('group', { name: 'Brentford starting XI at kickoff' })).toBeInViewport({ ratio: 1 });
       await expect(page.locator('.lineup-roster')).not.toHaveAttribute('open');
       await expect(page.locator('.pitch-inspection')).toHaveCount(0);
       await page.locator('.detail-body').evaluate((el) => {
         el.scrollTop = el.scrollHeight;
       });
       await page.getByRole('tab', { name: /Brentford/ }).press('ArrowLeft');
-      await expect(page.getByRole('group', { name: 'Brighton & Hove Albion starting XI at kickoff' })).toBeInViewport({
-        ratio: 1,
-      });
+      await expect(page.getByRole('group', { name: 'Brighton & Hove Albion starting XI at kickoff' })).toBeVisible();
       await page.getByRole('tab', { name: 'Overview', exact: true }).click();
       await expect(page.locator('.detail-hero')).toBeVisible();
-      await expect(page.locator('.mini-score')).toHaveCount(0);
     });

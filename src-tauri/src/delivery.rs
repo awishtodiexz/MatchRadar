@@ -18,6 +18,7 @@ fn id(match_id: &str, kind: &NotificationKind) -> String {
         NotificationKind::Reminder => format!("{match_id}:reminder"),
         NotificationKind::Start => format!("{match_id}:start"),
         NotificationKind::Goal { home, away } => format!("{match_id}:score:{home}:{away}"),
+        NotificationKind::FullTime { .. } => format!("{match_id}:fulltime"),
     }
 }
 fn lifetime(kind: &NotificationKind) -> Duration {
@@ -25,6 +26,7 @@ fn lifetime(kind: &NotificationKind) -> Duration {
         NotificationKind::Reminder => Duration::minutes(120),
         NotificationKind::Start => Duration::minutes(10),
         NotificationKind::Goal { .. } => Duration::minutes(5),
+        NotificationKind::FullTime { .. } => Duration::minutes(15),
     }
 }
 fn valid(event: &PendingNotification) -> bool {
@@ -69,16 +71,20 @@ fn eligible(snapshot: &Snapshot, event: &PendingNotification) -> bool {
     if event.match_id.starts_with("demo-") {
         return false;
     }
-    if let Some(preference) = snapshot.settings.match_alerts.get(&event.match_id) {
-        return preference.enabled;
-    }
     let followed = snapshot.settings.favorites.contains(&event.home_team)
         || snapshot.settings.favorites.contains(&event.away_team);
+    if let Some(preference) = snapshot.settings.match_alerts.get(&event.match_id) {
+        return match event.kind {
+            NotificationKind::FullTime { .. } => snapshot.settings.full_time && preference.enabled,
+            _ => preference.enabled,
+        };
+    }
     followed
         && match event.kind {
             NotificationKind::Reminder => snapshot.settings.reminders,
             NotificationKind::Start => snapshot.settings.starts,
             NotificationKind::Goal { .. } => snapshot.settings.goals,
+            NotificationKind::FullTime { .. } => snapshot.settings.full_time,
         }
 }
 fn still_relevant(
@@ -109,6 +115,9 @@ fn still_relevant(
                     && baseline.away.is_some_and(|score| score >= away)
             }),
         NotificationKind::Start if !m.score_stale => m.status != "scheduled",
+        // A queued final whistle is never revoked: the planner only queues it on a
+        // confirmed transition into full-time and advances the baseline with it, so a
+        // provider flicker would otherwise lose the result permanently.
         _ => true,
     }
 }
@@ -181,6 +190,10 @@ fn build_event(
             NotificationKind::Reminder,
             NotificationKind::Start,
             NotificationKind::Goal {
+                home: m.home_score.unwrap_or(0),
+                away: m.away_score.unwrap_or(0),
+            },
+            NotificationKind::FullTime {
                 home: m.home_score.unwrap_or(0),
                 away: m.away_score.unwrap_or(0),
             },
@@ -461,13 +474,24 @@ pub(crate) fn queue_cached_reminders(snapshot: &mut Snapshot, now: DateTime<Utc>
         .matches
         .retain(|m| m.status == "scheduled" && !m.score_stale);
     crate::alerts::cleanup(&mut observed, now);
-    let pre_baselines = observed.alert_baselines.clone();
-    let pre_sent = observed.sent_notifications.clone();
+    let pre_baselines = snapshot.alert_baselines.clone();
+    let pre_sent = snapshot.sent_notifications.clone();
     let candidates: Vec<_> = crate::alerts::plan(&mut observed, now)
         .into_iter()
         .filter(|(event_id, _)| event_id.ends_with(":reminder"))
         .collect();
-    snapshot.alert_baselines = observed.alert_baselines.clone();
+    for (id, planned) in &observed.alert_baselines {
+        if planned.reminder_kickoff.is_none() {
+            continue;
+        }
+        if let Some(existing) = snapshot.alert_baselines.get_mut(id) {
+            existing.reminder_kickoff = planned.reminder_kickoff.clone();
+        } else {
+            let mut baseline = planned.clone();
+            baseline.priming = true;
+            snapshot.alert_baselines.insert(id.clone(), baseline);
+        }
+    }
     snapshot.sent_notifications = observed.sent_notifications.clone();
     if candidates.is_empty() {
         return;

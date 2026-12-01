@@ -42,7 +42,7 @@ test('ticker prioritizes followed clubs, cycles, locks across updates, and fits 
   await page.goto('/');
   await page.getByRole('button', { name: 'Ticker mode' }).click();
   await page.setViewportSize({ width: 320, height: 112 });
-  await expect(page.locator('.header-actions button')).toHaveCount(4);
+  await expect(page.locator('.header-actions button')).toHaveCount(3);
   await expect(
     page.getByRole('region', { name: 'Match ticker' }).getByRole('button', { name: 'Next ticker match' }),
   ).toBeVisible();

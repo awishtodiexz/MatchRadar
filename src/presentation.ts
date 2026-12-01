@@ -1,10 +1,19 @@
-import type { Match } from './types';
+import type { Match, TemperatureUnit, TimeFormat } from './types';
 // Keep non-component helpers separate so component edits retain Vite Fast Refresh.
 // Formatters are immutable and locale-bound for the session; rebuilding one per
 // label cost ~55µs and happens dozens of times per poll.
 const dayMonth = new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short' });
-// numeric hour: "2:30 PM" in en-US, "14:30" in 24h locales (no leading zero).
-const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+const systemHour12 = new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hour12;
+const timeSystem = new Intl.DateTimeFormat(undefined, {
+  hour: systemHour12 === false ? '2-digit' : 'numeric',
+  minute: '2-digit',
+});
+const time12 = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', hour12: true });
+const time24 = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
+let preferredTimeFormat: TimeFormat = 'system';
+export const setPreferredTimeFormat = (format: TimeFormat = 'system') => {
+  preferredTimeFormat = format;
+};
 // Saved state is checked for shape, not semantics. A damaged timestamp string
 // must degrade to a readable label instead of throwing during render and
 // blanking the whole widget with no recovery path.
@@ -16,12 +25,16 @@ export const dateLabel = (date: string) => {
   const value = parsed(date);
   return value ? dayMonth.format(value) : 'Date unavailable';
 };
-export const timeLabel = (date: string) => {
+export const timeLabel = (date: string, format: TimeFormat = preferredTimeFormat) => {
   const value = parsed(date);
-  return value ? time.format(value) : 'Time unavailable';
+  if (!value) return 'Time unavailable';
+  const formatter = format === '12h' ? time12 : format === '24h' ? time24 : timeSystem;
+  return formatter.format(value);
 };
+export const formatTemperature = (temperatureF: number, unit: TemperatureUnit = 'celsius') =>
+  unit === 'fahrenheit' ? `${Math.round(temperatureF)}°F` : `${Math.round(((temperatureF - 32) * 5) / 9)}°C`;
 // Rust normalizes these outcomes to fixed details (provider.rs).
-export const isAbandoned = (match: Match) => match.status === 'cancelled' && match.detail === 'Abandoned';
+const isAbandoned = (match: Match) => match.status === 'cancelled' && match.detail === 'Abandoned';
 export const isForfeit = (match: Match) => match.status === 'fulltime' && match.detail === 'Forfeit';
 export const resultLabel = (match: Match) => {
   if (isForfeit(match)) return 'FF';
@@ -53,7 +66,7 @@ export const matchButtonId = (id: string) => 'match-open-' + encodeURIComponent(
 export const relativeDay = (date: string, now = new Date()) => {
   const value = parsed(date);
   if (!value) return 'Date unavailable';
-  const day = (d: Date) => Math.round(new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() / 86_400_000);
+  const day = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000;
   const diff = day(value) - day(now);
   return diff === 0 ? 'Today' : diff === 1 ? 'Tomorrow' : diff === -1 ? 'Yesterday' : dayMonth.format(value);
 };

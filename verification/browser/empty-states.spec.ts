@@ -21,6 +21,20 @@ test('an empty feed explains the window instead of looking broken', async ({ pag
   expect(axe.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical')).toEqual([]);
 });
 
+test('a live-zero state previews the next fixtures instead of dead-ending', async ({ page }) => {
+  const empty = structuredClone(mockSnapshot);
+  empty.matches = empty.matches.filter((match) => match.status === 'scheduled');
+  await open(page, { snapshot: empty });
+  await page.getByRole('button', { name: 'Live', exact: true }).click();
+  const state = page.locator('.empty');
+  await expect(state).toContainText('No Premier League matches are live right now');
+  await expect(state.locator('.empty-up-next')).toContainText('Up next');
+  await expect(state.locator('.empty-up-next article')).toHaveCount(2);
+  await expect(page.locator('.filter-strip')).toHaveCount(0);
+  await state.getByRole('button', { name: 'View all upcoming →' }).click();
+  await expect(page.getByRole('button', { name: 'Upcoming', exact: true })).toHaveAttribute('aria-pressed', 'true');
+});
+
 test('ticker mode reports a dead feed instead of a calm empty state', async ({ page }) => {
   await open(page, { failures: { load: 1 } });
   // The startup read failed, so no snapshot ever loaded; collapsing to the
@@ -42,5 +56,5 @@ test('a results-channel failure does not surface as a ticker feed alert', async 
   await page.getByRole('button', { name: 'Ticker mode' }).click();
   const state = page.locator('.ticker-empty');
   await expect(state).not.toHaveAttribute('role', 'alert');
-  await expect(state).toContainText('No live or upcoming matches');
+  await expect(state).toContainText('No recent, live or upcoming matches');
 });

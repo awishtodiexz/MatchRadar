@@ -4,7 +4,7 @@ import { competitionLeagues, competitionSlug } from './freshness';
 import { isAppVisible, subscribeVisibility } from './windowVisibility';
 import type { CompetitionView, LeagueResults, Match } from './types';
 
-export interface RecentResults {
+interface RecentResults {
   matches: Match[];
   updatedAt: string | null;
   error: string | null;
@@ -13,8 +13,6 @@ export interface RecentResults {
 const empty: RecentResults = { matches: [], updatedAt: null, error: null, leagues: {} };
 const REFRESH_MS = 300000;
 
-// Results are fetched on demand, kept warm for six hours by the backend, and
-// refreshed quietly while the Results view is open.
 export function useRecentResults(enabled: boolean, view: CompetitionView = 'premierLeague') {
   const [data, setData] = useState(empty);
   const [loading, setLoading] = useState(false);
@@ -47,6 +45,7 @@ export function useRecentResults(enabled: boolean, view: CompetitionView = 'prem
       forceNext.current = false;
       void invoke<RecentResults>('get_recent_results', force ? { leagues, force: true } : { leagues })
         .then((result) => {
+          if (!Array.isArray(result?.matches)) throw new Error('Invalid recent results response');
           if (!disposed) {
             setData(result);
             setRequestedView(view);
@@ -76,18 +75,28 @@ export function useRecentResults(enabled: boolean, view: CompetitionView = 'prem
           setLoading(false);
         });
     };
+    const stopPolling = () => {
+      if (timer) clearInterval(timer);
+      timer = undefined;
+    };
+    const startPolling = () => {
+      if (!timer) timer = setInterval(() => load(false), REFRESH_MS);
+    };
     const visible = () => {
-      if (isAppVisible() && enabled) load(false);
+      if (isAppVisible() && enabled) {
+        load(false);
+        startPolling();
+      } else stopPolling();
     };
     let unsubscribe: (() => void) | undefined;
     if (enabled) {
       load(!attemptedRef.current);
-      timer = setInterval(() => load(false), REFRESH_MS);
+      if (isAppVisible()) startPolling();
       unsubscribe = subscribeVisibility(visible);
     } else setLoading(false);
     return () => {
       disposed = true;
-      if (timer) clearInterval(timer);
+      stopPolling();
       unsubscribe?.();
     };
   }, [enabled, revision, view]);
