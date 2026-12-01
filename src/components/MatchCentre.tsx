@@ -1,76 +1,113 @@
 import { useId, useLayoutEffect, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
-import type { Match } from '../types';
+import ArrowDown from 'lucide-react/icons/arrow-down';
+import ArrowUp from 'lucide-react/icons/arrow-up';
+import RefreshCw from 'lucide-react/icons/refresh-cw';
+import type { Match, TemperatureUnit } from '../types';
 import { dateLabel, relativeAge, timeLabel } from '../presentation';
 import type { useMatchSummary } from '../useMatchSummary';
 import { MatchStats } from './MatchStats';
 import { MatchLineups } from './MatchLineups';
 import { MatchPreview } from './MatchPreview';
-import { MatchEvents, keyEvent } from './MatchEvents';
+import { dedupeMatchEndEvents, MatchEvents } from './MatchEvents';
 import { MatchOverview } from './MatchOverview';
-import { isCard, isGoal } from './matchEventKinds';
-import { COMMENTARY_TYPES, createMatchMemory, MATCH_SECTIONS } from '../matchMemory';
-import type { MatchMemory, MatchSection } from '../matchMemory';
+import { isCard, isGoal, isSubstitution, isVarReview, keyEvent } from './matchEventKinds';
+import { createMatchMemory, MATCH_SECTIONS } from '../matchMemory';
+import type { CommentaryType, MatchMemory, MatchSection } from '../matchMemory';
 
-export type MatchSummaryState = ReturnType<typeof useMatchSummary>;
+type MatchSummaryState = ReturnType<typeof useMatchSummary>;
 
-/** Match centre driven by a summary the parent already owns (one poller per match). */
+const SORT_KEY = 'matchradar.commentarySort';
+type CommentaryEvent = NonNullable<MatchSummaryState['data']>['events'][number];
+
+const COMMENTARY_CHIPS: ReadonlyArray<{
+  value: CommentaryType;
+  label: string;
+  includes: (kind: CommentaryEvent['kind']) => boolean;
+}> = [
+  { value: 'all', label: 'All', includes: () => true },
+  { value: 'key', label: 'Key moments', includes: keyEvent },
+  { value: 'goals', label: 'Goals', includes: isGoal },
+  { value: 'cards', label: 'Cards', includes: isCard },
+  { value: 'substitutions', label: 'Substitutions', includes: isSubstitution },
+  { value: 'shots', label: 'Shots', includes: (kind) => /shot|attempt|chance/i.test(kind) },
+  { value: 'stoppages', label: 'VAR', includes: isVarReview },
+];
+
 export function MatchCentreView({
   match,
   summary,
   onSectionChange,
   memory,
+  temperatureUnit = 'celsius',
+  heroShowsScorers = false,
 }: {
   match: Match;
   summary: MatchSummaryState;
   onSectionChange?: (section: MatchSection) => void;
   memory?: MatchMemory;
+  temperatureUnit?: TemperatureUnit;
+  heroShowsScorers?: boolean;
 }) {
   const { loading, error, retry } = summary;
   const data = summary.data;
   const [view, setView] = useState(() => memory?.view ?? createMatchMemory().view);
+  const [newestFirst, setNewestFirst] = useState(() => {
+    try {
+      return window.localStorage.getItem(SORT_KEY) !== 'oldest';
+    } catch {
+      return true;
+    }
+  });
+  const toggleSort = () => {
+    const next = !newestFirst;
+    setNewestFirst(next);
+    try {
+      window.localStorage.setItem(SORT_KEY, next ? 'newest' : 'oldest');
+    } catch {
+      return;
+    }
+  };
   useLayoutEffect(() => {
     if (memory) memory.view = view;
   }, [memory, view]);
-  const { section: tab, eventType, newestFirst, lineupTeamId, statisticGroup, statisticsExpanded } = view;
+  const { section: tab, lineupTeamId, inspectedPlayer, statisticGroup } = view;
   const tabs = MATCH_SECTIONS;
-  const setEventType = (value: string) => {
-    const eventType = COMMENTARY_TYPES.find((type) => type === value);
-    if (eventType) setView((current) => ({ ...current, eventType }));
-  };
   const sectionId = useId();
-  const events = data?.events ?? [];
-  const visibleEvents = events.filter(
-    (event) =>
-      eventType === 'all' ||
-      (eventType === 'key'
-        ? keyEvent(event.kind)
-        : eventType === 'goals'
-          ? isGoal(event.kind)
-          : eventType === 'cards'
-            ? isCard(event.kind)
-            : eventType === 'substitutions'
-              ? event.kind === 'substitution'
-              : eventType === 'shots'
-                ? /shot|attempt|chance/i.test(event.kind)
-                : /var|delay|injury|review/i.test(event.kind)),
-  );
-  const filtered = visibleEvents.length !== events.length;
-  const resetFilters = () => setEventType('all');
+  const events = dedupeMatchEndEvents(data?.events ?? []);
+  const lastPeriod = events.reduce((max, event) => Math.max(max, event.period), 0);
+  const chips =
+    tab === 'Commentary'
+      ? COMMENTARY_CHIPS.map((chip) => ({
+          ...chip,
+          events: chip.value === 'all' ? events : events.filter((event) => chip.includes(event.kind)),
+        }))
+      : [];
+  const selectedChip = chips.find((chip) => chip.value === view.eventType && chip.events.length > 0);
+  const eventType = selectedChip?.value ?? 'all';
+  const visibleEvents = selectedChip?.events ?? events;
+  const timelineEvents =
+    eventType === 'all' && !events.some((event) => event.period === 1) && events.some((event) => event.period === 2)
+      ? [
+          {
+            id: 'quiet-first-half',
+            minute: 'HT',
+            period: 1,
+            seconds: 2700,
+            kind: 'half-time',
+            text: 'No key events in the first half.',
+            teamId: null,
+          },
+          ...visibleEvents,
+        ]
+      : visibleEvents;
+  const filtered = eventType !== 'all';
   const select = (name: MatchSection) => {
     setView((current) => ({ ...current, section: name }));
     onSectionChange?.(name);
     if (onSectionChange) return;
     requestAnimationFrame(() => {
       const body = document.querySelector<HTMLElement>('.detail-body');
-      const centre = body?.querySelector<HTMLElement>('.match-centre');
-      if (body)
-        body.scrollTo({
-          top:
-            name === 'Lineups' && centre
-              ? body.scrollTop + centre.getBoundingClientRect().top - body.getBoundingClientRect().top
-              : 0,
-        });
+      if (body) body.scrollTo({ top: 0 });
     });
   };
   return (
@@ -86,7 +123,7 @@ export function MatchCentreView({
                 : events.length > 0);
           const upcoming = match.status === 'scheduled' && !available;
           const hint =
-            name === 'Lineups' ? 'Available when the lineups are announced' : 'Available once the match starts';
+            name === 'Lineups' ? 'Available about 1 hour before kick-off' : 'Available once the match starts';
           return (
             <button
               key={name}
@@ -128,9 +165,9 @@ export function MatchCentreView({
         aria-labelledby={sectionId + '-' + tab}
         tabIndex={0}
       >
-        {/* The footer refresh already refreshes details; only saved (stale) details get their own retry. */}
-        {data && (
-          <div className="detail-freshness">
+        {/* Only show a freshness bar when details are stale; fresh data needs no banner. */}
+        {data?.stale && (
+          <div className="detail-freshness is-stale" role="status">
             <span
               title={
                 Number.isNaN(Date.parse(data.updatedAt))
@@ -138,22 +175,20 @@ export function MatchCentreView({
                   : `${dateLabel(data.updatedAt)} ${timeLabel(data.updatedAt)}`
               }
             >
-              {data.stale ? 'Saved details · updated' : 'Match details updated'} {relativeAge(data.updatedAt)}
+              Saved details · updated {relativeAge(data.updatedAt)}
             </span>
-            {data.stale && (
-              <button
-                type="button"
-                className="text-button refresh-details"
-                aria-label="Refresh match details"
-                title="Refresh lineups, statistics and commentary"
-                onClick={() => void summary.refresh()}
-                disabled={summary.refreshing || loading}
-                aria-busy={summary.refreshing}
-              >
-                <RefreshCw size={13} className={summary.refreshing ? 'spin' : ''} />
-                Retry
-              </button>
-            )}
+            <button
+              type="button"
+              className="text-button refresh-details"
+              aria-label="Refresh match details"
+              title="Refresh lineups, statistics and commentary"
+              onClick={() => void summary.refresh()}
+              disabled={summary.refreshing || loading}
+              aria-busy={summary.refreshing}
+            >
+              <RefreshCw size={13} className={summary.refreshing ? 'spin' : ''} />
+              Retry
+            </button>
           </div>
         )}
         {loading && !data && (
@@ -172,7 +207,13 @@ export function MatchCentreView({
 
         {tab === 'Overview' && (!loading || data) && (
           <>
-            <MatchOverview match={match} data={data} />
+            <MatchOverview
+              match={match}
+              data={data}
+              temperatureUnit={temperatureUnit}
+              heroShowsScorers={heroShowsScorers}
+              onOpenSection={select}
+            />
             <MatchPreview match={match} data={data} />
           </>
         )}
@@ -180,48 +221,57 @@ export function MatchCentreView({
           (!loading || data) &&
           (events.length ? (
             <>
-              <div className="timeline-toolbar">
-                <span>
-                  {filtered
-                    ? `${visibleEvents.length} of ${events.length} events`
-                    : `${events.length} ${events.length === 1 ? 'event' : 'events'}`}
-                </span>
+              <div className="commentary-controls">
+                <div className="timeline-toolbar">
+                  <div className="commentary-filter-chips" role="group" aria-label="Commentary event type">
+                    {chips
+                      .filter((chip) => chip.events.length > 0)
+                      .map((chip) => (
+                        <button
+                          key={chip.value}
+                          type="button"
+                          className={eventType === chip.value ? 'is-active' : undefined}
+                          aria-pressed={eventType === chip.value}
+                          title={`${chip.events.length} ${chip.events.length === 1 ? 'event' : 'events'}`}
+                          onClick={() => setView((current) => ({ ...current, eventType: chip.value }))}
+                        >
+                          {chip.value === 'all' ? `${chip.label} (${chip.events.length})` : chip.label}
+                        </button>
+                      ))}
+                  </div>
+                  <div className="commentary-toolbar-meta">
+                    {filtered && (
+                      <span className="timeline-count" role="status">
+                        {visibleEvents.length} of {events.length} events
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      className="sort-toggle"
+                      title={
+                        newestFirst
+                          ? 'Showing newest first · click for oldest first'
+                          : 'Showing oldest first · click for newest first'
+                      }
+                      onClick={toggleSort}
+                    >
+                      {newestFirst ? (
+                        <ArrowDown size={12} aria-hidden="true" />
+                      ) : (
+                        <ArrowUp size={12} aria-hidden="true" />
+                      )}
+                      {newestFirst ? 'Newest first' : 'Oldest first'}
+                    </button>
+                  </div>
+                </div>
               </div>
-              <div className="commentary-options">
-                <select
-                  aria-label="Commentary event type"
-                  value={eventType}
-                  onChange={(event) => setEventType(event.target.value)}
-                >
-                  <option value="all">All event types</option>
-                  <option value="key">Key events</option>
-                  <option value="goals">Goals</option>
-                  <option value="cards">Cards</option>
-                  <option value="substitutions">Substitutions</option>
-                  <option value="shots">Shots &amp; chances</option>
-                  <option value="stoppages">VAR &amp; stoppages</option>
-                </select>
-                <select
-                  aria-label="Commentary order"
-                  value={newestFirst ? 'newest' : 'oldest'}
-                  onChange={(event) =>
-                    setView((current) => ({ ...current, newestFirst: event.target.value === 'newest' }))
-                  }
-                >
-                  <option value="newest">Latest first</option>
-                  <option value="oldest">Oldest first</option>
-                </select>
-              </div>
-              {visibleEvents.length ? (
-                <MatchEvents match={match} events={visibleEvents} commentary newestFirst={newestFirst} />
-              ) : (
-                <p className="field-note commentary-empty">
-                  No events match this filter.{' '}
-                  <button type="button" className="text-button" onClick={resetFilters}>
-                    Clear filters
-                  </button>
-                </p>
-              )}
+              <MatchEvents
+                match={match}
+                events={timelineEvents}
+                commentary
+                newestFirst={newestFirst}
+                lastPeriod={lastPeriod}
+              />
             </>
           ) : (
             <p className="field-note">
@@ -242,9 +292,7 @@ export function MatchCentreView({
               statistics={data.statistics}
               selection={{
                 group: statisticGroup,
-                expanded: statisticsExpanded,
-                onChange: ({ group, expanded }) =>
-                  setView((current) => ({ ...current, statisticGroup: group, statisticsExpanded: expanded })),
+                onChange: ({ group }) => setView((current) => ({ ...current, statisticGroup: group })),
               }}
             />
           </>
@@ -259,14 +307,18 @@ export function MatchCentreView({
             events={data.events}
             selection={{
               teamId: lineupTeamId,
+              inspectedPlayer,
               onChange: (lineupTeamId) => setView((current) => ({ ...current, lineupTeamId })),
+              onInspect: (inspectedPlayer) => setView((current) => ({ ...current, inspectedPlayer })),
             }}
           />
         )}
         {(tab === 'Stats' || tab === 'Lineups') && !data && !loading && (
           <p className="field-note">
             {match.status === 'scheduled'
-              ? `${tab} will be available once the match starts.`
+              ? tab === 'Lineups'
+                ? 'Lineups typically appear about 1 hour before kick-off.'
+                : 'Statistics will be available once the match starts.'
               : `No ${tab.toLowerCase()} are available for this match.`}
           </p>
         )}

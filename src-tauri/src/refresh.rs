@@ -123,7 +123,12 @@ fn fixture_merge(mut base: Vec<Match>, fixtures: &mut FetchOutcome, complete: bo
                 && m.shootout == previous.shootout
             {
                 m.score_updated_at = previous.score_updated_at.clone();
+                m.score_stale = previous.score_stale;
+            } else if active(m) {
+                m.score_stale = true;
             }
+        } else if active(m) {
+            m.score_stale = true;
         }
     }
     // Complete schedules reconcile absent upcoming fixtures. Partial month batches must
@@ -235,7 +240,11 @@ pub fn apply_league(
         base.retain(|m| in_window(m, now, league));
     }
     for m in &mut base {
-        m.score_stale = active(m) && !score_ids.contains(&m.id);
+        if score_attempted {
+            m.score_stale = active(m) && !score_ids.contains(&m.id);
+        } else if !active(m) {
+            m.score_stale = false;
+        }
         if score_ids.contains(&m.id) {
             m.score_updated_at = Some(now.to_rfc3339());
         }
@@ -815,5 +824,40 @@ mod tests {
         let saved = s.matches.iter().find(|m| m.id == "resched").unwrap();
         assert_eq!(saved.kickoff, rescheduled.kickoff);
         assert_eq!(saved.status, "scheduled");
+    }
+
+    #[test]
+    fn fixture_only_refresh_preserves_confirmed_live_score_freshness() {
+        let mut s = cached();
+        let live = fixture("live", "live", 0, 2);
+        apply(
+            &mut s,
+            Competition::PremierLeague,
+            FetchOutcome::default(),
+            good(vec![live]),
+        );
+        assert!(
+            !s.matches
+                .iter()
+                .find(|m| m.id == "live")
+                .unwrap()
+                .score_stale
+        );
+        apply(
+            &mut s,
+            Competition::PremierLeague,
+            good(vec![
+                fixture("live", "scheduled", 0, 0),
+                fixture("new", "scheduled", 3, 0),
+            ]),
+            FetchOutcome::default(),
+        );
+        assert!(
+            !s.matches
+                .iter()
+                .find(|m| m.id == "live")
+                .unwrap()
+                .score_stale
+        );
     }
 }

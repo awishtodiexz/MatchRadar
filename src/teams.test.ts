@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clubs, competitionLogoCandidates, crestCandidates } from './teams';
+import { championsLeagueClubs, clubs, competitionLogoCandidates, crestCandidates } from './teams';
 
 const combiner = (path: string) => `https://a.espncdn.com/combiner/i?img=${path}&w=96&h=96`;
 const canonical = (id: string) => `https://a.espncdn.com/i/teamlogos/soccer/500/${id}.png`;
@@ -13,6 +13,32 @@ describe('club crests', () => {
       const club = clubs.find((team) => team.name === name);
       expect(club?.id).toBe(id);
       expect(club && crestCandidates(club)).toEqual([combiner(`/i/teamlogos/soccer/500/${id}.png`), canonical(id)]);
+    }
+  });
+  it('uses current canonical IDs for Champions League clubs whose ESPN IDs changed', () => {
+    for (const [name, id] of [
+      ['Slovan Bratislava', '521'],
+      ['Bodø/Glimt', '2980'],
+    ]) {
+      const club = championsLeagueClubs.find((team) => team.name === name);
+      expect(club?.id).toBe(id);
+      expect(club && crestCandidates(club)).toEqual([combiner(`/i/teamlogos/soccer/500/${id}.png`), canonical(id)]);
+    }
+  });
+  it('includes the current Champions League league-phase clubs missing from the bundled search list', () => {
+    for (const [name, id] of [
+      ['AEK Athens', '887'],
+      ['AS Roma', '104'],
+      ['Como', '2572'],
+      ['Fenerbahce', '436'],
+      ['LASK Linz', '4411'],
+      ['Lens', '175'],
+      ['Real Betis', '244'],
+      ['Sabah FK', '21922'],
+      ['Slavia Prague', '494'],
+      ['Viking FK', '510'],
+    ]) {
+      expect(championsLeagueClubs.find((team) => team.name === name)?.id).toBe(id);
     }
   });
   it('rejects untrusted and credential-bearing provider URLs', () => {

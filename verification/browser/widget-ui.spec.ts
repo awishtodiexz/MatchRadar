@@ -27,8 +27,8 @@ test('a new fixture view or competition starts the list at the top', async ({ pa
     element.scrollTop = element.scrollHeight;
   });
   expect(await list.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
-  await page.getByRole('button', { name: /Competition: Premier League/ }).click();
-  await page.getByRole('option', { name: /Both competitions/ }).click();
+  await page.getByRole('button', { name: /^Competition:/ }).click();
+  await page.getByRole('option', { name: /All competitions/ }).click();
   await expect.poll(() => list.evaluate((element) => element.scrollTop)).toBe(0);
 });
 
@@ -64,6 +64,128 @@ test('every in-progress card keeps its alert button visible inside the minimum v
   }
 });
 
+test('finished scores use the space freed by the alert control', async ({ page }) => {
+  await open(page);
+  const rows = await page.evaluate(() =>
+    ['demo-1', 'demo-5', 'demo-3'].map((id) => {
+      const card = document.querySelector(`[data-match-id="${id}"]`);
+      const open = card?.querySelector('.match-open')?.getBoundingClientRect();
+      const score = card?.querySelector('.scores')?.getBoundingClientRect();
+      return {
+        id,
+        hasBell: !!card?.querySelector('.match-bell'),
+        openRight: open?.right ?? null,
+        scoreRight: score?.right ?? null,
+      };
+    }),
+  );
+  expect(rows.map((row) => row.hasBell)).toEqual([true, false, true]);
+  const [live, finished, scheduled] = rows;
+  expect(live.openRight).toBeCloseTo(scheduled.openRight!, 0);
+  expect(finished.openRight).toBeGreaterThan(live.openRight!);
+  expect(finished.scoreRight).toBeGreaterThan(live.scoreRight!);
+});
+
+test('fixture tab positions stay fixed when counts gain digits', async ({ page }) => {
+  await open(page);
+  const positions = () =>
+    page.locator('.match-list .centre-tabs button').evaluateAll((buttons) =>
+      buttons.map((button) => {
+        const rect = button.getBoundingClientRect();
+        return { left: rect.left, width: rect.width };
+      }),
+    );
+  const before = await positions();
+  const updated = structuredClone(mockSnapshot);
+  const base = updated.matches.find((match) => match.status === 'scheduled');
+  if (!base) throw new Error('Missing scheduled fixture');
+  for (let index = 0; index < 9; index += 1) {
+    updated.matches.push({
+      ...base,
+      id: `extra-upcoming-${index}`,
+      kickoff: new Date(Date.parse(base.kickoff) + (index + 1) * 3600000).toISOString(),
+    });
+  }
+  await page.evaluate(
+    (snapshot) => window.dispatchEvent(new CustomEvent('test:set-snapshot', { detail: snapshot })),
+    updated,
+  );
+  await expect(page.getByRole('button', { name: 'Upcoming', exact: true })).toHaveAttribute(
+    'aria-description',
+    '11 matches',
+  );
+  const after = await positions();
+  expect(after).toHaveLength(before.length);
+  after.forEach((position, index) => {
+    expect(Math.abs(position.left - before[index].left)).toBeLessThanOrEqual(0.5);
+    expect(Math.abs(position.width - before[index].width)).toBeLessThanOrEqual(0.5);
+  });
+});
+
+test('the league standings table keeps one header style and aligned columns', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-10-29T12:00:00Z') });
+  await page.route('https://**/*', (route) => route.abort());
+  await installBridge(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Table', exact: true }).click();
+  await expect(page.locator('.league-table')).toBeVisible();
+  const geometry = await page.evaluate(() => {
+    const head = document.querySelector('.league-table-head');
+    const row = document.querySelector('.league-table-row');
+    if (!head || !row) return null;
+    const cells = [...row.children];
+    return {
+      headSizes: [...head.children].map((cell) => parseFloat(getComputedStyle(cell).fontSize)),
+      rankSize: parseFloat(getComputedStyle(cells[0]).fontSize),
+      overflow: document.documentElement.scrollWidth > window.innerWidth,
+    };
+  });
+  if (!geometry) throw new Error('standings table missing in fixture');
+  expect(new Set(geometry.headSizes).size).toBe(1);
+  expect(Math.max(...geometry.headSizes)).toBeLessThanOrEqual(11);
+  expect(geometry.rankSize).toBeLessThanOrEqual(16);
+  expect(geometry.overflow).toBe(false);
+});
+
+test('crests show initials while remote artwork is pending', async ({ page }) => {
+  await page.route('https://a.espncdn.com/**', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 5000));
+    await route.fulfill({ status: 404, body: '' });
+  });
+  await installBridge(page);
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: /Match details:.*Arsenal.*Chelsea/ })).toBeVisible();
+  const badge = await page
+    .locator('[data-match-id="demo-1"] .team-line')
+    .first()
+    .locator('.badge')
+    .evaluate((element) => ({ text: element.textContent, image: Boolean(element.querySelector('img')) }));
+  expect(badge).toEqual({ text: 'ARS', image: true });
+});
+
+test('the match centre score uses a drawn separator', async ({ page }) => {
+  await open(page);
+  await page.getByRole('button', { name: /Match details:.*Arsenal.*Chelsea/ }).click();
+  const geometry = await page.evaluate(() => {
+    const separator = document.querySelector('.detail-score .score-separator');
+    const rule = separator ? getComputedStyle(separator, '::before') : null;
+    const transform = getComputedStyle(document.querySelector('.detail-score .score-line') as Element).transform;
+    const scoreLine = document.querySelector('.detail-score .score-line') as Element;
+    return {
+      numbers: document.querySelectorAll('.detail-score .score-number').length,
+      separatorWidth: separator?.getBoundingClientRect().width ?? 0,
+      ruleWidth: rule ? parseFloat(rule.width) : 0,
+      opticalShift:
+        (transform === 'none' ? 0 : new DOMMatrixReadOnly(transform).e) /
+        parseFloat(getComputedStyle(scoreLine).fontSize),
+    };
+  });
+  expect(geometry.numbers).toBe(2);
+  expect(geometry.separatorWidth).toBeGreaterThan(20);
+  expect(geometry.ruleWidth).toBeGreaterThan(10);
+  expect(geometry.opticalShift).toBeCloseTo(0.053, 2);
+});
+
 test('a failed live update offers one retry even with cached upcoming matches', async ({ page }) => {
   const snapshot = structuredClone(mockSnapshot);
   snapshot.matches = snapshot.matches.filter((match) => match.status === 'scheduled');
@@ -91,6 +213,12 @@ test('single-key shortcuts can be turned off without disabling normal controls o
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('tab', { name: 'App', exact: true }).click();
   const shortcuts = page.getByRole('checkbox', { name: 'Single-key shortcuts' });
+  const navigation = page.getByRole('group', { name: 'Single-key navigation shortcuts' });
+  await expect(navigation.locator('kbd')).toHaveText(['1–5', '/', 'R', '[', ']']);
+  await expect(page.getByRole('group', { name: 'Always available' }).locator('kbd')).toHaveText([
+    'Esc',
+    'Ctrl+Shift+M',
+  ]);
   await shortcuts.press('Space');
   await expect(shortcuts).not.toBeChecked();
   await page.keyboard.press('Escape');
@@ -145,9 +273,7 @@ test('startup says live status is being checked rather than unavailable', async 
   });
   await page.goto('/');
   await expect(page.getByLabel('Loading fixtures')).toBeVisible();
-  await expect(page.locator('.live-pill')).toHaveText('CHECKING LIVE');
-  await expect(page.locator('.live-pill')).toHaveAttribute('aria-label', /checking live status/);
-  await expect(page.locator('footer')).toContainText('CONNECTING');
+  await expect(page.locator('footer')).toContainText('Connecting…');
 });
 
 test('compact cards grow for long statuses instead of clipping them', async ({ page }) => {
@@ -202,6 +328,99 @@ test('a failed first load offers an error state and retry', async ({ page }) => 
   await expect(page.getByRole('heading', { name: 'Unable to load matches' })).toBeVisible();
   await expect(page.getByRole('alert')).toContainText('Could not load the widget state.');
   await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
-  await expect(page.locator('footer')).toContainText('NOT CONNECTED');
+  await expect(page.locator('footer')).toContainText('Offline');
   await expect(page.locator('.error-banner')).toHaveCount(0);
+});
+
+test('match centre hero, collapsed mini-score and team leaders stay aligned', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.clock.install({ time: new Date('2026-10-29T12:00:00Z') });
+  await page.route('https://**/*', (route) => route.abort());
+  const home = { id: '1068', name: 'Atlético Madrid', short: 'ATM' };
+  const away = { id: '2990', name: 'Viking FK', short: 'VFK' };
+  const match = {
+    ...mockSnapshot.matches[0],
+    id: 'align-check',
+    league: 'championsLeague' as const,
+    competition: 'Champions League',
+    home,
+    away,
+    homeScore: 2,
+    awayScore: 0,
+    status: 'fulltime' as const,
+    detail: 'Full-time',
+  };
+  await installBridge(page, {
+    snapshot: {
+      ...mockSnapshot,
+      settings: { ...mockSnapshot.settings, theme: 'light', competitionView: 'championsLeague' },
+      matches: [match],
+    },
+    summary: {
+      updatedAt: new Date('2026-10-29T12:00:00Z').toISOString(),
+      stale: false,
+      error: null,
+      venue: 'Riyadh Air Metropolitano',
+      venueCity: 'Madrid',
+      attendance: 63314,
+      events: [],
+      statistics: [],
+      players: [],
+      standings: [
+        { teamId: home.id, rank: 18, points: 7, played: 5 },
+        { teamId: away.id, rank: 27, points: 4, played: 5 },
+      ],
+      leaders: [
+        { teamId: home.id, category: 'Shots', name: 'Johnny Cardoso', jersey: '5', value: '3' },
+        { teamId: away.id, category: 'Shots', name: 'Zlatko Tripic', jersey: '10', value: '3' },
+        { teamId: home.id, category: 'Passes', name: 'Koke', jersey: '6', value: '105' },
+        { teamId: away.id, category: 'Passes', name: 'Gianni Stensness', jersey: '6', value: '8' },
+      ],
+    },
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: /Match details:.*Atlético Madrid.*Viking FK/ }).click();
+  await expect(page.locator('.detail-hero')).toBeVisible();
+
+  const hero = await page.evaluate(() => {
+    const crests = [...document.querySelectorAll('.versus .crest-ring')].map((el) => el.getBoundingClientRect());
+    const pills = [...document.querySelectorAll('.versus .table-pill')].map((el) => el.getBoundingClientRect());
+    const crestControls = [...document.querySelectorAll('.crest-ring')].map((el) => ({
+      crest: el.getBoundingClientRect(),
+      star: el.querySelector('.follow-team')?.getBoundingClientRect(),
+    }));
+    const categories = [...document.querySelectorAll('.leader-category')].map((el) => {
+      const r = el.getBoundingClientRect();
+      return { left: r.left, right: r.right };
+    });
+    return { crests, pills, crestControls, categories };
+  });
+  expect(Math.abs(hero.crests[0].top - hero.crests[1].top)).toBeLessThanOrEqual(1);
+  expect(Math.abs(hero.pills[0].top - hero.pills[1].top)).toBeLessThanOrEqual(1);
+  for (const item of hero.crestControls) {
+    expect(item.star!.left).toBeGreaterThanOrEqual(item.crest.right);
+    expect(item.star!.height).toBeGreaterThanOrEqual(24);
+  }
+  expect(Math.abs(hero.categories[0].left - hero.categories[1].left)).toBeLessThanOrEqual(0.5);
+  expect(Math.abs(hero.categories[0].right - hero.categories[1].right)).toBeLessThanOrEqual(0.5);
+
+  await page.locator('.detail-body').evaluate((el) => {
+    el.scrollTop = 320;
+  });
+  await expect(page.locator('.mini-score')).toBeVisible();
+  const route = await page.evaluate(() => {
+    const bar = document.querySelector('.detail-route')!.getBoundingClientRect();
+    const mini = document.querySelector('.mini-score')!.getBoundingClientRect();
+    const center = document.querySelector('.mini-center')!.getBoundingClientRect();
+    return {
+      barCenter: (bar.left + bar.right) / 2,
+      miniCenter: (mini.left + mini.right) / 2,
+      scoreCenter: (center.left + center.right) / 2,
+      miniRight: mini.right,
+      barRight: bar.right,
+    };
+  });
+  expect(Math.abs(route.miniCenter - route.barCenter)).toBeLessThanOrEqual(2);
+  expect(Math.abs(route.scoreCenter - route.barCenter)).toBeLessThanOrEqual(2);
+  expect(route.miniRight).toBeLessThanOrEqual(route.barRight);
 });

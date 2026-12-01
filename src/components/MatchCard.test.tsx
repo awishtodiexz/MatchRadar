@@ -116,30 +116,45 @@ it('changes the followed team list from match details', () => {
   const settings = { ...defaults, favorites: [match.home.id] };
   render(<MatchDetails match={match} settings={settings} back={() => {}} />);
   fireEvent.click(screen.getByRole('button', { name: `Unfollow ${match.home.name}` }));
-  expect(save).toHaveBeenLastCalledWith({ favorites: [] });
+  expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ favorites: [] }));
   fireEvent.click(screen.getByRole('button', { name: `Follow ${match.away.name}` }));
-  expect(save).toHaveBeenLastCalledWith({ favorites: [match.home.id, match.away.id] });
+  expect(save).toHaveBeenLastCalledWith(expect.objectContaining({ favorites: [match.home.id, match.away.id] }));
 });
 
 it('explains what team defaults mean for this fixture', () => {
   const match = mockMatches[2];
   const { rerender } = render(<MatchAlertsButton match={match} settings={{ ...defaults, favorites: [] }} />);
   fireEvent.click(screen.getByRole('button', { name: /Match alerts:/ }));
-  expect(screen.getByText(/No alerts: you don’t follow either team/)).toBeTruthy();
+  expect(screen.getByText(/neither club followed/)).toBeTruthy();
   rerender(
     <MatchAlertsButton
       match={match}
       settings={{ ...defaults, favorites: [match.home.id], reminders: false, starts: false, goals: false }}
     />,
   );
-  expect(screen.getByText(/all team alert types are off/)).toBeTruthy();
+  expect(screen.getByText(/alerts disabled in Settings/)).toBeTruthy();
   rerender(
     <MatchAlertsButton
       match={match}
       settings={{ ...defaults, favorites: [match.home.id], reminders: false, starts: false, goals: true }}
     />,
   );
-  expect(screen.getByText(`Alerts for goals because you follow ${match.home.name}.`)).toBeTruthy();
+  expect(screen.getByText(`Active (goals) via ${match.home.name}`)).toBeTruthy();
+});
+
+it('marks all four bell states so silence is never ambiguous', () => {
+  const match = mockMatches[2];
+  const state = () => screen.getByRole('button', { name: /Match alerts:/ }).getAttribute('data-alert-state');
+  const { rerender } = render(<MatchAlertsButton match={match} settings={{ ...defaults, favorites: [] }} />);
+  expect(state()).toBe('off');
+  rerender(<MatchAlertsButton match={match} settings={{ ...defaults, favorites: [match.home.id], goals: true }} />);
+  expect(state()).toBe('team-active');
+  const on = { ...defaults, matchAlerts: { [match.id]: { enabled: true, expiresAt: '2099-01-01T00:00:00Z' } } };
+  rerender(<MatchAlertsButton match={match} settings={on} />);
+  expect(state()).toBe('on');
+  const muted = { ...on, matchAlerts: { [match.id]: { enabled: false, expiresAt: '2099-01-01T00:00:00Z' } } };
+  rerender(<MatchAlertsButton match={match} settings={muted} />);
+  expect(state()).toBe('muted');
 });
 
 it('closes the card menu when the match list scrolls or the window resizes', () => {
@@ -162,4 +177,35 @@ it('closes the card menu when the match list scrolls or the window resizes', () 
   expect(open()).toBeTruthy();
   fireEvent(window, new Event('resize'));
   expect(screen.queryByRole('menu')).toBeNull();
+});
+
+it('does not apply is-long styling to short FT or HT labels when match detail is verbose', () => {
+  const { container, rerender } = render(
+    <MatchCard
+      match={{ ...mockMatches[0], status: 'fulltime', detail: 'Full Time', homeScore: 2, awayScore: 1 }}
+      settings={defaults}
+      onOpen={() => {}}
+    />,
+  );
+  expect(container.querySelector('.fixture-time')?.classList.contains('is-long')).toBe(false);
+  rerender(
+    <MatchCard
+      match={{ ...mockMatches[0], status: 'halftime', detail: 'Half Time', homeScore: 1, awayScore: 0 }}
+      settings={defaults}
+      onOpen={() => {}}
+    />,
+  );
+  expect(container.querySelector('.fixture-time')?.classList.contains('is-long')).toBe(false);
+});
+
+it('auto-closes the alert menu after saving and announces status', async () => {
+  const save = vi.fn().mockResolvedValue(true);
+  useApp.setState({ save });
+  const match = mockMatches[2];
+  render(<MatchAlertsButton match={match} settings={defaults} />);
+  const trigger = screen.getByRole('button', { name: /Match alerts:/ });
+  fireEvent.click(trigger);
+  fireEvent.click(screen.getByRole('button', { name: /^On$/ }));
+  expect(await screen.findByText('Match alerts: On.')).toBeTruthy();
+  expect(screen.queryByRole('dialog')).toBeNull();
 });

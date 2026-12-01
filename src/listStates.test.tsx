@@ -11,7 +11,7 @@ vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn().mockResolvedValue(() =
 vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: vi.fn() }));
 vi.mock('@tauri-apps/plugin-autostart', () => ({ isEnabled: vi.fn(), enable: vi.fn(), disable: vi.fn() }));
 const detailName = /Match details:.*Arsenal.*Chelsea/;
-const inheritName = 'Match alerts: Arsenal versus Chelsea, Team default';
+const inheritName = 'Match alerts: Arsenal versus Chelsea, Active via followed club';
 it('uses the system-light paint hint before desktop settings load', () => {
   vi.stubGlobal('localStorage', { getItem: vi.fn(() => 'system'), setItem: vi.fn() });
   vi.stubGlobal(
@@ -64,7 +64,7 @@ describe('list states', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Show all matches' }));
     await waitFor(() => expect(screen.getByRole('button', { name: detailName })).toBeTruthy());
     expect(screen.getByRole('button', { name: 'Live' }).getAttribute('aria-pressed')).toBe('true');
-    expect(screen.getByLabelText(/Premier League: .* live matches/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Live' }).textContent).toContain('4');
   });
   it('explains when the Following view has no matching clubs', async () => {
     await load({ ...structuredClone(mockSnapshot), settings: { ...mockSnapshot.settings, favorites: [] } });
@@ -82,9 +82,10 @@ describe('list states', () => {
       refreshing: true,
     });
     render(<App />);
-    expect(screen.getByText('CHECKING LIVE', { exact: true })).toBeTruthy();
-    expect(screen.queryByText('LIVE UNAVAILABLE')).toBeNull();
-    expect(screen.getByLabelText(/checking live status/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Live' }));
+    expect(screen.getByLabelText('Loading fixtures')).toBeTruthy();
+    expect(screen.getByText('Updating…')).toBeTruthy();
+    expect(screen.queryByText('Live status unavailable')).toBeNull();
   });
   it('presents a failed first load as an error with recovery instead of an empty schedule', async () => {
     useApp.setState({ snapshot: null, loading: false, error: 'Could not load the widget state.' });
@@ -92,7 +93,7 @@ describe('list states', () => {
     expect(await screen.findByRole('heading', { name: 'Unable to load matches' })).toBeTruthy();
     expect(screen.getByRole('alert').textContent).toContain('Could not load the widget state.');
     expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
-    expect(screen.getByText('NOT CONNECTED')).toBeTruthy();
+    expect(screen.getByText('Offline')).toBeTruthy();
     expect(document.querySelector('.error-banner')).toBeNull();
   });
   it('omits the dead retry action in the browser-only preview', async () => {
@@ -104,13 +105,13 @@ describe('list states', () => {
   });
   it('says fixtures are being checked when switching to an unchecked competition', async () => {
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: /Competition: Premier League.*Change competition/ }));
-    fireEvent.click(screen.getByRole('option', { name: /^Champions League/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Competition:/ }));
+    fireEvent.click(screen.getByRole('option', { name: 'Champions League' }));
     expect(await screen.findByRole('heading', { name: 'Checking Champions League fixtures' })).toBeTruthy();
     expect(screen.getByText('Fixtures will appear when the first check completes.')).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'No fixtures in this window' })).toBeNull();
     expect(screen.queryByText(/No Champions League matches are available/)).toBeNull();
-    expect(screen.getByText('CONNECTING')).toBeTruthy();
+    expect(screen.getByText('Connecting…')).toBeTruthy();
   });
   it('returns focus to the first recovered card after showing filtered-out matches', async () => {
     await load({
@@ -143,8 +144,8 @@ describe('list states', () => {
     await load({ ...structuredClone(mockSnapshot), settings: { ...mockSnapshot.settings, favorites: ['999'] } });
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
-    expect(screen.getByText('Unavailable club')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Unfollow unavailable club 999' }));
+    expect(screen.getByText('Saved club')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Unfollow Saved club' }));
     await waitFor(() => expect(useApp.getState().snapshot?.settings.favorites).not.toContain('999'));
   });
   it('closes the match alert menu when keyboard focus leaves it', () => {
@@ -169,8 +170,8 @@ describe('list states', () => {
     expect(fireEvent.contextMenu(screen.getByRole('searchbox', { name: 'Search clubs' }))).toBe(true);
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search clubs' }), { target: { value: 'Arsenal' } });
     expect(screen.getByRole('button', { name: 'Arsenal' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('tab', { name: 'Appearance' }));
-    expect(fireEvent.contextMenu(screen.getByRole('combobox', { name: 'Theme' }))).toBe(true);
+    fireEvent.click(screen.getByRole('tab', { name: 'Alerts' }));
+    expect(fireEvent.contextMenu(screen.getByRole('combobox', { name: 'Reminder time' }))).toBe(true);
   });
 
   it('preserves context menus for copyable errors and editable descendants', () => {
@@ -195,14 +196,12 @@ describe('list states', () => {
     textarea.remove();
   });
 
-  it('keeps league-wide live counts when only followed cards are shown and can clear an empty filter', async () => {
+  it('can clear an empty following filter to show all matches', async () => {
     await load({
       ...structuredClone(mockSnapshot),
       settings: { ...mockSnapshot.settings, favorites: [], followedOnly: true },
     });
     render(<App />);
-    expect(screen.getByLabelText('Premier League: 4 live matches, all clubs').textContent).toBe('4 LIVE');
-    expect(screen.queryByText('NO LIVE MATCHES')).toBeNull();
     expect(screen.getByRole('heading', { name: 'No matches involving followed clubs' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: detailName })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Show all matches' }));
@@ -218,10 +217,8 @@ describe('list states', () => {
       settings: { ...mockSnapshot.settings, favorites: [], followedOnly: true },
     });
     render(<App />);
-    expect(screen.getByLabelText(/Premier League: 4 in-progress matches, including saved scores/).textContent).toBe(
-      '4 LIVE · SAVED',
-    );
-    expect(screen.queryByText('NO LIVE MATCHES')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Live' }));
+    expect(screen.getByText('Live scores awaiting confirmation')).toBeTruthy();
   });
 
   it('resets one match to team settings without deleting other subscriptions', async () => {
@@ -232,14 +229,13 @@ describe('list states', () => {
     });
     render(<App />);
     const bell = screen.getByRole('button', { name: inheritName });
-    expect(bell.getAttribute('data-alert-state')).toBe('team');
+    expect(bell.getAttribute('data-alert-state')).toBe('team-active');
     fireEvent.click(bell);
     fireEvent.click(screen.getByRole('button', { name: 'On' }));
     await waitFor(() => expect(useApp.getState().snapshot?.settings.matchAlerts['demo-1'].enabled).toBe(true));
     expect(
       screen.getByRole('button', { name: 'Match alerts: Arsenal versus Chelsea, On' }).getAttribute('data-alert-state'),
     ).toBe('on');
-    fireEvent.keyDown(screen.getByRole('dialog', { name: 'Match alerts' }), { key: 'Escape' });
     fireEvent.click(screen.getByRole('button', { name: detailName }));
     openMatchAlerts();
     expect(screen.getByRole('button', { name: 'On' }).getAttribute('aria-pressed')).toBe('true');
@@ -247,10 +243,8 @@ describe('list states', () => {
     reset.focus();
     fireEvent.click(reset);
     await waitFor(() => expect(useApp.getState().snapshot?.settings.matchAlerts).toEqual({ 'demo-2': other }));
-    expect(screen.getByRole('button', { name: 'Team default' }).getAttribute('aria-pressed')).toBe('true');
-    fireEvent.keyDown(screen.getByRole('dialog', { name: 'Match alerts' }), { key: 'Escape' });
     fireEvent.click(screen.getByRole('button', { name: 'Back to matches' }));
-    expect(screen.getByRole('button', { name: inheritName }).getAttribute('data-alert-state')).toBe('team');
+    expect(screen.getByRole('button', { name: inheritName }).getAttribute('data-alert-state')).toBe('team-active');
   });
 
   it('distinguishes explicit mute from team defaults in names, tooltips and visual state', async () => {
@@ -259,7 +253,8 @@ describe('list states', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Muted' }));
     const muted = await screen.findByRole('button', { name: 'Match alerts: Arsenal versus Chelsea, Muted' });
     expect(muted.getAttribute('data-alert-state')).toBe('muted');
-    expect(screen.getByText(/even for followed clubs/)).toBeTruthy();
+    fireEvent.click(muted);
+    expect(screen.getByText(/No alerts for this match/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Muted' }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.queryByRole('button', { name: /Match alerts: Brighton & Hove Albion versus Everton/ })).toBeNull();
   });
@@ -293,11 +288,11 @@ describe('list states', () => {
   it('explains that a postponed match can alert again after it is rescheduled', () => {
     render(<App />);
     const bell = screen.getByRole('button', {
-      name: 'Match alerts: Wolverhampton Wanderers versus West Ham United, Team default',
+      name: /Match alerts: Wolverhampton Wanderers versus West Ham United/,
     });
     expect(bell.hasAttribute('disabled')).toBe(false);
     fireEvent.click(bell);
-    expect(screen.getByText(/postponed; alerts resume if it is rescheduled/)).toBeTruthy();
+    expect(screen.getByText(/Postponed — alerts resume if rescheduled/)).toBeTruthy();
   });
 
   it('keeps keyboard focus in Settings after resetting all match alerts', async () => {
@@ -309,13 +304,11 @@ describe('list states', () => {
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Alerts' }));
-    const reset = screen.getByRole('button', { name: 'Reset match bells to team defaults' });
+    const reset = screen.getByRole('button', { name: 'Reset all' });
     reset.focus();
     fireEvent.click(reset);
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm reset' }));
-    await waitFor(() =>
-      expect(screen.queryByRole('button', { name: 'Reset match bells to team defaults' })).toBeNull(),
-    );
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Reset all' })).toBeNull());
     expect(document.activeElement).toBe(screen.getByRole('tabpanel', { name: 'Alerts' }));
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Settings' }));
@@ -439,7 +432,6 @@ describe('list states', () => {
     });
     expect(screen.getByRole('heading', { name: 'Unable to update matches' })).toBeTruthy();
     expect(screen.getAllByRole('button', { name: 'Retry' })).toHaveLength(1);
-    expect(screen.getByLabelText('Premier League: live status unavailable')).toBeTruthy();
     act(() => {
       useApp.setState({ snapshot: { ...mockSnapshot, error: 'HTTP 500' } });
     });
@@ -453,7 +445,7 @@ describe('list states', () => {
 
   it('explains native-only controls and provides full club names without changing compact on tab switches', async () => {
     render(<App />);
-    expect(screen.getByRole('button', { name: 'Hide widget' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Hide to tray' }).hasAttribute('disabled')).toBe(true);
     expect(screen.getAllByText('Wolverhampton Wanderers')[0].title).toBe('Wolverhampton Wanderers');
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
     fireEvent.click(screen.getByRole('tab', { name: 'Appearance' }));

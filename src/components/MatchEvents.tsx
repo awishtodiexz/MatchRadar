@@ -1,25 +1,23 @@
-import {
-  ArrowLeftRight,
-  Bandage,
-  ClipboardList,
-  CornerUpRight,
-  Crosshair,
-  Flag,
-  FlagTriangleRight,
-  Footprints,
-  Hand,
-  MessageSquare,
-  MonitorPlay,
-  OctagonAlert,
-  OctagonX,
-  Pause,
-  Play,
-  RectangleVertical,
-  Shield,
-  Target,
-  Timer,
-  type LucideIcon,
-} from 'lucide-react';
+import ArrowLeftRight from 'lucide-react/icons/arrow-left-right';
+import Bandage from 'lucide-react/icons/bandage';
+import ClipboardList from 'lucide-react/icons/clipboard-list';
+import CornerUpRight from 'lucide-react/icons/corner-up-right';
+import Crosshair from 'lucide-react/icons/crosshair';
+import Flag from 'lucide-react/icons/flag';
+import FlagTriangleRight from 'lucide-react/icons/flag-triangle-right';
+import Footprints from 'lucide-react/icons/footprints';
+import Hand from 'lucide-react/icons/hand';
+import MessageSquare from 'lucide-react/icons/message-square';
+import MonitorPlay from 'lucide-react/icons/monitor-play';
+import OctagonAlert from 'lucide-react/icons/octagon-alert';
+import OctagonX from 'lucide-react/icons/octagon-x';
+import Pause from 'lucide-react/icons/pause';
+import Play from 'lucide-react/icons/play';
+import RectangleVertical from 'lucide-react/icons/rectangle-vertical';
+import Shield from 'lucide-react/icons/shield';
+import Target from 'lucide-react/icons/target';
+import Timer from 'lucide-react/icons/timer';
+import type { LucideIcon } from 'lucide-react';
 import type { Match } from '../types';
 import type { MatchSummary } from '../useMatchSummary';
 
@@ -29,6 +27,8 @@ import {
   eventIconKey,
   eventTeamId,
   isGoal,
+  isMatchGoal,
+  goalAssist,
   isCard,
   isSubstitution,
   isVarReview,
@@ -38,7 +38,6 @@ import {
 import { formatMinute } from '../presentation';
 import { Badge } from './WidgetUi';
 import { teamCode } from '../teams';
-export { keyEvent } from './matchEventKinds';
 const periodLabel = (period: number) =>
   period === 0
     ? 'Before match'
@@ -56,27 +55,56 @@ const periodLabel = (period: number) =>
 // commentary often carries elapsed seconds past the recorded final whistle
 // (e.g. 90'+4' = 5632) while the final whistle is capped at 5400. Order by the
 // minute the provider shows, then use the numeric clock only as a tie-breaker.
+const isFullTimeBoundary = (kind: string) => /^(full-?time|end-regular-time|end-extra-time|end-match)$/i.test(kind);
+const isSyntheticFullTime = (event: Event) =>
+  event.kind === 'full-time' && (/^ft$/i.test(event.minute.trim()) || /^match ends\b/i.test(event.text.trim()));
 const minuteSeconds = (minute: string) => {
-  const match = /^\s*(\d+)(?:\s*[′']?\s*\+\s*(\d+))?/.exec(minute);
+  const trimmed = minute.trim();
+  if (/^ft$/i.test(trimmed)) return Number.POSITIVE_INFINITY;
+  if (/^before$/i.test(trimmed)) return -1;
+  const match = /^(\d+)(?:\s*[′']?\s*\+\s*(\d+))?/.exec(trimmed);
   if (!match) return null;
-  return Number(match[1]) * 60 + Number(match[2] ?? 0);
+  return (Number(match[1]) + Number(match[2] ?? 0)) * 60;
 };
-const eventSeconds = (event: Event) => minuteSeconds(event.minute) ?? event.seconds;
+const eventSeconds = (event: Event) => {
+  if (isSyntheticFullTime(event)) return Number.POSITIVE_INFINITY;
+  return minuteSeconds(event.minute) ?? event.seconds;
+};
+export const dedupeMatchEndEvents = (events: Event[]) => {
+  const corrected = events.map((event) =>
+    /^half-?time$/i.test(event.kind) && /^second half ends\b/i.test(event.text.trim())
+      ? { ...event, kind: 'end-regular-time' }
+      : event,
+  );
+  const timedEndPeriods = new Set(
+    corrected
+      .filter((event) => isFullTimeBoundary(event.kind) && !isSyntheticFullTime(event))
+      .map((event) => event.period),
+  );
+  return corrected.filter((event) => !(isSyntheticFullTime(event) && timedEndPeriods.has(event.period)));
+};
 const chronological = (events: Event[]) =>
-  [...events].sort((a, b) => a.period - b.period || eventSeconds(a) - eventSeconds(b) || a.seconds - b.seconds);
+  dedupeMatchEndEvents(events).sort(
+    (a, b) =>
+      a.period - b.period ||
+      Number(isFullTimeBoundary(a.kind)) - Number(isFullTimeBoundary(b.kind)) ||
+      eventSeconds(a) - eventSeconds(b) ||
+      a.seconds - b.seconds,
+  );
 
-export function FootballIcon({ size = 14 }: { size?: number }) {
+export function FootballIcon({ size = 14, ownGoal = false }: { size?: number; ownGoal?: boolean }) {
+  const seam = ownGoal ? '#7f1d1d' : '#59666d';
   return (
     <svg className="football-icon" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <circle cx="12" cy="12" r="10.5" fill="#f3f6f7" stroke="#59666d" strokeWidth="1" />
+      <circle cx="12" cy="12" r="10.5" fill={ownGoal ? '#f87171' : '#f3f6f7'} stroke={seam} strokeWidth="1" />
       <path
         d="M12 7 16.8 10.5 15 16H9l-1.8-5.5Z M8.5 2.1l1.2 3h4.6l1.2-3 M21.4 7.3l-3.2.5-1.4 4.4 2.5 2.2 3.1-1 M18.8 20.1l-.6-3.2-3.7 2.7-.4 2.7 M5.2 20.1l.6-3.2 3.7 2.7.4 2.7 M2.6 7.3l3.2.5 1.4 4.4-2.5 2.2-3.1-1"
-        fill="#172128"
+        fill={ownGoal ? '#7f1d1d' : '#172128'}
       />
       <path
         d="m12 7 0-2 M16.8 10.5l1.4-2.7 M15 16l-.5 3.6 M9 16l.5 3.6 M7.2 10.5 5.8 7.8"
         fill="none"
-        stroke="#59666d"
+        stroke={seam}
         strokeWidth=".8"
       />
     </svg>
@@ -108,8 +136,9 @@ const ICONS: Record<Exclude<EventIconKey, 'goal' | 'card-yellow' | 'card-red'>, 
 function EventIcon({ kind }: { kind: string }) {
   const key = eventIconKey(kind);
   const props = { size: 13, 'aria-hidden': true } as const;
-  if (key === 'goal') return <FootballIcon />;
-  if (key === 'card-yellow' || key === 'card-red') return <RectangleVertical {...props} fill="currentColor" />;
+  if (key === 'goal') return <FootballIcon ownGoal={kind === 'own-goal'} />;
+  if (key === 'card-yellow') return <i className="match-card-icon card-yellow" aria-hidden="true" />;
+  if (key === 'card-red') return <RectangleVertical {...props} fill="currentColor" />;
   const Icon = ICONS[key];
   return <Icon {...props} />;
 }
@@ -120,20 +149,31 @@ export function MatchEvents({
   commentary = false,
   groupByPeriod = true,
   newestFirst = true,
+  lastPeriod,
 }: {
   match: Match;
   events: Event[];
   commentary?: boolean;
   groupByPeriod?: boolean;
   newestFirst?: boolean;
+  lastPeriod?: number;
 }) {
   const ordered = chronological(events);
-  const goals = ordered.filter((event) => isGoal(event.kind));
+  const maxPeriod = lastPeriod ?? ordered.reduce((max, event) => Math.max(max, event.period), 0);
+  const displayEventLabel = (event: Event) => {
+    if (event.kind === 'end-regular-time' && (maxPeriod > 2 || match.status !== 'fulltime'))
+      return 'End of regular time';
+    if (event.kind === 'end-extra-time' && (maxPeriod > 4 || match.status !== 'fulltime')) return 'End of extra time';
+    if (isVarReview(event.kind)) return varLabel(event.kind, event.text);
+    if (event.kind === 'shot-on-target' && /^attempt saved\b/i.test(event.text)) return 'Shot saved';
+    if (event.kind === 'kickoff' && /^second half begins\b/i.test(event.text)) return 'Second-half kick-off';
+    return eventLabel(event.kind);
+  };
+  const goals = ordered.filter(isMatchGoal);
   const complete =
     !match.scoreStale &&
     match.homeScore != null &&
     match.awayScore != null &&
-    !goals.some((event) => event.period >= 5 || event.kind === 'own-goal') &&
     goals.filter((event) => event.teamId === match.home.id).length === match.homeScore &&
     goals.filter((event) => event.teamId === match.away.id).length === match.awayScore;
   const scores = new Map<string, string>();
@@ -147,6 +187,17 @@ export function MatchEvents({
     }
   if (commentary && newestFirst) ordered.reverse();
   const periods = groupByPeriod ? [...new Set(ordered.map((event) => event.period))] : [0];
+  const cumulativeScore = (throughPeriod: number) => {
+    const scored = goals.filter((event) => event.period <= throughPeriod);
+    return `${scored.filter((event) => event.teamId === match.home.id).length}–${scored.filter((event) => event.teamId === match.away.id).length}`;
+  };
+  const periodScoreLabel = (period: number) => {
+    if (period === 1) return 'HT';
+    if (period === 2) return match.status === 'fulltime' && maxPeriod <= 2 ? 'FT' : 'Score';
+    if (period === 3) return 'After ET1';
+    if (period === 4) return match.status === 'fulltime' && maxPeriod <= 4 ? 'FT' : 'After ET2';
+    return 'Score';
+  };
   return (
     <div className={commentary ? 'commentary' : 'match-events'}>
       {periods.map((period) => (
@@ -154,10 +205,9 @@ export function MatchEvents({
           {groupByPeriod && (
             <h4 className="timeline-period">
               <span>{periodLabel(period)}</span>
-              {!commentary && complete && period > 0 && (
-                <small aria-label="Period score">
-                  {goals.filter((event) => event.period === period && event.teamId === match.home.id).length}–
-                  {goals.filter((event) => event.period === period && event.teamId === match.away.id).length}
+              {!commentary && complete && period > 0 && period < 5 && (
+                <small>
+                  {periodScoreLabel(period)} · {cumulativeScore(period)}
                 </small>
               )}
             </h4>
@@ -174,10 +224,19 @@ export function MatchEvents({
                     ? 'red'
                     : isCard(event.kind)
                       ? 'yellow'
-                      : isGoal(event.kind)
-                        ? 'goal'
-                        : '';
+                      : event.kind === 'own-goal'
+                        ? 'own-goal'
+                        : isGoal(event.kind)
+                          ? 'goal'
+                          : isVarReview(event.kind) || eventIconKey(event.kind) === 'penalty-miss'
+                            ? 'major'
+                            : isSubstitution(event.kind)
+                              ? 'substitution'
+                              : '';
                 const names = event.participants ?? [];
+                const assist = goalAssist(event);
+                const minute =
+                  event.period === 0 ? '—' : formatMinute(event.minute) || (event.kind === 'kickoff' ? "0'" : '—');
                 const varRow = isVarReview(event.kind);
                 const label = varRow
                   ? varLabel(event.kind, event.text)
@@ -188,24 +247,39 @@ export function MatchEvents({
                       : event.text.length <= 65
                         ? event.text
                         : eventLabel(event.kind));
+                const actionLabel = varRow
+                  ? varLabel(event.kind, event.text)
+                  : team && event.kind === 'own-goal'
+                    ? `Own goal for ${team.name}`
+                    : team && eventIconKey(event.kind) === 'foul'
+                      ? `${displayEventLabel(event)} by ${teamCode(team) || team.name}`
+                      : displayEventLabel(event);
+                const commentaryLabel = names[0] ? `${actionLabel} — ${names[0]}` : actionLabel;
+                const detailText = event.text.trim();
+                const normalizedDetail = detailText.replace(/[.!]+$/, '').toLowerCase();
+                const normalizedAction = actionLabel.replace(/[.!]+$/, '').toLowerCase();
+                const detailIsRedundant =
+                  detailText.length === 0 ||
+                  normalizedDetail === normalizedAction ||
+                  (normalizedDetail.length > 3 && normalizedAction.startsWith(normalizedDetail));
                 return (
                   <li
                     key={event.id}
-                    className={'event ' + side + ' ' + kindClass}
+                    className={'event ' + (commentary ? side : 'unified ' + side) + ' ' + kindClass}
                     title={commentary ? undefined : event.text}
                     aria-label={
                       commentary
                         ? undefined
-                        : `${formatMinute(event.minute)} ${team?.name ?? 'Match'}: ${eventLabel(event.kind)}, ${label}${/sub/i.test(event.kind) && names[1] ? `, for ${names[1]}` : ''}${scores.has(event.id) ? `, score now ${scores.get(event.id)}` : ''}${isGoal(event.kind) && names[1] ? `, assisted by ${names[1]}` : ''}`
+                        : `${minute} ${team?.name ?? 'Match'}: ${eventLabel(event.kind)}, ${label}${/sub/i.test(event.kind) && names[1] ? `, for ${names[1]}` : ''}${scores.has(event.id) ? `, score now ${scores.get(event.id)}` : ''}${assist ? `, assisted by ${assist}` : ''}`
                     }
                   >
-                    <time>{formatMinute(event.minute) || (event.kind === 'kickoff' ? "0'" : '—')}</time>
+                    <time>{minute}</time>
                     {commentary ? (
                       <div className="event-body">
                         <div className="event-meta">
                           <span className="event-kind">
                             <EventIcon kind={event.kind} />
-                            {eventLabel(event.kind)}
+                            {commentaryLabel}
                           </span>
                           {scores.has(event.id) && <strong className="incident-score">{scores.get(event.id)}</strong>}
                           {team && (
@@ -215,7 +289,7 @@ export function MatchEvents({
                             </span>
                           )}
                         </div>
-                        <p>{event.text}</p>
+                        {!detailIsRedundant && <p>{detailText}</p>}
                       </div>
                     ) : (
                       <>
@@ -223,13 +297,15 @@ export function MatchEvents({
                           <EventIcon kind={event.kind} />
                         </span>
                         <div className="summary-names">
-                          <span>
-                            {scores.has(event.id) && <b className="incident-score">{scores.get(event.id)}</b>}
-                            {isSubstitution(event.kind) && <small className="incident-tag sub-on">On </small>}
+                          <span className="summary-primary">
+                            {isSubstitution(event.kind) && <small className="incident-tag sub-on">On</small>}
                             <span className="incident-player">{label}</span>
-                            {/penalty.*scored/i.test(event.kind) && <small className="incident-tag"> (pen)</small>}
-                            {event.kind === 'own-goal' && <small className="incident-tag"> (OG)</small>}
+                            {/penalty.*scored/i.test(event.kind) && <small className="incident-tag">(pen)</small>}
+                            {scores.has(event.id) && <b className="incident-score">{scores.get(event.id)}</b>}
                           </span>
+                          {event.kind === 'own-goal' && (
+                            <small>{team ? `Own goal for ${team.name}` : 'Own goal'}</small>
+                          )}
                           {isSubstitution(event.kind) && (
                             <small>
                               <span className="sub-off">Off </span>
@@ -243,14 +319,15 @@ export function MatchEvents({
                               {event.reason ? ` \u00b7 ${event.reason}` : ''}
                             </small>
                           )}
-                          {isGoal(event.kind) && names[1] && <small>Assist: {names[1]}</small>}
+                          {assist && <small>Assist: {assist}</small>}
                           {varRow && (names.length > 0 || event.text.length <= 90) && (
                             <small>{names.length > 0 ? names.join(', ') : event.text}</small>
                           )}
                         </div>
                         {team && (
                           <span className="summary-team" title={team.name}>
-                            {teamCode(team)}
+                            <Badge team={team} fallback={false} />
+                            <span>{teamCode(team)}</span>
                           </span>
                         )}
                       </>

@@ -15,6 +15,7 @@ function show(settings: Settings = defaults) {
       <SettingsPanel settings={settings} save={save} back={() => {}} matches={mockMatches} />
     </div>,
   );
+  view.container.querySelectorAll('.badge img').forEach((image) => fireEvent.load(image));
   return { save, onKeyDown, ...view };
 }
 
@@ -31,23 +32,24 @@ describe('settings panel', () => {
     expect(screen.queryByRole('checkbox', { name: 'Following only' })).toBeNull();
   });
 
-  it('sorts club groups and allows removing unavailable favorites', () => {
+  it('sorts club groups and allows removing saved unknown favorites', () => {
     const { save } = show({ ...defaults, favorites: ['363', '359', 'missing'] });
     const followed = screen.getByRole('region', { name: /Followed clubs/ });
     expect(
       within(followed)
         .getAllByRole('button')
+        .filter((b) => b.classList.contains('club'))
         .map((button) => button.textContent),
     ).toEqual(['Arsenal', 'Chelsea']);
-    fireEvent.click(screen.getByRole('button', { name: 'Unfollow unavailable club missing' }));
-    expect(save).toHaveBeenCalledWith({ favorites: ['363', '359'] });
+    fireEvent.click(screen.getByRole('button', { name: 'Unfollow Saved club' }));
+    expect(save).toHaveBeenCalledWith(expect.objectContaining({ favorites: ['363', '359'] }));
   });
 
-  it('visibly distinguishes multiple unavailable favorites and preserves removal focus', async () => {
+  it('visibly distinguishes multiple saved unknown favorites without leaking IDs and preserves removal focus', async () => {
     show({ ...defaults, favorites: ['missing-one', 'missing-two'] });
-    expect(screen.getByText('Unavailable club · missing-one')).toBeTruthy();
-    expect(screen.getByText('Unavailable club · missing-two')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Unfollow unavailable club missing-one' }));
+    expect(screen.getByText('Saved club 1')).toBeTruthy();
+    expect(screen.getByText('Saved club 2')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Unfollow Saved club 1' }));
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: 'Search clubs' })));
   });
 
@@ -76,20 +78,20 @@ describe('settings panel', () => {
   it('requires confirmation before resetting match overrides', () => {
     const { save } = show({ ...defaults, matchAlerts: { game: { enabled: false, expiresAt: '2030-01-01' } } });
     fireEvent.click(screen.getByRole('tab', { name: 'Alerts' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Reset match bells to team defaults' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset all' }));
     expect(save).not.toHaveBeenCalled();
-    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Confirm reset' }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Confirm' }));
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(save).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Reset match bells to team defaults' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm reset' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset all' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
     expect(save).toHaveBeenCalledWith({ matchAlerts: {} });
   });
 
   it('saves system theme without changing other preferences', () => {
     const { save } = show({ ...defaults, followedOnly: true });
     fireEvent.click(screen.getByRole('tab', { name: 'Appearance' }));
-    fireEvent.change(screen.getByRole('combobox', { name: 'Theme' }), { target: { value: 'system' } });
+    fireEvent.click(screen.getByRole('button', { name: 'System' }));
     expect(save).toHaveBeenCalledWith({ theme: 'system' });
   });
 });

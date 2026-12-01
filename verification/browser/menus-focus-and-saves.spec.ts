@@ -25,7 +25,6 @@ test('bottom fixture alert menu stays inside the minimum viewport', async ({ pag
 test('minimum viewport retains opaque sticky navigation and canonical live count', async ({ page }) => {
   const tabs = page.getByRole('navigation', { name: 'Fixture views' });
   await expect(tabs.getByRole('button', { name: 'Live' })).toHaveAttribute('title', '4 matches');
-  await expect(page.getByLabel('Premier League: 4 live matches')).toBeVisible();
   await expect(page.locator('.hero')).toHaveCount(0);
   const list = page.locator('.match-list');
   await list.evaluate((element) => {
@@ -57,9 +56,9 @@ test('Escape clears club search before closing settings', async ({ page }) => {
 test('theme selector offers the system preference', async ({ page }) => {
   await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByRole('tab', { name: 'Appearance' }).click();
-  const theme = page.getByRole('combobox', { name: 'Theme' });
-  await theme.selectOption('system');
-  await expect(theme).toHaveValue('system');
+  const sys = page.getByRole('button', { name: 'System', exact: true });
+  await sys.click();
+  await expect(sys).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('keyboard opacity changes batch into a single debounced save', async ({ page }) => {
@@ -78,7 +77,7 @@ test('keyboard opacity changes batch into a single debounced save', async ({ pag
 });
 
 test('Escape closes an open alert menu even when focus leaves it', async ({ page }) => {
-  const bell = page.getByRole('button', { name: 'Match alerts: Arsenal versus Chelsea, Team default' });
+  const bell = page.getByRole('button', { name: /Match alerts: Arsenal versus Chelsea/ });
   await bell.click();
   await expect(page.getByRole('dialog', { name: 'Match alerts' })).toBeVisible();
   await page.getByRole('button', { name: 'Settings' }).focus();
@@ -94,7 +93,7 @@ test('match-card accessible names pass axe without an exemption', async ({ page 
 
 test('failed alert saves report failure and retain the inherited state', async ({ page }) => {
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('test:set-failures', { detail: { save: 1 } })));
-  await page.getByRole('button', { name: 'Match alerts: Arsenal versus Chelsea, Team default' }).click();
+  await page.getByRole('button', { name: /Match alerts: Arsenal versus Chelsea/ }).click();
   const menu = page.getByRole('dialog', { name: 'Match alerts' });
   await menu.getByRole('button', { name: 'On', exact: true }).click();
   await expect(menu.getByRole('status')).toHaveText('Could not save alert preference. Please try again.');
@@ -104,12 +103,12 @@ test('failed alert saves report failure and retain the inherited state', async (
 test('a successful queued alert save reports its own outcome after an earlier failure', async ({ page }) => {
   await installBridge(page, { saveDelayMs: 150, failures: { save: 1 } });
   await page.reload();
-  await page.getByRole('button', { name: 'Match alerts: Arsenal versus Chelsea, Team default' }).click();
+  const bell = page.getByRole('button', { name: /Match alerts: Arsenal versus Chelsea/ });
+  await bell.click();
   const menu = page.getByRole('dialog', { name: 'Match alerts' });
   await menu.getByRole('button', { name: 'On', exact: true }).click();
   await menu.getByRole('button', { name: 'Muted', exact: true }).click();
-  await expect(menu.getByRole('status')).toHaveText('Match alerts: Muted.');
-  await expect(menu.getByRole('button', { name: 'Muted', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(bell).toHaveAttribute('data-alert-state', 'muted');
 });
 
 test('Following selection rolls back when its preference cannot be saved', async ({ page }) => {
@@ -133,14 +132,13 @@ test('Following selection rolls back when its preference cannot be saved', async
 });
 
 test('reset confirmation moves and returns keyboard focus', async ({ page }) => {
-  await page.getByRole('button', { name: 'Match alerts: Arsenal versus Chelsea, Team default' }).click();
+  await page.getByRole('button', { name: /Match alerts: Arsenal versus Chelsea/ }).click();
   await page.getByRole('dialog', { name: 'Match alerts' }).getByRole('button', { name: 'On', exact: true }).click();
-  await page.getByRole('dialog', { name: 'Match alerts' }).press('Escape');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('tab', { name: 'Alerts' }).click();
-  const trigger = page.getByRole('button', { name: 'Reset match bells to team defaults' });
+  const trigger = page.getByRole('button', { name: 'Reset all' });
   await trigger.click();
-  await expect(page.getByRole('button', { name: 'Confirm reset' })).toBeFocused();
+  await expect(page.getByRole('button', { name: 'Confirm' })).toBeFocused();
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(trigger).toBeFocused();
 });
@@ -150,7 +148,7 @@ for (const colorScheme of ['dark', 'light'] as const) {
     await page.emulateMedia({ colorScheme });
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('tab', { name: 'Appearance' }).click();
-    await page.getByRole('combobox', { name: 'Theme' }).selectOption(colorScheme);
+    await page.getByRole('button', { name: colorScheme === 'dark' ? 'Dark' : 'Light', exact: true }).click();
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     await page.getByRole('tab', { name: 'Alerts' }).click();
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);

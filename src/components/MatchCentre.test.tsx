@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { MatchCentreView } from './MatchCentre';
 import { positionGroup } from './MatchLineups';
-import { formatStatisticValue } from './MatchStats';
+import { formatStatisticValue, MatchStats } from './MatchStats';
 import { mockSnapshot } from '../test-fixtures/fixtures';
 import type { MatchSummary } from '../useMatchSummary';
 const state = vi.hoisted(() => ({
@@ -35,8 +35,48 @@ const state = vi.hoisted(() => ({
   refreshing: false,
 }));
 const initial = structuredClone(state.data);
+
+it.each([
+  ['bigChanceCreated', '0', '0', '0%', '0%'],
+  ['bigChanceCreated', '0', '1', '0%', '100%'],
+  ['bigChanceCreated', '1', '0', '100%', '0%'],
+  ['shotsOnTarget', '5', '5', '50%', '50%'],
+  ['offsides', '3', '0', '100%', '0%'],
+  ['passPct', '81.5%', '89.6%', '81.5%', '89.6%'],
+  ['passPct', '0%', '10%', '0%', '10%'],
+  ['passPct', '0.815', '0.896', '81.5%', '89.6%'],
+  ['foulsCommitted', '2', '4', '33.33%', '66.67%'],
+  ['yellowCards', '4', '4', '50%', '50%'],
+  ['errorsLeadingToGoal', '2', '1', '66.67%', '33.33%'],
+])('compares %s (%s vs %s)', (name, home, away, homeWidth, awayWidth) => {
+  const match = mockSnapshot.matches[0];
+  const { container } = render(
+    <MatchStats
+      match={match}
+      statistics={[
+        { teamId: match.home.id, name, label: name, value: home },
+        { teamId: match.away.id, name, label: name, value: away },
+      ]}
+    />,
+  );
+  expect(container.querySelector<HTMLElement>('.bar-home')?.style.width).toBe(homeWidth);
+  expect(container.querySelector<HTMLElement>('.bar-away')?.style.width).toBe(awayWidth);
+  const negative = ['errorsLeadingToGoal', 'foulsCommitted', 'offsides'].includes(name);
+  expect(container.querySelector('.stat-row')?.className).toBe(
+    Number.parseFloat(home) > Number.parseFloat(away)
+      ? negative
+        ? 'stat-row home-worse'
+        : 'stat-row home-higher'
+      : Number.parseFloat(away) > Number.parseFloat(home)
+        ? negative
+          ? 'stat-row away-worse'
+          : 'stat-row away-higher'
+        : 'stat-row',
+  );
+});
 afterEach(() => {
   cleanup();
+  vi.unstubAllGlobals();
   state.data = structuredClone(initial);
   state.loading = false;
   state.error = null;
@@ -52,12 +92,11 @@ it('offers available sections and displays explicit zero stats and player names'
   fireEvent.click(screen.getByRole('tab', { name: 'Lineups' }));
   expect(screen.getByText('A long player name')).toBeTruthy();
 });
-it('offers one details freshness line in every section and a retry only for saved details', () => {
+it('omits the freshness banner when details are fresh and shows retry only for saved details', () => {
   const { unmount } = render(<MatchCentreView match={mockSnapshot.matches[0]} summary={state} />);
   for (const name of ['Overview', 'Stats', 'Lineups', 'Commentary']) {
     fireEvent.click(screen.getByRole('tab', { name }));
-    expect(screen.getAllByText(/Match details updated/)).toHaveLength(1);
-    // Fresh details are refreshed from the footer; no second refresh control in the panel.
+    expect(screen.queryByText(/Saved details|Match details updated/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Refresh match details' })).toBeNull();
   }
   unmount();
@@ -85,7 +124,7 @@ it('keeps sections available when their data is empty', () => {
   expect(screen.getByRole('region', { name: 'Match information' })).toBeTruthy();
   fireEvent.click(screen.getByRole('tab', { name: 'Commentary' }));
   expect(screen.getByText('No commentary is available for this match.')).toBeTruthy();
-  expect(screen.queryByRole('combobox', { name: 'Commentary event type' })).toBeNull();
+  expect(screen.queryByRole('group', { name: 'Commentary event type' })).toBeNull();
   state.data = old;
 });
 it('retains visible detail content without inserting a skeleton during a refresh', () => {
@@ -101,7 +140,7 @@ it('shows a supplied venue and clear pre-match copy without empty tabs', () => {
   state.data = { ...old, venue: 'Villa Park', events: [], statistics: [], players: [] };
   render(<MatchCentreView match={{ ...mockSnapshot.matches[0], status: 'scheduled' }} summary={state} />);
   expect(screen.getByText('Villa Park')).toBeTruthy();
-  expect(screen.getByText('Lineups and live coverage appear closer to kick-off.')).toBeTruthy();
+  expect(screen.getByText('Lineups typically appear ~1 hour before kick-off.')).toBeTruthy();
   expect(screen.getByRole('tab', { name: 'Commentary' })).toBeTruthy();
   state.data = old;
 });
@@ -112,7 +151,7 @@ it('compares each statistic once and distinguishes a missing value from zero', (
   const row = screen.getByRole('row', { name: /Red cards/ });
   expect(row.textContent).toBe('0Red cards—');
 });
-it('highlights comparable ESPN statistics while keeping disciplinary counts neutral', () => {
+it('shows both sides of possession, shots and fouls with neutral comparisons', () => {
   const old = state.data;
   state.data = {
     ...old,
@@ -130,9 +169,9 @@ it('highlights comparable ESPN statistics while keeping disciplinary counts neut
   render(<MatchCentreView match={mockSnapshot.matches[0]} summary={state} />);
   fireEvent.click(screen.getByRole('tab', { name: 'Stats' }));
   expect(screen.getByRole('columnheader', { name: 'Passing' })).toBeTruthy();
-  expect(screen.getByRole('row', { name: /Possession/ }).querySelector('.stat-leading')?.textContent).toBe('58.2%');
-  expect(screen.getByRole('row', { name: /Shots/ }).querySelector('.stat-leading')?.textContent).toBe('13');
-  expect(screen.getByRole('row', { name: /Fouls/ }).querySelector('.stat-leading')).toBeNull();
+  expect(screen.getByRole('row', { name: /Possession/ }).textContent).toBe('58.2%Possession41.8%');
+  expect(screen.getByRole('row', { name: /Shots/ }).textContent).toBe('13Shots11');
+  expect(screen.getByRole('row', { name: /Fouls/ }).textContent).toBe('12Fouls20');
   expect(screen.getByRole('row', { name: /Pass completion/ }).textContent).toBe('80%Pass completion70%');
   state.data = old;
 });
@@ -178,7 +217,7 @@ it('shows scorers, formation, jersey numbers and substitutes without inventing d
   expect(screen.getByLabelText('Goalscorers')).toBeTruthy();
   expect(screen.getByText('Bukayo Saka')).toBeTruthy();
   fireEvent.click(screen.getByRole('tab', { name: 'Lineups' }));
-  expect(screen.getByText('4-3-3')).toBeTruthy();
+  expect(screen.getAllByText('4-3-3').length).toBeGreaterThan(0);
   expect(screen.getByText('#22')).toBeTruthy();
   expect(screen.getByText('Substitutes')).toBeTruthy();
   expect(screen.getByText('#19')).toBeTruthy();
@@ -232,13 +271,12 @@ it('filters the timeline to key events without losing the full list', () => {
   render(<MatchCentreView match={mockSnapshot.matches[0]} summary={state} />);
   fireEvent.click(screen.getByRole('tab', { name: 'Commentary' }));
   expect(screen.getByText('Foul by a defender.')).toBeTruthy();
-  const type = screen.getByRole('combobox', { name: 'Commentary event type' }) as HTMLSelectElement;
-  expect(screen.queryByRole('button', { name: 'Key events' })).toBeNull();
-  expect(type.value).toBe('all');
-  fireEvent.change(type, { target: { value: 'key' } });
+  expect(screen.getByRole('button', { name: 'All (2)' }).getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(screen.getByRole('button', { name: 'Key moments' }));
+  expect(screen.getByText('1 of 2 events')).toBeTruthy();
   expect(screen.queryByText('Foul by a defender.')).toBeNull();
   expect(screen.getByText('Verified provider goal')).toBeTruthy();
-  fireEvent.change(type, { target: { value: 'all' } });
+  fireEvent.click(screen.getByRole('button', { name: 'All (2)' }));
   expect(screen.getByText('Foul by a defender.')).toBeTruthy();
   state.data = old;
 });
@@ -335,7 +373,7 @@ it('includes all compact goals and substitutions in Overview but excludes routin
   expect(screen.getByText('Player on 0')).toBeTruthy();
   expect(screen.getByRole('region', { name: 'Match information' })).toBeTruthy();
   expect(screen.queryByText('Routine goal kick')).toBeNull();
-  expect(screen.queryByText('Shots')).toBeNull();
+  expect(screen.getByText('Shots')).toBeTruthy();
   fireEvent.click(screen.getByRole('tab', { name: 'Commentary' }));
   expect(screen.getByRole('tab', { name: 'Commentary' }).getAttribute('aria-selected')).toBe('true');
   expect(screen.getByText('Routine substitution 0')).toBeTruthy();
@@ -356,7 +394,7 @@ it('keeps low possession percentages as percentage points and scales ratio metri
   fireEvent.click(screen.getByRole('tab', { name: 'Stats' }));
   const row = screen.getByRole('row', { name: /Possession/ });
   expect(row.textContent).toBe('1%Possession99%');
-  expect(row.querySelector('.stat-leading')?.textContent).toBe('99%');
+  expect(row.querySelector<HTMLElement>('.bar-away')?.style.width).toBe('99%');
 });
 it('groups defensive midfielders separately from central defenders', () => {
   for (const code of ['DM', 'CDM', 'DM-L', 'CDM-R', 'CM-L']) expect(positionGroup(code)).toBe('Midfielders');
@@ -385,14 +423,14 @@ it('shows both on and off times for a substitute who later leaves the pitch', ()
   expect(row?.querySelector('.sub-marker.on')?.getAttribute('title')).toBe("Substituted on at 60'");
   expect(row?.querySelector('.sub-marker.off')?.getAttribute('title')).toBe("Substituted off at 80'");
 });
-it('labels both statistic columns with their teams and uses a singular metric count', () => {
+it('labels both statistic columns with their teams and shows the all-statistics option', () => {
   render(<MatchCentreView match={mockSnapshot.matches[0]} summary={state} />);
   fireEvent.click(screen.getByRole('tab', { name: 'Stats' }));
-  expect(screen.getByText('All statistics · 1 metric')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'All (1)' })).toBeTruthy();
   expect(screen.getByRole('columnheader', { name: 'Arsenal' })).toBeTruthy();
   expect(screen.getByRole('columnheader', { name: 'Chelsea' })).toBeTruthy();
 });
-it('reports how many commentary events a filter hides and offers a clear reset', () => {
+it('omits empty commentary filters and keeps the full list visible', () => {
   const old = state.data;
   state.data = {
     ...old,
@@ -411,10 +449,7 @@ it('reports how many commentary events a filter hides and offers a clear reset',
   };
   render(<MatchCentreView match={mockSnapshot.matches[0]} summary={state} />);
   fireEvent.click(screen.getByRole('tab', { name: 'Commentary' }));
-  fireEvent.change(screen.getByRole('combobox', { name: 'Commentary event type' }), { target: { value: 'cards' } });
-  expect(screen.getByText(/0 of 2 events/)).toBeTruthy();
-  expect(screen.getByText(/No events match this filter/)).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+  expect(screen.queryByRole('option', { name: 'Cards' })).toBeNull();
   expect(screen.getByText('Verified provider goal')).toBeTruthy();
   expect(screen.getByText('Foul by a defender.')).toBeTruthy();
   state.data = old;
@@ -449,10 +484,12 @@ it('keeps half-time, full-time and VAR reviews in the commentary key-event filte
   };
   render(<MatchCentreView match={mockSnapshot.matches[0]} summary={state} />);
   fireEvent.click(screen.getByRole('tab', { name: 'Commentary' }));
-  fireEvent.change(screen.getByRole('combobox', { name: 'Commentary event type' }), { target: { value: 'key' } });
-  expect(screen.getByText('Half-time.')).toBeTruthy();
-  expect(screen.getByText('VAR review.')).toBeTruthy();
-  expect(screen.getByText('Second half ends.')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Key moments' }));
+  expect(screen.getByText('Half-time')).toBeTruthy();
+  expect(screen.getByText('VAR review — Igor Thiago')).toBeTruthy();
+  expect(screen.getByText('End of regular time')).toBeTruthy();
+  expect(screen.queryByText('Half-time.')).toBeNull();
+  expect(screen.queryByText('VAR review.')).toBeNull();
   state.data = old;
 });
 it('supports Home and End on the lineup team tabs', () => {
@@ -492,13 +529,13 @@ it('does not describe announced pre-match lineups as unavailable until kick-off'
   expect(lineups.getAttribute('title')).toBeNull();
 });
 
-it('says unannounced pre-match lineups appear when announced, not only after kick-off', () => {
+it('says unannounced pre-match lineups appear before kick-off, not only after kick-off', () => {
   const old = state.data;
   state.data = { ...old, players: [] };
   render(<MatchCentreView match={{ ...mockSnapshot.matches[0], status: 'scheduled' }} summary={state} />);
   const lineups = screen.getByRole('tab', { name: 'Lineups' });
-  expect(lineups.getAttribute('aria-description')).toBe('Available when the lineups are announced');
-  expect(lineups.getAttribute('title')).toBe('Available when the lineups are announced');
+  expect(lineups.getAttribute('aria-description')).toBe('Available about 1 hour before kick-off');
+  expect(lineups.getAttribute('title')).toBe('Available about 1 hour before kick-off');
   state.data = old;
 });
 
@@ -508,7 +545,7 @@ it('shows available empty states before kick-off', () => {
   render(<MatchCentreView match={{ ...mockSnapshot.matches[0], status: 'scheduled' }} summary={state} />);
   fireEvent.click(screen.getByRole('tab', { name: 'Stats' }));
   expect(screen.getByRole('tab', { name: 'Stats' }).getAttribute('aria-selected')).toBe('true');
-  expect(screen.getByText('Statistics are not available for this match.')).toBeTruthy();
+  expect(screen.getByText('Statistics will be available once the match starts.')).toBeTruthy();
   expect(screen.queryByRole('table', { name: 'Team statistics' })).toBeNull();
   state.data = old;
 });
@@ -523,11 +560,12 @@ it('disables the saved-details retry while a refresh is running', () => {
 const stat = (teamId: string, name: string, value: string) => ({ teamId, name, label: name, value });
 const pair = (name: string, home: string, away: string) => [stat('359', name, home), stat('363', name, away)];
 const openTab = (name: string) => fireEvent.click(screen.getByRole('tab', { name }));
-it('splits each comparison bar at the true home/away ratio and only colours the leading side', () => {
+it('renders mirrored tracks with a neutral zero and independent percentage widths', () => {
   state.data = {
     ...state.data,
     statistics: [
       ...pair('possessionPct', '58.7', '41.3'),
+      ...pair('passPct', '84.8', '83.4'),
       ...pair('totalShots', '0', '0'),
       ...pair('foulsCommitted', '12', '20'),
       ...pair('wonCorners', '0', '4'),
@@ -538,20 +576,25 @@ it('splits each comparison bar at the true home/away ratio and only colours the 
   const bar = (label: RegExp) => screen.getByRole('row', { name: label }).querySelector('.stat-bar') as HTMLElement;
   const possession = bar(/Possession/);
   expect(possession.querySelectorAll('i')).toHaveLength(2);
-  expect(possession.dataset.homeShare).toBe('0.587');
-  expect((possession.querySelector('.bar-home') as HTMLElement).style.flexGrow).toBe('0.587');
-  expect((possession.querySelector('.bar-away') as HTMLElement).style.flexGrow).toBe('0.413');
-  expect(possession.querySelector('.bar-home')?.classList.contains('winning')).toBe(true);
-  expect(possession.querySelector('.bar-away')?.classList.contains('winning')).toBe(false);
+  expect(possession.querySelector<HTMLElement>('.bar-home')?.style.width).toBe('58.7%');
+  expect(possession.querySelector<HTMLElement>('.bar-away')?.style.width).toBe('41.3%');
+  expect(possession.querySelector('.winning')).toBeNull();
   const empty = bar(/Shots/);
-  expect(empty.dataset.homeShare).toBe('0.500');
+  expect([...empty.querySelectorAll('i')].map((fill) => fill.style.width)).toEqual(['0%', '0%']);
   expect(empty.querySelector('.winning')).toBeNull();
-  expect(bar(/Fouls/).querySelector('.winning')).toBeNull();
+  // Rates keep their own 0–100 scale so a 1.4pp gap does not render as a tie.
+  const completion = bar(/Pass completion/);
+  expect(completion.querySelector<HTMLElement>('.bar-home')?.style.width).toBe('84.8%');
+  expect(completion.querySelector<HTMLElement>('.bar-away')?.style.width).toBe('83.4%');
+  expect(completion.className).toBe('stat-bar');
+  const fouls = bar(/Fouls/);
+  expect(fouls.querySelector<HTMLElement>('.bar-home')?.style.width).toBe('37.5%');
+  expect(fouls.className).toBe('stat-bar is-neutral');
   const shutout = bar(/Corners/);
-  expect(shutout.querySelectorAll('i')).toHaveLength(1);
-  expect(shutout.querySelector('.bar-away.winning')).toBeTruthy();
+  expect(shutout.querySelector<HTMLElement>('.bar-home')?.style.width).toBe('0%');
+  expect(shutout.querySelector<HTMLElement>('.bar-away')?.style.width).toBe('100%');
 });
-it('opens on the key statistics, with a toggle for every metric and a category filter that shows the whole category', () => {
+it('opens on key statistics with category jump pills', () => {
   const extra = [
     'expectedGoalsNonPenalty',
     'shotsOffTarget',
@@ -573,17 +616,13 @@ it('opens on the key statistics, with a toggle for every metric and a category f
   };
   render(<MatchCentreView match={mockSnapshot.matches[0]} summary={state} />);
   openTab('Stats');
-  expect(screen.getByText('Key statistics · 3 of 11')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Key' }).getAttribute('aria-pressed')).toBe('true');
   expect(screen.getAllByRole('row').filter((row) => row.classList.contains('stat-row'))).toHaveLength(3);
   expect(screen.queryByRole('row', { name: /Interceptions/ })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Show all 11 statistics' }));
-  expect(screen.getByText('All statistics · 11 metrics')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: /^All/ }));
   expect(screen.getByRole('row', { name: /Interceptions/ })).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Show key statistics' }));
-  fireEvent.change(screen.getByRole('combobox', { name: 'Statistic group' }), { target: { value: 'Passing' } });
-  expect(screen.getByText('Passing · 4 metrics')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Passing' }));
   expect(screen.getByRole('row', { name: /Crosses/ })).toBeTruthy();
-  expect(screen.queryByRole('button', { name: /Show all/ })).toBeNull();
 });
 it('hides the Coach row when no coach is supplied and shows it when there is one', () => {
   render(<MatchCentreView match={mockSnapshot.matches[0]} summary={state} />);
@@ -692,26 +731,33 @@ it('badges pitch players with goals, cards and the minute they were subbed off',
   expect(player(3).querySelector('.card-red')).toBeNull();
   expect(player(4).querySelector('.card-red')).toBeTruthy();
   expect(player(9).querySelector('.badge-off')?.textContent).toBe("74'");
-  expect(player(9).getAttribute('aria-label')).toContain("Subbed off 74'");
-  expect(player(5).querySelector('.pitch-badge')).toBeNull();
+  expect(player(9).getAttribute('aria-label')).toContain("Replaced by Bench (74')");
+  expect(player(5).querySelector('.badge-og')?.textContent).toBe('OG');
   expect(player(1).querySelector('.pitch-badge')).toBeNull();
 });
-it('offers Key events as an event-type option instead of a separate All/Key toggle', () => {
+it('offers available commentary filters and a sort toggle', () => {
   render(<MatchCentreView match={mockSnapshot.matches[0]} summary={state} />);
   openTab('Commentary');
-  expect(screen.queryByRole('group', { name: 'Commentary filter' })).toBeNull();
-  const type = screen.getByRole('combobox', { name: 'Commentary event type' }) as HTMLSelectElement;
-  expect([...type.options].map((option) => option.textContent)).toEqual([
-    'All event types',
-    'Key events',
-    'Goals',
-    'Cards',
-    'Substitutions',
-    'Shots & chances',
-    'VAR & stoppages',
-  ]);
-  expect(type.value).toBe('all');
-  expect(screen.getByRole('combobox', { name: 'Commentary order' })).toBeTruthy();
+  expect(screen.getByRole('group', { name: 'Commentary event type' }).textContent).toBe('All (1)Key momentsGoals');
+  expect(screen.getByRole('button', { name: 'Newest first' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Newest first' }));
+  expect(screen.getByRole('button', { name: 'Oldest first' })).toBeTruthy();
+});
+it('defaults to newest first on a completed match and restores the sort on another match', () => {
+  const stored = new Map<string, string>();
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => stored.set(key, value),
+  });
+  const finished = { ...mockSnapshot.matches[0], status: 'fulltime' as const, detail: 'Full-time' };
+  const { unmount } = render(<MatchCentreView match={finished} summary={state} />);
+  openTab('Commentary');
+  fireEvent.click(screen.getByRole('button', { name: 'Newest first' }));
+  unmount();
+
+  render(<MatchCentreView match={mockSnapshot.matches[1]} summary={state} />);
+  openTab('Commentary');
+  expect(screen.getByRole('button', { name: 'Oldest first' })).toBeTruthy();
 });
 it("writes added time as 90+11' in commentary and gives every event its team crest", () => {
   state.data = {
@@ -747,15 +793,33 @@ it("writes added time as 90+11' in commentary and gives every event its team cre
   expect(container.querySelectorAll('.event-team')[0].textContent).toBe('ARS');
   expect(container.querySelectorAll('.event-team')[1].textContent).toBe('CHE');
 });
-it('words the Overview freshness line relatively with the absolute time as a tooltip', () => {
+it('words the saved-details freshness line relatively with the absolute time as a tooltip', () => {
   const now = new Date(Date.now() - 9 * 60 * 1000).toISOString();
   state.data = { ...state.data, updatedAt: now };
   const { unmount } = render(<MatchCentreView match={mockSnapshot.matches[0]} summary={state} />);
-  const line = screen.getByText('Match details updated 9m ago');
-  expect(line.getAttribute('title')).toBeTruthy();
-  expect(line.getAttribute('title')).not.toMatch(/9m ago/);
+  expect(screen.queryByText(/Match details updated/)).toBeNull();
   unmount();
   state.data = { ...state.data, stale: true };
   render(<MatchCentreView match={mockSnapshot.matches[0]} summary={state} />);
-  expect(screen.getByText('Saved details · updated 9m ago')).toBeTruthy();
+  const line = screen.getByText('Saved details · updated 9m ago');
+  expect(line.getAttribute('title')).toBeTruthy();
+  expect(line.getAttribute('title')).not.toMatch(/9m ago/);
+});
+it('does not highlight higher big chances missed or second yellow cards as leading', () => {
+  const old = state.data;
+  state.data = {
+    ...old,
+    statistics: [
+      { teamId: '359', name: 'bigChanceMissed', label: 'Big chances missed', value: '4' },
+      { teamId: '363', name: 'bigChanceMissed', label: 'Big chances missed', value: '1' },
+      { teamId: '359', name: 'secondYellow', label: 'Second yellow cards', value: '1' },
+      { teamId: '363', name: 'secondYellow', label: 'Second yellow cards', value: '0' },
+    ],
+  };
+  const { container } = render(<MatchCentreView match={mockSnapshot.matches[0]} summary={state} />);
+  openTab('Stats');
+  expect(container.querySelector('.winning, .stat-leading')).toBeNull();
+  expect(screen.getByRole('row', { name: /Big chances missed/ }).textContent).toBe('4Big chances missed1');
+  expect(screen.getByRole('row', { name: /Second yellow cards/ }).textContent).toBe('1Second yellow cards0');
+  state.data = old;
 });

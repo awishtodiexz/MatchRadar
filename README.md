@@ -26,7 +26,7 @@ MatchRadar keeps scores, fixtures and the clubs you follow in a small window tha
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/widget-dark.png">
     <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/widget-light.png">
-    <img src="docs/screenshots/widget-dark.png" width="390" alt="MatchRadar widget showing live Premier League scores and upcoming fixtures">
+    <img src="docs/screenshots/widget-dark.png" width="390" alt="MatchRadar widget showing live Premier League scores, upcoming fixtures and recent results">
   </picture>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/match-centre-overview.png">
@@ -42,11 +42,11 @@ MatchRadar keeps scores, fixtures and the clubs you follow in a small window tha
 
 ## Features
 
-- **Live at a glance.** Follow the Premier League, Champions League, or both. Scores, kick-off times and independent refresh status stay in view.
+- **Live at a glance.** Follow the Premier League, Champions League, or both. Scores, kick-off times, league standings and independent refresh status stay in view.
 - **A proper Match Centre.** Goals, cards and substitutions by half, provider stats with comparison bars, formation lineups, and filtered commentary in the same compact window.
-- **Clubs, not accounts.** Follow a club once across both competitions. Get reminders, match-start alerts and optional goal alerts, with per-match mute when you need quiet.
-- **Tray-first by design.** The close control hides to the tray. Toggle with `Ctrl+Shift+M`, pin above other windows, start hidden at sign-in, and recover automatically if a monitor disappears.
-- **Keyboard friendly.** `1`–`4` switch views, `R` refreshes, `/` finds a club, `[` and `]` step through matches, and right-click a match to follow a club or copy the score.
+- **Clubs, not accounts.** Choose followed clubs in first-run onboarding or search later. Get reminders, match-start alerts and optional goal and full-time alerts, with per-match mute when you need quiet.
+- **Tray-first by design.** The close control hides to the tray. Toggle with `Ctrl+Shift+M`, pin above other windows, start hidden at sign-in, use Celsius or Fahrenheit, choose 12/24-hour or system time, and recover automatically if a monitor disappears.
+- **Keyboard friendly.** `1`–`5` switch views, `R` refreshes, `/` focuses the match search, `[` and `]` step through matches, and right-click a match to follow a club or copy the score.
 - **Private by design.** No account, API key, analytics or telemetry. Preferences and cached data stay on your device; live scores and match details are fetched from ESPN.
 
 <details>
@@ -85,6 +85,7 @@ You will need Node.js 22, stable Rust with the MSVC toolchain, the Visual Studio
 ```powershell
 npm ci
 npm run tauri dev        # native app
+npm run dev:isolated     # native app with isolated audit identity and data
 npm run dev              # frontend shell; native data is desktop-only
 ```
 

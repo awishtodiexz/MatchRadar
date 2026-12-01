@@ -26,6 +26,64 @@ export const clubs: Team[] = [
   ['373', 'Ipswich Town', 'IPS'],
 ].map(([id, name, short]) => ({ id, name, short }));
 
+export const championsLeagueClubs: Team[] = [
+  ['86', 'Real Madrid', 'RMA'],
+  ['83', 'Barcelona', 'BAR'],
+  ['1068', 'Atlético Madrid', 'ATM'],
+  ['93', 'Athletic Club', 'ATH'],
+  ['102', 'Villarreal', 'VIL'],
+  ['9812', 'Girona', 'GIR'],
+  ['244', 'Real Betis', 'BET'],
+  ['132', 'Bayern Munich', 'BAY'],
+  ['124', 'Borussia Dortmund', 'BVB'],
+  ['131', 'Bayer Leverkusen', 'B04'],
+  ['11420', 'RB Leipzig', 'RBL'],
+  ['125', 'Eintracht Frankfurt', 'SGE'],
+  ['134', 'VfB Stuttgart', 'VFB'],
+  ['160', 'Paris Saint-Germain', 'PSG'],
+  ['174', 'AS Monaco', 'MON'],
+  ['176', 'Marseille', 'OM'],
+  ['166', 'Lille', 'LIL'],
+  ['175', 'Lens', 'LEN'],
+  ['6997', 'Brest', 'BRS'],
+  ['110', 'Inter Milan', 'INT'],
+  ['103', 'AC Milan', 'ACM'],
+  ['111', 'Juventus', 'JUV'],
+  ['114', 'Napoli', 'NAP'],
+  ['105', 'Atalanta', 'ATA'],
+  ['107', 'Bologna', 'BOL'],
+  ['104', 'AS Roma', 'ROM'],
+  ['2572', 'Como', 'COM'],
+  ['1929', 'Benfica', 'SLB'],
+  ['2250', 'Sporting CP', 'SCP'],
+  ['437', 'Porto', 'POR'],
+  ['148', 'PSV Eindhoven', 'PSV'],
+  ['139', 'Ajax', 'AJX'],
+  ['142', 'Feyenoord', 'FEY'],
+  ['256', 'Celtic', 'CEL'],
+  ['570', 'Club Brugge', 'BRU'],
+  ['493', 'Shakhtar Donetsk', 'SHK'],
+  ['2790', 'Red Bull Salzburg', 'SAL'],
+  ['474', 'Sturm Graz', 'STU'],
+  ['4411', 'LASK Linz', 'LAS'],
+  ['597', 'Dinamo Zagreb', 'DZG'],
+  ['433', 'Sparta Prague', 'SPA'],
+  ['494', 'Slavia Prague', 'SLA'],
+  ['2290', 'Crvena Zvezda', 'CZV'],
+  ['2722', 'Young Boys', 'YB'],
+  ['521', 'Slovan Bratislava', 'SLO'],
+  ['432', 'Galatasaray', 'GAL'],
+  ['436', 'Fenerbahce', 'FEN'],
+  ['435', 'Olympiacos', 'OLY'],
+  ['887', 'AEK Athens', 'AEK'],
+  ['2980', 'Bodø/Glimt', 'BOD'],
+  ['510', 'Viking FK', 'VIK'],
+  ['909', 'FC Copenhagen', 'FCK'],
+  ['21922', 'Sabah FK', 'SAB'],
+].map(([id, name, short]) => ({ id, name, short }));
+
+export const allBundledClubs: Team[] = [...clubs, ...championsLeagueClubs];
+
 // 96px covers the largest badge (38px) at 2x DPI. The raw 500px asset is ~35KB,
 // the combiner version ~4-9KB, which matters for a list of match cards.
 const crestSize = 96;
@@ -79,7 +137,26 @@ export function competitionLogoCandidates(
   return (theme === 'dark' ? [dark, base] : [base, dark]).map(combined);
 }
 
-const clubCodes = new Map(clubs.map((club) => [club.id, club.short]));
+const clubCodes = new Map(allBundledClubs.map((club) => [club.id, club.short]));
 // ESPN abbreviates both Manchester clubs as "MAN" in some feeds; known clubs use
 // their unambiguous three-letter code, anything else keeps the provider's.
 export const teamCode = (team: Team) => clubCodes.get(team.id) ?? team.short;
+
+const tableNameOverrides = new Map<string, string>([
+  ['331', 'Brighton'],
+  ['367', 'Tottenham'],
+  ['393', "Nott'm Forest"],
+  ['360', 'Man United'],
+  ['382', 'Man City'],
+  ['380', 'Wolves'],
+  ['160', 'PSG'],
+  ['124', 'Dortmund'],
+  ['131', 'Leverkusen'],
+  ['1068', 'Atlético'],
+  ['2250', 'Sporting'],
+  ['148', 'PSV'],
+  ['2790', 'Salzburg'],
+  ['909', 'Copenhagen'],
+  ['2290', 'Crvena Zvezda'],
+]);
+export const tableTeamName = (team: Team) => tableNameOverrides.get(team.id) ?? team.name;

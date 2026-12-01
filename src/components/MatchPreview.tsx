@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { Match, Team } from '../types';
 import type { MatchSummary } from '../useMatchSummary';
 import { Badge } from './WidgetUi';
@@ -86,47 +87,84 @@ const tally = (games: FormGame[]) => {
   return { w: count('W'), d: count('D'), l: count('L') };
 };
 
-function FormPill({ game, latest }: { game: FormGame; latest: boolean }) {
+function FormPill({
+  game,
+  latest,
+  selected,
+  onSelect,
+}: {
+  game: FormGame;
+  latest: boolean;
+  selected: boolean;
+  onSelect: () => void;
+}) {
   const opponent = (game.opponent ?? '').trim() || 'Unknown opponent';
   const score = game.score ? formScore(game.score, game.atHome, game.result) : '';
   const day = dayLabel(game.date);
   const outcome = game.result === 'W' ? 'Win' : game.result === 'L' ? 'Loss' : 'Draw';
   const summary = [`${game.atHome ? 'vs' : '@'} ${opponent}`, score, day].filter(Boolean).join(' · ');
   return (
-    <span
-      tabIndex={0}
-      role="img"
-      className={'form-pill ' + game.result.toLowerCase() + (latest ? ' is-latest' : '')}
+    <button
+      type="button"
+      className={
+        'form-pill ' + game.result.toLowerCase() + (latest ? ' is-latest' : '') + (selected ? ' is-selected' : '')
+      }
+      aria-pressed={selected}
       aria-label={[`${outcome} ${game.atHome ? 'against' : 'at'} ${opponent}`, score, day].filter(Boolean).join(', ')}
+      title={summary}
+      onClick={onSelect}
     >
       {game.result}
       <span className="form-tip" role="tooltip">
         {summary}
         <em>{game.atHome ? 'Home' : 'Away'}</em>
       </span>
-    </span>
+    </button>
   );
 }
 
-function FormRow({ team, games }: { team: Team; games: FormGame[] }) {
-  const latest = games[games.length - 1];
+function chronologicalForm(games: FormGame[]): FormGame[] {
+  if (games.length < 2) return games;
+  const times = games.map((game) => (game.date ? Date.parse(game.date) : NaN));
+  if (times.every((t) => Number.isFinite(t)))
+    return games
+      .map((game, index) => ({ game, time: times[index] }))
+      .sort((a, b) => a.time - b.time)
+      .map((entry) => entry.game);
+  const valid = times.filter((t) => Number.isFinite(t));
+  if (valid.length >= 2 && valid[0] > valid[valid.length - 1]) return games.slice().reverse();
+  return games;
+}
+
+function FormRow({ team, games: rawGames }: { team: Team; games: FormGame[] }) {
+  const games = chronologicalForm(rawGames);
+  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
+  const shown = selectedIndex != null ? games[selectedIndex] : games[games.length - 1];
   const { w, d, l } = tally(games);
+  const shownDay = shown ? dayLabel(shown.date) : undefined;
   return (
     <div className="form-row">
       <Badge team={team} fallback={false} />
       <div className="form-name">
         <strong title={team.name}>{teamCode(team)}</strong>
-        {latest && (
+        {shown && (
           <small>
-            Last: {latest.atHome ? 'vs' : '@'} {latest.opponent}{' '}
-            {latest.score && formScore(latest.score, latest.atHome, latest.result)}
+            {selectedIndex != null ? (shownDay ? `${shownDay}: ` : '') : 'Last: '}
+            {shown.atHome ? 'vs' : '@'} {shown.opponent}{' '}
+            {shown.score && formScore(shown.score, shown.atHome, shown.result)}
           </small>
         )}
       </div>
       <div className="form-side">
         <div className="form-pills">
           {games.map((game, index) => (
-            <FormPill key={`${game.opponentId}-${index}`} game={game} latest={index === games.length - 1} />
+            <FormPill
+              key={`${game.opponentId}-${index}`}
+              game={game}
+              latest={index === games.length - 1}
+              selected={selectedIndex === index}
+              onSelect={() => setSelectedIndex((prev) => (prev === index ? null : index))}
+            />
           ))}
         </div>
         <small className="form-record" aria-label={`${w} wins, ${d} draws, ${l} losses`}>
@@ -226,7 +264,7 @@ export function MatchPreview({ match, data }: { match: Match; data: MatchSummary
         </OverviewCard>
       )}
       {!!formTeams.length && (
-        <OverviewCard title="Form" note="Last five · newest on the right · scores: team–opponent" label="Form">
+        <OverviewCard title="Form" note="Last 5 →" label="Form">
           <div className="form-list">
             {formTeams.map((team) => (
               <FormRow key={team.id} team={team} games={data?.form?.[team.id] ?? []} />

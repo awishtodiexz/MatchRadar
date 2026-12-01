@@ -1,148 +1,184 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
-import { ChevronDown } from 'lucide-react';
+import Check from 'lucide-react/icons/check';
+import ChevronDown from 'lucide-react/icons/chevron-down';
 import { CompetitionMark } from './WidgetUi';
 import type { CompetitionView } from '../types';
 
-const options: Array<{ value: CompetitionView; label: string; short: string; tiny: string }> = [
-  { value: 'premierLeague', label: 'Premier League', short: 'England', tiny: 'PL' },
-  { value: 'championsLeague', label: 'Champions League', short: 'Europe', tiny: 'UCL' },
-  { value: 'both', label: 'Both competitions', short: 'Premier League + Champions League', tiny: 'Both' },
+const COMPETITION_OPTIONS: ReadonlyArray<{
+  value: CompetitionView;
+  label: string;
+  short: string;
+  subtitle: string;
+}> = [
+  { value: 'premierLeague', label: 'Premier League', short: 'PL', subtitle: 'England' },
+  { value: 'championsLeague', label: 'Champions League', short: 'UCL', subtitle: 'Europe' },
+  { value: 'both', label: 'All competitions', short: 'All', subtitle: 'Premier League & Champions League' },
 ];
 
 export function CompetitionPicker({
   value,
   onChange,
   disabled = false,
+  compact = false,
 }: {
   value: CompetitionView;
   onChange: (value: CompetitionView) => void;
   disabled?: boolean;
+  compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const root = useRef<HTMLDivElement>(null);
+  const [position, setPosition] = useState({ top: 0, left: 0, minWidth: 224 });
   const trigger = useRef<HTMLButtonElement>(null);
-  const items = useRef<Array<HTMLButtonElement | null>>([]);
-  const current = options.find((option) => option.value === value) ?? options[0];
+  const menu = useRef<HTMLDivElement>(null);
+  const optionsRef = useRef<Array<HTMLButtonElement | null>>([]);
+  const menuId = useId();
+
+  const current = COMPETITION_OPTIONS.find((option) => option.value === value) ?? COMPETITION_OPTIONS[0];
+  const currentIndex = COMPETITION_OPTIONS.findIndex((option) => option.value === current.value);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      if (!trigger.current || !menu.current) return;
+      const anchor = trigger.current.getBoundingClientRect();
+      const bounds = menu.current.getBoundingClientRect();
+      const width = Math.max(228, anchor.width);
+      const below = anchor.bottom + 6;
+      const fitsBelow = below + bounds.height <= window.innerHeight - 12;
+      const top = fitsBelow ? below : Math.max(12, anchor.top - bounds.height - 6);
+      const left = Math.max(12, Math.min(anchor.left, window.innerWidth - width - 12));
+      setPosition({ top, left, minWidth: width });
+    };
+    place();
+    optionsRef.current[Math.max(0, currentIndex)]?.focus({ preventScroll: true });
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => {
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
+    };
+  }, [open, currentIndex]);
 
   useEffect(() => {
     if (!open) return;
-    const click = (event: MouseEvent) => {
-      if (root.current && !root.current.contains(event.target as Node)) setOpen(false);
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (!trigger.current?.contains(target) && !menu.current?.contains(target)) setOpen(false);
     };
-    const focus = (event: FocusEvent) => {
-      if (root.current && !root.current.contains(event.target as Node)) setOpen(false);
-    };
-    document.addEventListener('mousedown', click);
-    document.addEventListener('focusin', focus);
+    const onBlur = () => setOpen(false);
+    document.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('blur', onBlur);
     return () => {
-      document.removeEventListener('mousedown', click);
-      document.removeEventListener('focusin', focus);
+      document.removeEventListener('mousedown', onPointerDown);
+      window.removeEventListener('blur', onBlur);
     };
   }, [open]);
 
-  useEffect(() => {
-    if (!open) return;
-    const index = Math.max(
-      0,
-      options.findIndex((option) => option.value === value),
-    );
-    items.current[index]?.focus();
-  }, [open, value]);
-
-  const close = () => {
-    setOpen(false);
-    trigger.current?.focus();
-  };
   const choose = (next: CompetitionView) => {
-    setOpen(false);
     onChange(next);
-    trigger.current?.focus();
+    setOpen(false);
+    trigger.current?.focus({ preventScroll: true });
   };
-  const move = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
-    let next: number | undefined;
-    if (event.key === 'ArrowDown') next = (index + 1) % options.length;
-    else if (event.key === 'ArrowUp') next = (index + options.length - 1) % options.length;
-    else if (event.key === 'Home') next = 0;
-    else if (event.key === 'End') next = options.length - 1;
-    else if (event.key === 'Escape') {
+
+  const onTriggerKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+    if (disabled) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      setOpen(true);
+    } else if (event.key === 'Escape' && open) {
       event.preventDefault();
       event.stopPropagation();
-      close();
-      return;
+      setOpen(false);
     }
-    if (next === undefined) return;
-    event.preventDefault();
-    items.current[next]?.focus();
+  };
+
+  const onOptionKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const count = COMPETITION_OPTIONS.length;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      setOpen(false);
+      trigger.current?.focus({ preventScroll: true });
+    } else if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      optionsRef.current[(index + 1) % count]?.focus();
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      optionsRef.current[(index + count - 1) % count]?.focus();
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      optionsRef.current[0]?.focus();
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      optionsRef.current[count - 1]?.focus();
+    } else if (event.key === 'Tab') {
+      setOpen(false);
+    }
   };
 
   return (
-    <div
-      className="competition-picker"
-      ref={root}
-      onKeyDown={(event) => {
-        if (event.key === 'Escape' && open) {
-          event.preventDefault();
-          event.stopPropagation();
-          close();
-        }
-      }}
-    >
+    <div className="competition-picker">
       <button
         ref={trigger}
         type="button"
-        className="competition-trigger"
+        className={'competition-trigger' + (compact ? ' is-compact' : '') + (open ? ' is-open' : '')}
         disabled={disabled}
         aria-haspopup="listbox"
         aria-expanded={open}
-        onClick={() => setOpen((next) => !next)}
-        onKeyDown={(event) => {
-          if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-            event.preventDefault();
-            setOpen(true);
-          }
-        }}
+        aria-controls={open ? menuId : undefined}
+        title={`${current.label} · switch competition`}
+        onClick={() => setOpen((was) => !was)}
+        onKeyDown={onTriggerKeyDown}
       >
-        <span aria-hidden="true">
-          <CompetitionMark league={value} />
+        <span className="competition-trigger-mark" aria-hidden="true">
+          <CompetitionMark league={current.value} />
         </span>
-        <span className="competition-copy" aria-hidden="true">
-          <b>
-            <span className="competition-long">{current.label}</span>
-            <span className="competition-short">{current.tiny}</span>
-          </b>
-          <small>{current.short}</small>
+        <span className="competition-trigger-label" aria-hidden="true">
+          {compact ? current.short : current.label}
         </span>
-        {/* Content-derived name: a JS-computed sr-only phrase keeps the name
-            stable across widths without tripping label-content-name-mismatch. */}
-        <span className="sr-only">{`Competition: ${current.label} (${current.tiny}), ${current.short}. Change competition`}</span>
-        <ChevronDown size={14} aria-hidden="true" />
+        <span className="sr-only">
+          {compact ? `Competition: ${current.label} (${current.short})` : `Competition: ${current.label}`}
+        </span>
+        <ChevronDown size={13} className="competition-chevron" aria-hidden="true" />
       </button>
       {open && (
-        <div className="competition-menu" role="listbox" aria-label="Competition">
-          {options.map((option, index) => (
-            <button
-              key={option.value}
-              ref={(node) => {
-                items.current[index] = node;
-              }}
-              type="button"
-              role="option"
-              aria-selected={option.value === value}
-              tabIndex={option.value === value ? 0 : -1}
-              className="competition-option"
-              onClick={() => choose(option.value)}
-              onKeyDown={(event) => move(event, index)}
-            >
-              <span aria-hidden="true">
-                <CompetitionMark league={option.value} />
-              </span>
-              <span>
-                <b>{option.label}</b>
-                <small>{option.short}</small>
-              </span>
-            </button>
-          ))}
+        <div
+          ref={menu}
+          id={menuId}
+          className="competition-menu"
+          role="listbox"
+          aria-label="Competition"
+          style={{ top: position.top, left: position.left, minWidth: position.minWidth }}
+        >
+          {COMPETITION_OPTIONS.map((option, index) => {
+            const selected = option.value === current.value;
+            return (
+              <button
+                key={option.value}
+                ref={(node) => {
+                  optionsRef.current[index] = node;
+                }}
+                type="button"
+                role="option"
+                aria-label={option.label}
+                aria-selected={selected}
+                className={'competition-option' + (selected ? ' is-active' : '')}
+                onClick={() => choose(option.value)}
+                onKeyDown={(event) => onOptionKeyDown(event, index)}
+              >
+                <span className="competition-option-mark" aria-hidden="true">
+                  <CompetitionMark league={option.value} />
+                </span>
+                <span className="competition-option-copy">
+                  <strong>{option.label}</strong>
+                  <small>{option.subtitle}</small>
+                </span>
+                {selected && <Check size={14} className="competition-check" aria-hidden="true" />}
+              </button>
+            );
+          })}
         </div>
       )}
     </div>

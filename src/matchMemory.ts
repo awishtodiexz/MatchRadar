@@ -3,13 +3,12 @@ export type MatchSection = (typeof MATCH_SECTIONS)[number];
 export const COMMENTARY_TYPES = ['all', 'key', 'goals', 'cards', 'substitutions', 'shots', 'stoppages'] as const;
 export type CommentaryType = (typeof COMMENTARY_TYPES)[number];
 
-export interface MatchViewState {
+interface MatchViewState {
   section: MatchSection;
   eventType: CommentaryType;
-  newestFirst: boolean;
   lineupTeamId: string | null;
+  inspectedPlayer: { teamId: string; name: string } | null;
   statisticGroup: string;
-  statisticsExpanded: boolean;
 }
 export interface MatchMemory {
   view: MatchViewState;
@@ -19,10 +18,9 @@ export const createMatchMemory = (): MatchMemory => ({
   view: {
     section: 'Overview',
     eventType: 'all',
-    newestFirst: true,
     lineupTeamId: null,
-    statisticGroup: 'All',
-    statisticsExpanded: false,
+    inspectedPlayer: null,
+    statisticGroup: 'Key',
   },
   scroll: {},
 });

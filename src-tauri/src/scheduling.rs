@@ -53,7 +53,6 @@ pub fn fixtures_due(snapshot: &Snapshot, league: Competition, now: DateTime<Utc>
             !(0..360).contains(&minutes)
         })
 }
-#[allow(dead_code)]
 pub fn scores_due(snapshot: &Snapshot, league: Competition, now: DateTime<Utc>) -> bool {
     let per_league = snapshot
         .league_status

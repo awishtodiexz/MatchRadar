@@ -2,6 +2,16 @@ import { useState } from 'react';
 import type { Match } from '../types';
 import type { MatchSummary } from '../useMatchSummary';
 import { teamCode } from '../teams';
+import { Badge } from './WidgetUi';
+
+const METRIC_HINTS: Record<string, string> = {
+  expectedGoals: 'Expected goals — quality of shots taken',
+  expectedGoalsNonPenalty: 'Expected goals excluding penalties',
+  expectedGoalsOnTarget: 'Post-shot expected goals based on shot placement',
+  expectedAssists: 'Expected goals created from key passes',
+  ppda: 'Passes allowed per defensive action — lower means higher press',
+  expectedGoalsOnTargetConceded: 'Post-shot expected goals faced by the goalkeeper',
+};
 
 type Stat = MatchSummary['statistics'][number];
 type Pair = { name: string; home?: Stat; away?: Stat };
@@ -59,6 +69,11 @@ const SECTIONS: { title: string; keys: string[] }[] = [
       'duels',
       'duelsWon',
       'duelsLost',
+      'errorsLeadingToGoal',
+      'errorsLeadingToShot',
+      'ownGoals',
+      'penaltyKickGoalsAgainst',
+      'penaltyKickShotsAgainst',
       'duelWinPct',
       'aerialsWon',
       'aerialsLost',
@@ -97,7 +112,7 @@ const SECTIONS: { title: string; keys: string[] }[] = [
 const LABELS: Record<string, string> = {
   expectedGoals: 'Expected goals (xG)',
   expectedGoalsNonPenalty: 'Non-penalty xG',
-  expectedGoalsOnTarget: 'Expected goals on target (xGOT)',
+  expectedGoalsOnTarget: 'xG on target (xGOT)',
   expectedAssists: 'Expected assists (xA)',
   bigChanceCreated: 'Big chances created',
   bigChanceMissed: 'Big chances missed',
@@ -167,7 +182,7 @@ const LABELS: Record<string, string> = {
 };
 
 // The curated default view; the full list is one toggle away.
-export const KEY_STATS = [
+const KEY_STATS = [
   'expectedGoals',
   'possessionPct',
   'totalShots',
@@ -182,17 +197,31 @@ export const KEY_STATS = [
   'offsides',
 ];
 
-const NEGATIVE = new Set([
-  'foulsCommitted',
-  'yellowCards',
-  'redCards',
-  'offsides',
-  'duelsLost',
+const LOWER_IS_BETTER = new Set([
   'aerialsLost',
+  'bigChanceMissed',
+  'blockedShots',
   'dispossessed',
-  'ppda',
+  'duelsLost',
+  'errorsLeadingToGoal',
+  'errorsLeadingToShot',
+  'ownGoals',
+  'penaltyKickGoalsAgainst',
+  'penaltyKickShotsAgainst',
   'expectedGoalsOnTargetConceded',
+  'foulsCommitted',
+  'offsides',
+  'ppda',
+  'redCards',
+  'secondYellow',
+  'shotsOffTarget',
+  'yellowCards',
 ]);
+const NEUTRAL_STATS = new Set(['duels', 'foulsSuffered', 'penaltyKickShots', 'totalContest', 'touches']);
+
+type StatPolarity = 'higher' | 'lower' | 'neutral';
+const polarityFor = (name: string): StatPolarity =>
+  NEUTRAL_STATS.has(name) ? 'neutral' : LOWER_IS_BETTER.has(name) ? 'lower' : 'higher';
 
 const numeric = (value?: string) => {
   if (!value) return null;
@@ -201,20 +230,25 @@ const numeric = (value?: string) => {
   return Number.parseFloat(cleaned);
 };
 
-const scale = (name: string, value: number) =>
-  name !== 'possessionPct' && name.endsWith('Pct') && value > 0 && value <= 1 ? value * 100 : value;
+const isPercentage = (name: string, stat?: Stat) => name.endsWith('Pct') || !!stat?.value.includes('%');
 
-/** Home share (0–1) of a two-sided bar; an empty 0–0 stat splits evenly. */
-export const statSplit = (home: number, away: number) =>
-  home + away > 0 ? Math.round((home / (home + away)) * 10000) / 10000 : 0.5;
+const statNumber = (name: string, stat?: Stat) => {
+  const value = numeric(stat?.value);
+  if (value === null || !stat) return null;
+  return name !== 'possessionPct' && name.endsWith('Pct') && !stat.value.includes('%') && value > 0 && value <= 1
+    ? value * 100
+    : value;
+};
+
+const barWidth = (value: number, total: number) =>
+  `${total > 0 ? Math.min(100, (value / total) * 100).toFixed(2) : 0}%`;
 
 export const formatStatisticValue = (name: string, stat?: Stat) => {
   if (!stat) return '—';
-  if (name.endsWith('Pct')) {
-    const value = numeric(stat.value);
+  if (isPercentage(name, stat)) {
+    const value = statNumber(name, stat);
     if (value !== null) {
-      const pct = stat.value.includes('%') ? value : scale(name, value);
-      return `${Number.isInteger(pct) ? pct : Number(pct.toFixed(1))}%`;
+      return `${Number(value.toFixed(1))}%`;
     }
   }
   return stat.value;
@@ -227,12 +261,10 @@ export function MatchStats({
 }: {
   match: Match;
   statistics: MatchSummary['statistics'];
-  selection?: { group: string; expanded: boolean; onChange: (value: { group: string; expanded: boolean }) => void };
+  selection?: { group: string; onChange: (value: { group: string }) => void };
 }) {
-  const [localGroup, setGroup] = useState('All');
-  const [localExpanded, setExpanded] = useState(false);
+  const [localGroup, setGroup] = useState('Key');
   const group = selection?.group ?? localGroup;
-  const expanded = selection?.expanded ?? localExpanded;
   const byName = new Map<string, Pair>();
   for (const stat of statistics) {
     if (stat.teamId !== match.home.id && stat.teamId !== match.away.id) continue;
@@ -249,52 +281,72 @@ export function MatchStats({
   const extras = [...byName.values()].filter((pair) => !listed.has(pair.name));
   if (extras.length) sections.push({ title: 'Other', rows: extras });
 
-  if (!sections.length) return <p className="field-note">Statistics are not available for this match.</p>;
+  if (!sections.length)
+    return (
+      <p className="field-note">
+        {match.status === 'scheduled'
+          ? 'Statistics will be available once the match starts.'
+          : 'Statistics are not available for this match.'}
+      </p>
+    );
 
   const total = byName.size;
-  const keyRows = KEY_STATS.map((key) => byName.get(key)).filter((pair): pair is Pair => Boolean(pair));
-  const active = sections.some((section) => section.title === group) ? group : 'All';
-  // Only trim the default view when there is something to hide; a short list shows whole.
-  const curated = active === 'All' && !expanded && keyRows.length > 0 && keyRows.length < total;
-  const visibleSections = curated
-    ? [{ title: 'Key statistics', rows: keyRows }]
-    : sections.filter((section) => active === 'All' || section.title === active);
-  const visibleCount = visibleSections.reduce((count, section) => count + section.rows.length, 0);
-  const metrics = (count: number) => `${count} ${count === 1 ? 'metric' : 'metrics'}`;
-  const summary = curated
-    ? `Key statistics · ${visibleCount} of ${total}`
-    : `${active === 'All' ? 'All statistics' : active} · ${metrics(visibleCount)}`;
+  const keyRows = KEY_STATS.map((key) => byName.get(key))
+    .filter((pair): pair is Pair => Boolean(pair))
+    .filter(
+      (pair) =>
+        pair.name !== 'redCards' ||
+        (statNumber(pair.name, pair.home) ?? 0) > 0 ||
+        (statNumber(pair.name, pair.away) ?? 0) > 0,
+    );
+  const hasKeySubset = keyRows.length > 0 && keyRows.length < total;
+  const validGroups = new Set([...(hasKeySubset ? ['Key'] : []), 'All', ...sections.map((section) => section.title)]);
+  const active = validGroups.has(group) ? group : hasKeySubset ? 'Key' : 'All';
+  const selectGroup = (next: string) => {
+    if (selection) selection.onChange({ group: next });
+    else setGroup(next);
+  };
+  const visibleSections =
+    active === 'Key'
+      ? [{ title: 'Key statistics', rows: keyRows }]
+      : sections.filter((section) => active === 'All' || section.title === active);
+  const filterOptions: Array<{ value: string; label: string }> = [
+    ...(hasKeySubset ? [{ value: 'Key', label: 'Key' }] : []),
+    { value: 'All', label: `All (${total})` },
+    ...sections.map((section) => ({ value: section.title, label: section.title })),
+  ];
   return (
     <>
-      <div className="stats-toolbar">
-        <span>{summary}</span>
-        <select
-          aria-label="Statistic group"
-          value={active}
-          onChange={(event) =>
-            selection ? selection.onChange({ group: event.target.value, expanded }) : setGroup(event.target.value)
-          }
-        >
-          <option value="All">All categories</option>
-          {sections.map((section) => (
-            <option key={section.title}>{section.title}</option>
-          ))}
-        </select>
+      <div className="stats-toolbar" role="group" aria-label="Statistic category">
+        {filterOptions.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            className={active === option.value ? 'is-active' : undefined}
+            aria-pressed={active === option.value}
+            onClick={() => selectGroup(option.value)}
+          >
+            {option.label}
+          </button>
+        ))}
       </div>
       <div className="stat-comparison" role="table" aria-label="Team statistics">
         <div className="stat-teams" role="row">
           <strong role="columnheader" aria-label={match.home.name} title={match.home.name}>
-            {teamCode(match.home) || match.home.name}
+            <Badge team={match.home} fallback={false} />
+            <span>{teamCode(match.home) || match.home.name}</span>
           </strong>
-          <span role="columnheader">Statistic</span>
+          <span role="columnheader" className="stat-category">
+            {active === 'All' ? 'All statistics' : active}
+          </span>
           <strong role="columnheader" aria-label={match.away.name} title={match.away.name}>
-            {teamCode(match.away) || match.away.name}
+            <span>{teamCode(match.away) || match.away.name}</span>
+            <Badge team={match.away} fallback={false} />
           </strong>
         </div>
         {visibleSections.map((section) => (
           <div className="stat-section" role="rowgroup" key={section.title}>
-            {/* The curated view is a single section already named by the toolbar summary. */}
-            {!curated && (
+            {active === 'All' && (
               <div className="stat-section-title" role="row">
                 <span role="columnheader" aria-colspan={3}>
                   {section.title}
@@ -302,34 +354,49 @@ export function MatchStats({
               </div>
             )}
             {section.rows.map((pair) => {
-              const left = numeric(pair.home?.value),
-                right = numeric(pair.away?.value);
-              const leftValue = left === null ? null : pair.home?.value.includes('%') ? left : scale(pair.name, left),
-                rightValue = right === null ? null : pair.away?.value.includes('%') ? right : scale(pair.name, right);
-              const comparable = leftValue !== null && rightValue !== null && leftValue >= 0 && rightValue >= 0;
-              const share = comparable ? statSplit(leftValue, rightValue) : 0.5;
-              const homeLeads = comparable && !NEGATIVE.has(pair.name) && leftValue > rightValue;
-              const awayLeads = comparable && !NEGATIVE.has(pair.name) && rightValue > leftValue;
+              const leftValue = statNumber(pair.name, pair.home);
+              const rightValue = statNumber(pair.name, pair.away);
+              const comparable = leftValue !== null && rightValue !== null;
+              const chartable = comparable && leftValue >= 0 && rightValue >= 0;
+              // Counts share a combined total. Rates are already a 0–100 share
+              // of their own scale, so splitting them between the two teams
+              // makes 84.8% and 83.4% render as a near tie.
+              const rateMetric = isPercentage(pair.name, pair.home ?? pair.away);
+              const totalValue = chartable ? (rateMetric ? 100 : leftValue + rightValue) : 0;
+              const homeHigher = comparable && leftValue > rightValue;
+              const awayHigher = comparable && rightValue > leftValue;
+              const polarity = polarityFor(pair.name);
+              const homeLeads = polarity === 'higher' && homeHigher;
+              const awayLeads = polarity === 'higher' && awayHigher;
+              const homeWorse = polarity === 'lower' && homeHigher;
+              const awayWorse = polarity === 'lower' && awayHigher;
+              const label = LABELS[pair.name] || pair.home?.label || pair.away?.label || pair.name;
+              const hint = METRIC_HINTS[pair.name];
               return (
-                <div className="stat-row" role="row" key={pair.name}>
-                  <span role="cell" className={homeLeads ? 'stat-leading' : undefined}>
-                    {formatStatisticValue(pair.name, pair.home)}
+                <div
+                  className={`stat-row${homeLeads ? ' home-higher' : awayLeads ? ' away-higher' : ''}${homeWorse ? ' home-worse' : awayWorse ? ' away-worse' : ''}`}
+                  role="row"
+                  key={pair.name}
+                >
+                  <span role="cell">{formatStatisticValue(pair.name, pair.home)}</span>
+                  <span role="cell" className="stat-label" title={label}>
+                    {hint ? (
+                      <abbr className="stat-abbr" title={hint}>
+                        {label}
+                      </abbr>
+                    ) : (
+                      label
+                    )}
                   </span>
-                  <span role="cell">{LABELS[pair.name] || pair.home?.label || pair.away?.label || pair.name}</span>
-                  <span role="cell" className={awayLeads ? 'stat-leading' : undefined}>
-                    {formatStatisticValue(pair.name, pair.away)}
-                  </span>
-                  {comparable && (
-                    <div className="stat-bar" aria-hidden="true" data-home-share={share.toFixed(3)}>
-                      {share > 0 && (
-                        <i className={'bar-home' + (homeLeads ? ' winning' : '')} style={{ flexGrow: share }} />
-                      )}
-                      {share < 1 && (
-                        <i
-                          className={'bar-away' + (awayLeads ? ' winning' : '')}
-                          style={{ flexGrow: Math.round((1 - share) * 10000) / 10000 }}
-                        />
-                      )}
+                  <span role="cell">{formatStatisticValue(pair.name, pair.away)}</span>
+                  {chartable && (
+                    <div className={'stat-bar' + (polarity === 'lower' ? ' is-neutral' : '')} aria-hidden="true">
+                      <span>
+                        <i className="bar-home" style={{ width: barWidth(leftValue, totalValue) }} />
+                      </span>
+                      <span>
+                        <i className="bar-away" style={{ width: barWidth(rightValue, totalValue) }} />
+                      </span>
                     </div>
                   )}
                 </div>
@@ -338,18 +405,6 @@ export function MatchStats({
           </div>
         ))}
       </div>
-      {active === 'All' && keyRows.length > 0 && keyRows.length < total && (
-        <button
-          type="button"
-          className="text-button stats-expand"
-          aria-expanded={expanded}
-          onClick={() =>
-            selection ? selection.onChange({ group, expanded: !expanded }) : setExpanded((value) => !value)
-          }
-        >
-          {expanded ? 'Show key statistics' : `Show all ${total} statistics`}
-        </button>
-      )}
     </>
   );
 }

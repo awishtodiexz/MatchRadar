@@ -36,6 +36,7 @@ export interface MatchSummary {
   players: Array<{
     teamId: string;
     name: string;
+    shortName?: string | null;
     position: string;
     starter: boolean;
     jersey?: string | null;

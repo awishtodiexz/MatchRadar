@@ -170,7 +170,7 @@ pub(super) fn merge(details: &mut Details, team: &str, value: &Value) -> bool {
                 if name.ends_with("Pct") {
                     existing.value = shown;
                 }
-            } else {
+            } else if details.statistics.len() < 256 {
                 details.statistics.push(Statistic {
                     team_id: team.into(),
                     name: name.into(),

@@ -109,12 +109,15 @@ it('pauses results polling while the native window is hidden even when the docum
   renderHook(() => useRecentResults(true));
   await act(async () => {});
   expect(bridge.invoke).toHaveBeenCalledTimes(1);
+  expect(vi.getTimerCount()).toBe(1);
   act(() => setNativeVisible(false));
+  expect(vi.getTimerCount()).toBe(0);
   await act(async () => vi.advanceTimersByTimeAsync(600000));
   expect(bridge.invoke).toHaveBeenCalledTimes(1);
   act(() => setNativeVisible(true));
   await act(async () => {});
   expect(bridge.invoke).toHaveBeenCalledTimes(2);
+  expect(vi.getTimerCount()).toBe(1);
 });
 
 it('exposes a transport failure through the selected competition status and clears it on recovery', async () => {

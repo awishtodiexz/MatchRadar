@@ -1,0 +1,3 @@
+@layer base, scoreboard;
+@import './base.css' layer(base);
+@import './scoreboard.css' layer(scoreboard);

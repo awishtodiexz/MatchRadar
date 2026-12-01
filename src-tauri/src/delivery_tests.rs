@@ -357,6 +357,62 @@ fn fulltime_goal_requires_a_recent_live_baseline_and_daily_confirmation() {
 }
 
 #[test]
+fn muting_cancels_a_pending_followed_club_fulltime_result() {
+    let mut s = subscribed("scheduled");
+    s.settings.full_time = true;
+    s.settings.favorites.push(s.matches[0].home.id.clone());
+    s.matches[0].kickoff = (now() - Duration::minutes(100)).to_rfc3339();
+    enqueue(&mut s, &["match-1".into()], now() - Duration::minutes(2));
+    s.matches[0].status = "live".into();
+    enqueue(&mut s, &["match-1".into()], now() - Duration::minutes(1));
+    s.matches[0].status = "fulltime".into();
+    enqueue(&mut s, &["match-1".into()], now());
+    assert_eq!(s.pending_notifications.len(), 1);
+    assert_eq!(s.pending_notifications[0].id, "match-1:fulltime");
+
+    let mut muted = s.settings.clone();
+    muted.match_alerts.get_mut("match-1").unwrap().enabled = false;
+    crate::model::apply_settings_at(&mut s, muted, now());
+    assert!(s.pending_notifications.is_empty());
+    let mut sink = Sink::default();
+    run(&mut s, now(), &mut sink);
+    assert!(sink.calls.is_empty());
+}
+
+#[test]
+fn a_muted_match_does_not_queue_a_followed_club_fulltime_result() {
+    let mut s = subscribed("scheduled");
+    s.settings.full_time = true;
+    s.settings.favorites.push(s.matches[0].home.id.clone());
+    s.settings.match_alerts.get_mut("match-1").unwrap().enabled = false;
+    enqueue(&mut s, &["match-1".into()], now() - Duration::minutes(2));
+    s.matches[0].status = "live".into();
+    enqueue(&mut s, &["match-1".into()], now() - Duration::minutes(1));
+    s.matches[0].status = "fulltime".into();
+    enqueue(&mut s, &["match-1".into()], now());
+    assert!(s.pending_notifications.is_empty());
+}
+
+#[test]
+fn a_fresh_scheduled_to_fulltime_jump_queues_the_final_score() {
+    let mut s = subscribed("scheduled");
+    s.settings.full_time = true;
+    s.matches[0].kickoff = (now() - Duration::minutes(100)).to_rfc3339();
+    s.matches[0].home_score = None;
+    s.matches[0].away_score = None;
+    enqueue(&mut s, &["match-1".into()], now() - Duration::minutes(1));
+    s.matches[0].status = "fulltime".into();
+    s.matches[0].home_score = Some(1);
+    s.matches[0].away_score = Some(0);
+    enqueue(&mut s, &["match-1".into()], now());
+    assert_eq!(s.pending_notifications.len(), 1);
+    assert_eq!(s.pending_notifications[0].id, "match-1:fulltime");
+    let mut sink = Sink::default();
+    run(&mut s, now(), &mut sink);
+    assert_eq!(sink.calls, ["match-1:fulltime"]);
+}
+
+#[test]
 fn fail_once_retains_durable_event_despite_advanced_baseline_then_acknowledges_success() {
     let mut s = goal();
     let durable = RefCell::new(Snapshot::default());
@@ -1035,4 +1091,52 @@ fn synthetic_pending_events_cannot_reach_native_delivery() {
     run(&mut s, now(), &mut sink);
     assert!(sink.calls.is_empty());
     assert!(s.pending_notifications.is_empty());
+}
+
+#[test]
+fn cached_reminder_planning_preserves_cold_and_priming_scheduled_baselines() {
+    let mut s = subscribed("scheduled");
+    s.matches[0].kickoff = (now() - Duration::minutes(15)).to_rfc3339();
+    s.matches[0].home_score = None;
+    s.matches[0].away_score = None;
+    enqueue(&mut s, &["match-1".into()], now() - Duration::hours(3));
+    let mut settings = s.settings.clone();
+    settings.opacity = 85;
+    crate::model::apply_settings_at(&mut s, settings, now());
+    revalidate(&mut s, &[], now());
+    s.matches[0].status = "live".into();
+    s.matches[0].home_score = Some(2);
+    s.matches[0].away_score = Some(0);
+    enqueue(&mut s, &["match-1".into()], now() + Duration::seconds(30));
+    assert!(s.pending_notifications.is_empty());
+
+    let mut primed = subscribed("scheduled");
+    primed.matches[0].kickoff = (now() - Duration::minutes(10)).to_rfc3339();
+    primed.matches[0].home_score = None;
+    primed.matches[0].away_score = None;
+    primed.settings.match_alerts.clear();
+    enqueue(
+        &mut primed,
+        &["match-1".into()],
+        now() - Duration::minutes(1),
+    );
+    let mut enable = primed.settings.clone();
+    enable.match_alerts.insert(
+        "match-1".into(),
+        crate::model::MatchAlert {
+            enabled: true,
+            expires_at: String::new(),
+        },
+    );
+    crate::model::apply_settings_at(&mut primed, enable, now());
+    assert!(primed.alert_baselines["match-1"].priming);
+    primed.matches[0].status = "live".into();
+    primed.matches[0].home_score = Some(1);
+    primed.matches[0].away_score = Some(0);
+    enqueue(
+        &mut primed,
+        &["match-1".into()],
+        now() + Duration::seconds(30),
+    );
+    assert!(primed.pending_notifications.is_empty());
 }

@@ -1,7 +1,13 @@
 export const isVarReview = (kind: string) => /^var(?:-|$)/i.test(kind);
+const DISALLOWED_GOAL_TEXT =
+  /disallowed|no goal|chalked off|ruled out|goal (?:was |has been |is )?(?:cancelled|canceled|overturned)/i;
 export const isGoal = (kind: string) =>
   /^(goal(?:---.+)?|own-goal|penalty-scored|penalty---scored)$/i.test(kind) &&
   !/disallowed|cancelled|overturned/i.test(kind);
+export const isMatchGoal = (event: { kind: string; period: number; text?: string }) =>
+  event.period < 5 && isGoal(event.kind) && !DISALLOWED_GOAL_TEXT.test(event.text ?? '');
+export const goalAssist = (event: Parameters<typeof isMatchGoal>[0] & { participants?: string[] }) =>
+  isMatchGoal(event) && event.kind !== 'own-goal' ? event.participants?.[1] : undefined;
 export const isCard = (kind: string) => /^(yellow-card|red-card|second-yellow(?:-card)?)$/i.test(kind);
 export const isSubstitution = (kind: string) => kind === 'substitution';
 export const isIncident = (kind: string) =>
@@ -11,7 +17,8 @@ export const isIncident = (kind: string) =>
   /^penalty-(?:--)?(?:missed|saved)$/i.test(kind) ||
   isVarReview(kind);
 export const keyEvent = (kind: string) =>
-  isIncident(kind) || /^(kickoff|half-?time|full-?time|start-2nd-half|end-regular-time)$/i.test(kind);
+  (isIncident(kind) && !isSubstitution(kind)) ||
+  /^(kickoff|half-?time|full-?time|start-2nd-half|end-regular-time|end-extra-time|end-match)$/i.test(kind);
 
 const LABELS: Record<string, string> = {
   'penalty---scored': 'Penalty scored',
@@ -27,6 +34,8 @@ const LABELS: Record<string, string> = {
   'half-time': 'Half-time',
   halftime: 'Half-time',
   'end-regular-time': 'Full-time',
+  'end-extra-time': 'Full-time',
+  'end-match': 'Full-time',
   'start-2nd-half': 'Second half',
   kickoff: 'Kick-off',
 };
@@ -101,18 +110,16 @@ interface Side {
 const norm = (value: string) =>
   value
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/&/g, ' and ')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim();
 const sideFor = (name: string, sides: Side[]) => {
   const wanted = norm(name);
-  return wanted
-    ? sides.find((side) =>
-        [side.name, side.short].some((label) => {
-          const own = norm(label);
-          return !!own && (own === wanted || own.includes(wanted) || wanted.includes(own));
-        }),
-      )
-    : undefined;
+  if (!wanted) return undefined;
+  const exact = sides.find((side) => [side.name, side.short].some((label) => norm(label) === wanted));
+  if (exact) return exact;
+  const matches = sides.filter((side) => ` ${norm(side.name)} `.includes(` ${wanted} `));
+  return matches.length === 1 ? matches[0] : undefined;
 };
 /**
  * The side an event belongs to. ESPN attaches a foul to the side that gave it
@@ -143,5 +150,7 @@ export const varLabel = (kind: string, text = '') => {
     .replace(/^var(?:-+|$)/i, '')
     .replace(/-+/g, ' ')
     .trim();
-  return detail && !/^(?:decision|review|check)$/i.test(detail) ? `VAR · ${capital(detail)}` : 'VAR review';
+  return detail && !/^(?:(?:decision|review|check)$|referee decision\b)/i.test(detail)
+    ? `VAR · ${capital(detail)}`
+    : 'VAR review';
 };

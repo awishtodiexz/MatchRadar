@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('home filters show the appropriate fixtures', async ({ page }) => {
-  await expect(page.getByRole('button', { name: 'Hide widget' })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Hide to tray' })).toHaveCount(1);
   await expect(page.locator('.hero')).toHaveCount(0);
   for (const name of ['Live', 'Upcoming', 'Results', 'All']) {
     await page.getByRole('button', { name, exact: true }).click();
@@ -42,10 +42,10 @@ test('Following stays active when selecting All until explicitly disabled', asyn
 });
 
 test('bell is independent and Match Centre tabs support keyboard navigation', async ({ page }) => {
-  await page.getByRole('button', { name: /Match alerts: Arsenal versus Chelsea/ }).click();
+  const bell = page.getByRole('button', { name: /Match alerts: Arsenal versus Chelsea/ });
+  await bell.click();
   await page.getByRole('button', { name: 'On', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'On', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await page.keyboard.press('Escape');
+  await expect(bell).toHaveAttribute('data-alert-state', 'on');
   await expect(page.getByRole('heading', { name: 'Match details', exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: /Match details:.*Arsenal.*Chelsea/ }).click();
   await expect(page.getByRole('tablist', { name: 'Match centre sections' }).getByRole('tab')).toHaveText([
@@ -76,7 +76,8 @@ test('timeline period headings scroll with the list instead of covering events',
 });
 
 test('returning home restores scroll and the match-card focus', async ({ page }) => {
-  const card = page.getByRole('button', { name: /Match details:.*Brighton & Hove Albion.*Everton/ });
+  await page.setViewportSize({ width: 390, height: 460 });
+  const card = page.getByRole('button', { name: /Match details:/ }).last();
   await card.scrollIntoViewIfNeeded();
   const scroll = await page.locator('.match-list').evaluate((element) => element.scrollTop);
   expect(scroll).toBeGreaterThan(0);
@@ -90,7 +91,7 @@ test('theme changes and demo controls are absent from settings', async ({ page }
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('tab', { name: 'Appearance', exact: true }).click();
   for (const theme of ['light', 'dark']) {
-    await page.getByRole('combobox', { name: 'Theme', exact: true }).selectOption(theme);
+    await page.getByRole('button', { name: theme === 'light' ? 'Light' : 'Dark', exact: true }).click();
     await expect(page.locator('main')).toHaveClass(new RegExp('theme-' + theme));
   }
   await page.getByRole('tab', { name: 'App', exact: true }).click();
@@ -101,7 +102,7 @@ test('theme changes and demo controls are absent from settings', async ({ page }
 test('upcoming match shows supplied venue and keeps detail tabs available', async ({ page }, info) => {
   await page.getByRole('button', { name: 'Upcoming', exact: true }).click();
   await page.getByRole('button', { name: /Match details:.*Manchester City.*Manchester United/ }).click();
-  await expect(page.getByText('Lineups and live coverage appear closer to kick-off.')).toBeVisible();
+  await expect(page.getByText('Lineups typically appear ~1 hour before kick-off.')).toBeVisible();
   await expect(page.getByText('Test Stadium')).toBeVisible();
   await page.screenshot({ path: info.outputPath('upcoming-details.png'), animations: 'disabled' });
   for (const name of ['Stats', 'Lineups', 'Commentary']) {
@@ -118,11 +119,27 @@ for (const [width, theme] of [
     await page.setViewportSize({ width, height: 700 });
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('tab', { name: 'Appearance' }).click();
-    await page.getByRole('combobox', { name: 'Theme' }).selectOption(theme);
+    await page.getByRole('button', { name: theme === 'light' ? 'Light' : 'Dark', exact: true }).click();
     await page.getByRole('button', { name: 'Back to matches' }).click();
     await page.getByRole('button', { name: 'Upcoming', exact: true }).click();
     await page.getByRole('button', { name: /Match details:.*Manchester City.*Manchester United/ }).click();
     await expect(page.getByText('Test Stadium')).toBeVisible();
+    const unbrokenWords = await page.locator('.versus-name b').evaluateAll((names) =>
+      names.every((name) => {
+        const text = [...name.childNodes].find((node) => node.nodeType === Node.TEXT_NODE);
+        if (!text?.textContent) return false;
+        return [...text.textContent.split(/\s+/)]
+          .filter((word) => word.length > 3)
+          .every((word) => {
+            const start = text.textContent!.indexOf(word);
+            const range = document.createRange();
+            range.setStart(text, start);
+            range.setEnd(text, start + word.length);
+            return range.getClientRects().length === 1;
+          });
+      }),
+    );
+    expect(unbrokenWords).toBe(true);
     expect(await page.locator('.detail-body').evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
       true,
     );
@@ -132,7 +149,7 @@ for (const [width, theme] of [
     await page.setViewportSize({ width, height: 700 });
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('tab', { name: 'Appearance', exact: true }).click();
-    await page.getByRole('combobox', { name: 'Theme', exact: true }).selectOption(theme);
+    await page.getByRole('button', { name: theme === 'light' ? 'Light' : 'Dark', exact: true }).click();
     await page.getByRole('button', { name: 'Back to matches', exact: true }).click();
     await page.getByRole('button', { name: /Match details:.*Arsenal.*Chelsea/ }).click();
     for (const tab of ['Stats', 'Lineups']) {
@@ -153,7 +170,7 @@ for (const [width, theme] of [
     await page.setViewportSize({ width, height: 460 });
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('tab', { name: 'Appearance', exact: true }).click();
-    await page.getByRole('combobox', { name: 'Theme', exact: true }).selectOption(theme);
+    await page.getByRole('button', { name: theme === 'light' ? 'Light' : 'Dark', exact: true }).click();
     await page.getByText('Compact layout', { exact: true }).click();
     for (const name of ['Teams', 'Appearance', 'Alerts', 'App']) {
       await page.getByRole('tab', { name, exact: true }).click();

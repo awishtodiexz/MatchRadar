@@ -4,6 +4,8 @@ export { clubs } from '../teams';
 export const defaults: Settings = {
   matchAlerts: {},
   favorites: ['359', '363', '364', '382', '360', '367'],
+  // Shared fixtures model an install that already finished first-run setup.
+  onboardingCompleted: true,
   followedOnly: false,
   compact: false,
   alwaysOnTop: true,
@@ -175,3 +177,8 @@ export const uclArsenalMatch: Match = {
 };
 export const mockSnapshot: Snapshot = { matches: mockMatches, updatedAt: new Date().toISOString(), settings: defaults };
 export const mockSnapshotWithUcl: Snapshot = { ...mockSnapshot, matches: [...mockMatches, uclMatch] };
+// A brand-new install: nothing followed, first-run onboarding still pending.
+export const firstRunSnapshot: Snapshot = {
+  ...mockSnapshot,
+  settings: { ...defaults, favorites: [], favoriteClubs: {}, onboardingCompleted: false },
+};

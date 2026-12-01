@@ -1,7 +1,8 @@
-export type MatchView = 'All' | 'Live' | 'Upcoming' | 'Results';
+export type MatchView = 'All' | 'Live' | 'Upcoming' | 'Results' | 'Table';
 import type { Match } from './types';
 import { isInProgress } from './fixtures';
 export function matchesView(matches: Match[], view: MatchView, favorites: string[], followedOnly = false) {
+  if (view === 'Table') return [];
   return matches.filter(
     (m) =>
       (!followedOnly || favorites.includes(m.home.id) || favorites.includes(m.away.id)) &&

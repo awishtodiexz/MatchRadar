@@ -22,7 +22,7 @@ async function load(snapshot: Snapshot) {
 const pressed = (name: RegExp) => screen.getByRole('button', { name }).getAttribute('aria-pressed');
 
 describe('keyboard shortcuts', () => {
-  it('switches fixture views with 1–4 but not while typing in a field', async () => {
+  it('switches fixture views with 1–5 and focuses match search with / without firing while typing', async () => {
     await load(structuredClone(mockSnapshot));
     render(<App />);
     fireEvent.keyDown(document.body, { key: '2' });
@@ -30,10 +30,10 @@ describe('keyboard shortcuts', () => {
     fireEvent.keyDown(document.body, { key: '3' });
     expect(pressed(/^Upcoming/)).toBe('true');
     fireEvent.keyDown(document.body, { key: '/' });
-    const search = await screen.findByRole('searchbox', { name: 'Search clubs' });
-    expect(document.activeElement).toBe(search);
+    const search = screen.getByRole('searchbox', { name: 'Search matches' });
+    await vi.waitFor(() => expect(document.activeElement).toBe(search));
     fireEvent.keyDown(search, { key: '1' });
-    expect(screen.queryByRole('navigation', { name: 'Fixture views' })).toBeNull();
+    expect(pressed(/^Upcoming/)).toBe('true');
     fireEvent.keyDown(search, { key: 'Escape' });
   });
 
@@ -44,8 +44,9 @@ describe('keyboard shortcuts', () => {
     render(<App />);
     fireEvent.keyDown(document.body, { key: '2' });
     expect(pressed(/^Live/)).not.toBe('true');
+    const search = screen.getByRole('searchbox', { name: 'Search matches' });
     fireEvent.keyDown(document.body, { key: '/' });
-    expect(screen.queryByRole('searchbox', { name: 'Search clubs' })).toBeNull();
+    expect(document.activeElement).not.toBe(search);
   });
 
   it('steps to the next match in list order with ] from the details view', async () => {
@@ -64,13 +65,22 @@ describe('keyboard shortcuts', () => {
     fireEvent.keyDown(document.body, { key: '[' });
     expect(followButton(first.home.name)).toBeTruthy();
   });
+
+  it('does not trigger single-key shortcuts while an alert menu is open', async () => {
+    await load(structuredClone(mockSnapshot));
+    render(<App />);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Match alerts:/ })[0]);
+    const dialog = screen.getByRole('dialog', { name: 'Match alerts' });
+    fireEvent.keyDown(dialog, { key: '2' });
+    expect(pressed(/^Live/)).not.toBe('true');
+  });
 });
 
 describe('end of list marker', () => {
   it('claims a complete list only when the view is fresh and windowed', async () => {
     await load(structuredClone(mockSnapshot));
     const { container, unmount } = render(<App />);
-    expect(container.querySelector('.list-end')?.textContent).toMatch(/everything in the next 14 days/);
+    expect(container.querySelector('.list-end')?.textContent).toMatch(/Next 14 days/);
     fireEvent.keyDown(document.body, { key: '2' });
     expect(container.querySelector('.list-end')).toBeNull();
     unmount();

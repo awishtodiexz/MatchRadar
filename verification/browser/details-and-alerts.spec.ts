@@ -18,7 +18,7 @@ for (const [width, theme, compact] of [
     await openApp(page);
     await page.getByRole('button', { name: 'Settings', exact: true }).click();
     await page.getByRole('tab', { name: 'Appearance' }).click();
-    await page.getByRole('combobox', { name: 'Theme' }).selectOption(theme);
+    await page.getByRole('button', { name: theme === 'light' ? 'Light' : 'Dark', exact: true }).click();
     if (compact) await page.getByText('Compact layout', { exact: true }).click();
     await page.getByRole('button', { name: 'Back to matches' }).click();
     for (const [name, status] of [
@@ -54,32 +54,30 @@ test('keyboard bell and details stay synchronized with team preferences', async 
   await page.keyboard.press('Space');
   await expect(page.getByRole('button', { name: 'Team default', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'On', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'On', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await page.keyboard.press('Escape');
+  await expect(bell).toHaveAttribute('data-alert-state', 'on');
   await page.getByRole('button', { name: /Match details:.*Arsenal.*Chelsea/ }).click();
   await page.getByRole('button', { name: /^Match alerts: / }).click();
   await expect(page.getByRole('button', { name: 'On', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'Muted', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^Match alerts: / })).toHaveAttribute('data-alert-state', 'muted');
+  await page.getByRole('button', { name: /^Match alerts: / }).click();
   await expect(page.getByRole('button', { name: 'Muted', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'Team default', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Team default', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.keyboard.press('Escape');
-  await page.keyboard.press('Escape');
-  await expect(bell).toHaveAttribute('data-alert-state', 'team');
+  await expect(bell).toHaveAttribute('data-alert-state', 'team-active');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('tab', { name: 'Alerts' }).click();
-  await expect(page.getByText('The reminder time also applies to match bells.')).toBeVisible();
+  await expect(page.getByText('Also applies to individual match bells.')).toBeVisible();
   await page.getByText('Goals', { exact: true }).click();
   await page.getByRole('button', { name: 'Back to matches' }).click();
-  await expect(bell).toHaveAttribute('data-alert-state', 'team');
+  await expect(bell).toHaveAttribute('data-alert-state', 'team-active');
   await bell.click();
   await page.getByRole('button', { name: 'On', exact: true }).click();
-  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('tab', { name: 'Alerts' }).click();
-  await page.getByRole('button', { name: 'Reset match bells to team defaults' }).click();
+  await page.getByRole('button', { name: 'Reset all' }).click();
   await expect(page.getByRole('group', { name: 'Confirm reset match bells' })).toBeVisible();
-  await page.getByRole('button', { name: 'Confirm reset' }).click();
+  await page.getByRole('button', { name: 'Confirm' }).click();
   await expect(page.getByRole('tabpanel', { name: 'Alerts' })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeFocused();
@@ -87,7 +85,7 @@ test('keyboard bell and details stay synchronized with team preferences', async 
 
 test('toolbar and settings expose consistent status and preferences', async ({ page }) => {
   await openApp(page);
-  await expect(page.getByRole('status').filter({ hasText: 'SCORES CHECKED' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Updated' })).toBeVisible();
   const pin = page.getByRole('button', { name: 'Always on top' });
   await expect(pin).toHaveAttribute('aria-pressed', 'true');
   await expect(pin).toHaveAttribute('title', /unpin/);
@@ -101,11 +99,9 @@ test('toolbar and settings expose consistent status and preferences', async ({ p
   await expect(page.getByRole('checkbox', { name: 'Following only' })).toHaveCount(0);
   const teams = page.getByRole('tab', { name: 'Teams' });
   await teams.focus();
-  await page.keyboard.press('ArrowRight');
-  await expect(page.getByRole('tab', { name: 'Appearance' })).toBeFocused();
-  await expect(page.getByRole('checkbox', { name: 'Always on top' })).not.toBeChecked();
   await page.keyboard.press('End');
   await expect(page.getByRole('tab', { name: 'App', exact: true })).toBeFocused();
+  await expect(page.getByRole('checkbox', { name: 'Always on top' })).not.toBeChecked();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeFocused();
   await expect(following).toHaveAttribute('aria-pressed', 'true');
@@ -145,9 +141,6 @@ test('cached score failures retain cards and expose retry', async ({ page }) => 
   }));
   await openApp(page, { snapshot });
   await expect(page.getByText('Partial update · some data may be stale')).toBeVisible();
-  await expect(
-    page.getByLabel('Premier League: 4 in-progress matches, including saved scores awaiting confirmation'),
-  ).toBeVisible();
   await expect(page.getByRole('button', { name: 'Retry', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: /Match details:.*Arsenal.*Chelsea/ })).toBeVisible();
 });

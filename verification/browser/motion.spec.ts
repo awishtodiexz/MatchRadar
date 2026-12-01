@@ -22,17 +22,17 @@ const changedSnapshot = () => {
 const pushSnapshot = (page: import('@playwright/test').Page, snapshot: unknown) =>
   page.evaluate((value) => window.dispatchEvent(new CustomEvent('test:set-snapshot', { detail: value })), snapshot);
 
-test('the score flash animates only while the OS preference allows motion', async ({ page }) => {
+test('the changed score digit flips only while the OS preference allows motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await installBridge(page);
   await page.goto('/');
   await pushSnapshot(page, changedSnapshot());
-  const card = page.locator('.match-card.score-changed').first();
-  await expect(card).toBeVisible();
-  await expect(card).toHaveCSS('animation-name', 'score-flash');
+  const digit = page.locator('.match-card.score-changed .scores strong.just-changed').first();
+  await expect(digit).toBeVisible();
+  await expect(digit).toHaveCSS('animation-name', 'score-digit-flip');
   // The media-query blanket rule must cut the same animation when the OS asks.
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await expect(card).toHaveCSS('animation-name', 'none');
+  await expect(digit).toHaveCSS('animation-name', 'none');
 });
 
 test('the in-app Reduce motion setting stops the same animation', async ({ page }) => {
@@ -45,7 +45,7 @@ test('the in-app Reduce motion setting stops the same animation', async ({ page 
   // A pushed snapshot's settings replace the confirmed ones, so the fixture
   // must carry the flag it is testing.
   await pushSnapshot(page, { ...changedSnapshot(), settings: inApp.settings });
-  const card = page.locator('.match-card.score-changed').first();
-  await expect(card).toBeVisible();
-  await expect(card).toHaveCSS('animation-name', 'none');
+  const digit = page.locator('.match-card.score-changed .scores strong.just-changed').first();
+  await expect(digit).toBeVisible();
+  await expect(digit).toHaveCSS('animation-name', 'none');
 });

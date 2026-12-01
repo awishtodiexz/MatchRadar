@@ -125,13 +125,10 @@ describe('widget controls', () => {
     expect(card?.querySelector('.fixture-time')?.textContent).toContain('Saved');
     expect(screen.getByRole('heading', { name: /SAVED LIVE SCORES/ })).toBeTruthy();
     expect(screen.getByRole('heading', { name: /SAVED LIVE SCORES/ }).classList.contains('live-group')).toBe(false);
+    expect(document.querySelector('footer')?.textContent).toContain('Partial update · showing saved');
     expect(
-      screen.getByLabelText(/Premier League: 4 in-progress matches, including saved scores/).textContent,
-    ).toContain('SAVED');
-    expect(document.querySelector('footer')?.textContent).toContain('PARTIAL · SCORES SAVED');
-    expect(
-      bridge.invoke.mock.calls.every(
-        ([command]) => command === 'get_snapshot' || command === 'get_notification_target',
+      bridge.invoke.mock.calls.every(([command]) =>
+        ['get_snapshot', 'get_notification_target', 'get_recent_results'].includes(command),
       ),
     ).toBe(true);
   });
@@ -143,7 +140,9 @@ describe('widget controls', () => {
       return Promise.resolve(command === 'get_snapshot' ? persisted : args?.settings);
     });
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'Match alerts: Arsenal versus Chelsea, Team default' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: /Match alerts: Arsenal versus Chelsea, Active via followed club/ }),
+    );
     fireEvent.click(screen.getByRole('button', { name: 'On' }));
     await waitFor(() => expect(persisted.settings.matchAlerts).toHaveProperty('demo-1'));
     await useApp.getState().load();
@@ -152,13 +151,17 @@ describe('widget controls', () => {
   });
   it('uses a separate match bell, persists its override, and can mute team alerts', async () => {
     render(<App />);
-    const bell = screen.getByRole('button', { name: 'Match alerts: Arsenal versus Chelsea, Team default' });
+    const bell = screen.getByRole('button', {
+      name: /Match alerts: Arsenal versus Chelsea, Active via followed club/,
+    });
     expect(bell.closest('button button')).toBeNull();
     fireEvent.click(bell);
     expect(useApp.getState().snapshot?.settings.matchAlerts['demo-1']).toBeUndefined();
     fireEvent.click(screen.getByRole('button', { name: 'On' }));
     await waitFor(() => expect(useApp.getState().snapshot?.settings.matchAlerts['demo-1'].enabled).toBe(true));
     expect(screen.queryByText('Match details')).toBeNull();
+    // Auto-closes after saving; reopen to mute.
+    fireEvent.click(screen.getByRole('button', { name: 'Match alerts: Arsenal versus Chelsea, On' }));
     expect(screen.getByRole('button', { name: 'On' }).getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: 'Muted' }));
     await waitFor(() => expect(useApp.getState().snapshot?.settings.matchAlerts['demo-1'].enabled).toBe(false));
@@ -168,8 +171,8 @@ describe('widget controls', () => {
     expect(screen.getByText(/Next 14 days/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
     fireEvent.click(screen.getByText('Alerts', { exact: true }));
-    fireEvent.click(screen.getByText('Reset match bells to team defaults'));
-    fireEvent.click(screen.getByRole('button', { name: 'Confirm reset' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset all' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
     await waitFor(() => expect(useApp.getState().snapshot?.settings.matchAlerts).toEqual({}));
   });
   it('hides to the tray instead of minimizing to the taskbar and leaves compact mode in Appearance', async () => {
@@ -181,8 +184,8 @@ describe('widget controls', () => {
     );
     render(<App />);
     expect(screen.queryByRole('button', { name: 'Minimize widget' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Hide widget' }));
-    expect(bridge.hide).toHaveBeenCalledOnce();
+    fireEvent.click(screen.getByRole('button', { name: 'Hide to tray' }));
+    await waitFor(() => expect(bridge.invoke).toHaveBeenCalledWith('hide_to_tray'));
     expect(bridge.minimize).not.toHaveBeenCalled();
     expect(useApp.getState().snapshot?.settings.compact).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
@@ -209,10 +212,11 @@ describe('widget controls', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Always on top' }));
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
     expect(screen.queryByRole('checkbox', { name: /Following only/ })).toBeNull();
-    fireEvent.click(screen.getByText('Appearance'));
+    fireEvent.click(screen.getByRole('tab', { name: 'App' }));
     expect((screen.getByRole('checkbox', { name: /Always on top/ }) as HTMLInputElement).checked).toBe(false);
+    fireEvent.click(screen.getByRole('tab', { name: 'Appearance' }));
     fireEvent.change(screen.getByLabelText(/Panel opacity/), { target: { value: '70' } });
-    fireEvent.change(screen.getByLabelText('Theme'), { target: { value: 'light' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Light' }));
     await waitFor(() => expect(useApp.getState().snapshot?.settings.theme).toBe('light'));
     expect(useApp.getState().snapshot?.updatedAt).toBe(updated);
     expect(document.querySelector('.shell')?.classList.contains('theme-light')).toBe(true);
@@ -287,7 +291,7 @@ describe('widget controls', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
     fireEvent.click(screen.getByText('Appearance'));
     fireEvent.click(screen.getByRole('checkbox', { name: /Compact layout/ }));
-    fireEvent.change(screen.getByLabelText('Theme'), { target: { value: 'light' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Light' }));
     await waitFor(() => expect(persisted.settings).toMatchObject({ compact: true, theme: 'light' }));
     await useApp.getState().load();
     expect(document.querySelector('.shell')?.classList.contains('compact-view')).toBe(true);

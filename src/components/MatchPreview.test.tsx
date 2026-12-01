@@ -138,7 +138,7 @@ it('shows form tooltips with opponent, score and date', () => {
   const tip = container.querySelector('.form-tip');
   expect(tip?.textContent).toMatch(/vs Arsenal · 2–1/);
   expect(tip?.textContent).toMatch(/Nov/);
-  expect(screen.getByRole('img', { name: /Win against Arsenal, 2–1, Nov/ })).toBeTruthy();
+  expect(screen.getByRole('button', { name: /Win against Arsenal, 2–1, Nov/ })).toBeTruthy();
 });
 
 it('flips the form tooltip perspective for away games and omits an unparseable date', () => {
@@ -245,4 +245,26 @@ it.each(['2-1', '1-2'])('renders an away-win form score %s from the team perspec
   const { container } = show(summary({ form }));
   expect(container.querySelector('.form-tip')?.textContent).toContain('@ Arsenal · 2–1');
   expect(container.querySelector('.form-name small')?.textContent).toContain('Last: @ Arsenal 2–1');
+});
+
+it('orders newest-first form arrays chronologically so the newest match is on the right', () => {
+  const form = {
+    h: [
+      { opponent: 'Newest FC', opponentId: '1', result: 'W', score: '3-0', atHome: true, date: '2026-10-24T14:00:00Z' },
+      {
+        opponent: 'Middle FC',
+        opponentId: '2',
+        result: 'D',
+        score: '1-1',
+        atHome: false,
+        date: '2026-10-17T14:00:00Z',
+      },
+      { opponent: 'Oldest FC', opponentId: '3', result: 'L', score: '0-2', atHome: true, date: '2026-10-10T14:00:00Z' },
+    ],
+  };
+  const { container } = show(summary({ form }));
+  const pills = [...container.querySelectorAll('.form-pill')];
+  expect(pills.map((pill) => pill.childNodes[0].textContent)).toEqual(['L', 'D', 'W']);
+  expect(pills[2].classList.contains('is-latest')).toBe(true);
+  expect(container.querySelector('.form-name small')?.textContent).toContain('Last: vs Newest FC 3–0');
 });

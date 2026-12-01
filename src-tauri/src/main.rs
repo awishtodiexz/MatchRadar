@@ -11,6 +11,7 @@ mod provider;
 mod refresh;
 mod results;
 mod scheduling;
+mod standings;
 mod window;
 use chrono::{DateTime, Utc};
 use model::{apply_settings, Competition, Settings, SettingsEffects, Snapshot, WidgetSnapshot};
@@ -398,6 +399,105 @@ fn acknowledge_notification_target(
     navigation.acknowledge(request_id);
 }
 
+#[tauri::command]
+fn quit_app(app: tauri::AppHandle) {
+    if let Err(error) = persist(&app.state::<State>()) {
+        eprintln!("MatchRadar persistence on quit: {error}");
+    }
+    app.exit(0);
+}
+
+#[tauri::command]
+fn hide_to_tray(app: tauri::AppHandle) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window("main") {
+        hide_main_window(&window)?;
+    }
+    Ok(())
+}
+
+struct TrayUi {
+    toggle: MenuItem<tauri::Wry>,
+}
+
+const TRAY_ID: &str = "main-tray";
+
+fn tray_tooltip_text(snapshot: &Snapshot) -> String {
+    let live: Vec<&model::Match> = snapshot
+        .matches
+        .iter()
+        .filter(|m| matches!(m.status.as_str(), "live" | "halftime") && !m.score_stale)
+        .collect();
+    match live.len() {
+        0 => "MatchRadar".into(),
+        1 => {
+            let m = live[0];
+            let home = m
+                .home_score
+                .map(|n| n.to_string())
+                .unwrap_or_else(|| "–".into());
+            let away = m
+                .away_score
+                .map(|n| n.to_string())
+                .unwrap_or_else(|| "–".into());
+            let clock = if m.status == "halftime" {
+                "HT"
+            } else if !m.detail.trim().is_empty() {
+                m.detail.trim()
+            } else {
+                "LIVE"
+            };
+            format!(
+                "MatchRadar — {} {home}–{away} {} ({clock})",
+                m.home.short, m.away.short
+            )
+        }
+        n => format!("MatchRadar — {n} live matches"),
+    }
+}
+
+fn update_tray_status(app: &tauri::AppHandle) {
+    let tooltip = {
+        let state = app.state::<State>();
+        let snapshot = snapshot_lock(&state);
+        tray_tooltip_text(&snapshot)
+    };
+    if let Some(tray) = app.tray_by_id(TRAY_ID) {
+        let _ = tray.set_tooltip(Some(tooltip));
+    }
+}
+
+fn set_tray_visible(app: &tauri::AppHandle, visible: bool) {
+    if let Some(ui) = app.try_state::<TrayUi>() {
+        let _ = ui.toggle.set_text(if visible {
+            "Hide MatchRadar"
+        } else {
+            "Show MatchRadar"
+        });
+    }
+}
+
+fn notify_first_hide(app: &tauri::AppHandle) {
+    let should_notify = {
+        let state = app.state::<State>();
+        let mut snapshot = snapshot_lock(&state);
+        if snapshot.settings.hide_hint_shown {
+            false
+        } else {
+            snapshot.settings.hide_hint_shown = true;
+            let _ = write_snapshot(&state, &snapshot);
+            true
+        }
+    };
+    if should_notify {
+        let _ = app
+            .notification()
+            .builder()
+            .title("MatchRadar is in your system tray")
+            .body("Click the tray icon or press Ctrl+Shift+M to reopen.")
+            .show();
+    }
+}
+
 fn notification_log(state: &State, message: &str) {
     eprintln!("MatchRadar notifications: {message}");
     append_log(
@@ -575,94 +675,93 @@ async fn poll(app: tauri::AppHandle) {
             continue;
         }
         let _guard = state.refresh_lock.lock().await;
-        let cached = {
-            let mut s = snapshot_lock(&state);
-            s.refreshing = true;
-            s.matches.clone()
-        };
-        let _ = app.emit("snapshot-updated", ());
         let now = Utc::now();
         let today = now.date_naive();
         let force = state.force_fixtures.swap(false, Ordering::Relaxed);
+        let now_instant = std::time::Instant::now();
+        let plan: Vec<(usize, Competition, bool, bool)> = Competition::ALL
+            .into_iter()
+            .enumerate()
+            .filter_map(|(index, league)| {
+                let fixtures_cooling =
+                    !force && fixture_retry[index].is_some_and(|until| now_instant < until);
+                let scores_cooling =
+                    !force && score_retry[index].is_some_and(|until| now_instant < until);
+                let run_fixtures =
+                    (force || fixtures_due(&state, league, now)) && !fixtures_cooling;
+                let run_scores = (force || scores_due(&state, league, now)) && !scores_cooling;
+                (run_fixtures || run_scores).then_some((index, league, run_fixtures, run_scores))
+            })
+            .collect();
         let mut outcomes = Vec::new();
         let mut host_rate_limit: Option<u64> = None;
-        match &client {
-            Ok(client) => {
-                for (index, league) in Competition::ALL.into_iter().enumerate() {
-                    let now_instant = std::time::Instant::now();
-                    let fixtures_cooling =
-                        !force && fixture_retry[index].is_some_and(|until| now_instant < until);
-                    let scores_cooling =
-                        !force && score_retry[index].is_some_and(|until| now_instant < until);
-                    let due = force || fixtures_due(&state, league, now);
-                    let scores_needed = force || scores_due(&state, league, now);
-                    if (!due || fixtures_cooling) && (!scores_needed || scores_cooling) {
-                        continue;
-                    }
-                    let fixtures = if due && !fixtures_cooling {
-                        provider::fixtures(client, league, today).await
-                    } else {
-                        provider::FetchOutcome::default()
-                    };
-                    let limited = fixtures
-                        .error
-                        .as_ref()
-                        .is_some_and(provider::FetchError::rate_limited);
-                    let scores = if scores_needed && !scores_cooling && !limited {
-                        // Check yesterday when cached or newly fetched data says it is live.
-                        let mut relevant: Vec<_> = cached
-                            .iter()
-                            .filter(|m| m.league == league)
-                            .cloned()
-                            .collect();
-                        if let Some(matches) = &fixtures.matches {
-                            relevant.extend(matches.iter().cloned());
+        if !plan.is_empty() {
+            let cached = {
+                let mut s = snapshot_lock(&state);
+                s.refreshing = true;
+                s.matches.clone()
+            };
+            let _ = app.emit("snapshot-updated", ());
+            match &client {
+                Ok(client) => {
+                    for (index, league, run_fixtures, run_scores) in plan {
+                        let fixtures = if run_fixtures {
+                            provider::fixtures(client, league, today).await
+                        } else {
+                            provider::FetchOutcome::default()
+                        };
+                        let limited = fixtures
+                            .error
+                            .as_ref()
+                            .is_some_and(provider::FetchError::rate_limited);
+                        let scores = if run_scores && !limited {
+                            // Check yesterday when cached or newly fetched data says it is live.
+                            let mut relevant: Vec<_> = cached
+                                .iter()
+                                .filter(|m| m.league == league)
+                                .cloned()
+                                .collect();
+                            if let Some(matches) = &fixtures.matches {
+                                relevant.extend(matches.iter().cloned());
+                            }
+                            provider::scores(client, league, today, &relevant).await
+                        } else {
+                            provider::FetchOutcome::default()
+                        };
+                        let cooldown = provider::host_cooldown(&[&fixtures, &scores]);
+                        if cooldown.is_some() {
+                            host_rate_limit = cooldown;
                         }
-                        provider::scores(client, league, today, &relevant).await
-                    } else {
-                        provider::FetchOutcome::default()
-                    };
-                    let cooldown = provider::host_cooldown(&[&fixtures, &scores]);
-                    if cooldown.is_some() {
-                        host_rate_limit = cooldown;
-                    }
-                    outcomes.push((index, league, fixtures, scores, Utc::now()));
-                    if cooldown.is_some() {
-                        break;
+                        outcomes.push((index, league, fixtures, scores, Utc::now()));
+                        if cooldown.is_some() {
+                            break;
+                        }
                     }
                 }
-            }
-            Err(error) => {
-                for (index, league) in Competition::ALL.into_iter().enumerate() {
-                    let now_instant = std::time::Instant::now();
-                    let fixtures_cooling =
-                        !force && fixture_retry[index].is_some_and(|until| now_instant < until);
-                    let scores_cooling =
-                        !force && score_retry[index].is_some_and(|until| now_instant < until);
-                    let due = force || fixtures_due(&state, league, now);
-                    let scores_needed = force || scores_due(&state, league, now);
-                    if (!due || fixtures_cooling) && (!scores_needed || scores_cooling) {
-                        continue;
+                Err(error) => {
+                    for (index, league, run_fixtures, run_scores) in plan {
+                        outcomes.push((
+                            index,
+                            league,
+                            if run_fixtures {
+                                provider::FetchOutcome::failed(error.clone())
+                            } else {
+                                provider::FetchOutcome::default()
+                            },
+                            if run_scores {
+                                provider::FetchOutcome::failed(error.clone())
+                            } else {
+                                provider::FetchOutcome::default()
+                            },
+                            Utc::now(),
+                        ));
                     }
-                    outcomes.push((
-                        index,
-                        league,
-                        if due && !fixtures_cooling {
-                            provider::FetchOutcome::failed(error.clone())
-                        } else {
-                            provider::FetchOutcome::default()
-                        },
-                        if scores_needed && !scores_cooling {
-                            provider::FetchOutcome::failed(error.clone())
-                        } else {
-                            provider::FetchOutcome::default()
-                        },
-                        Utc::now(),
-                    ));
                 }
             }
         }
         let requests = provider::take_request_count();
+        let ran_fetch = !outcomes.is_empty();
+        let mut emit_update = ran_fetch;
         {
             let mut s = snapshot_lock(&state);
             let mut any_response = false;
@@ -702,7 +801,9 @@ async fn poll(app: tauri::AppHandle) {
                 }
                 score_ids.extend(applied.score_ids);
             }
-            refresh::finish(&mut s, any_response);
+            if ran_fetch {
+                refresh::finish(&mut s, any_response);
+            }
             delivery::revalidate(&mut s, &score_ids, Utc::now());
             if any_response {
                 let overflow = delivery::enqueue(&mut s, &score_ids, Utc::now());
@@ -713,18 +814,24 @@ async fn poll(app: tauri::AppHandle) {
                     );
                 }
             }
-            match &s.error {
-                // The same transport failure repeats every cycle; log it once.
-                Some(error) if last_poll_error.as_deref() == Some(error.as_str()) => {}
-                Some(error) => {
-                    eprintln!("MatchRadar: {error}");
-                    append_log(
-                        &state.path.with_file_name("provider.log"),
-                        &format!("{} {}", Utc::now().to_rfc3339(), error),
-                    );
-                    last_poll_error = Some(error.clone());
+            if ran_fetch {
+                match &s.error {
+                    // The same transport failure repeats every cycle; log it once.
+                    Some(error) if last_poll_error.as_deref() == Some(error.as_str()) => {}
+                    Some(error) => {
+                        eprintln!("MatchRadar: {error}");
+                        append_log(
+                            &state.path.with_file_name("provider.log"),
+                            &format!("{} {}", Utc::now().to_rfc3339(), error),
+                        );
+                        last_poll_error = Some(error.clone());
+                    }
+                    None => last_poll_error = None,
                 }
-                None => last_poll_error = None,
+            }
+            if s.refreshing {
+                s.refreshing = false;
+                emit_update = true;
             }
         }
         if force && requests > 0 {
@@ -735,12 +842,16 @@ async fn poll(app: tauri::AppHandle) {
                 &format!("{} {message}", Utc::now().to_rfc3339()),
             );
         }
-        snapshot_lock(&state).refreshing = false;
-        if let Err(e) = persist_periodic(&state) {
-            eprintln!("MatchRadar: {e}");
+        if ran_fetch {
+            if let Err(e) = persist_periodic(&state) {
+                eprintln!("MatchRadar: {e}");
+            }
         }
         state.notification_wake.notify_one();
-        let _ = app.emit("snapshot-updated", ());
+        if emit_update {
+            let _ = app.emit("snapshot-updated", ());
+            update_tray_status(&app);
+        }
         let delay = {
             let s = snapshot_lock(&state);
             let base = scheduling::base_poll_seconds(&s.matches, Utc::now());
@@ -866,16 +977,24 @@ fn show_main_window(window: &tauri::WebviewWindow) {
         eprintln!("MatchRadar window recovery: {error}");
     }
     let _ = window.set_focus();
+    set_tray_visible(window.app_handle(), true);
     let _ = window.app_handle().emit("window-visibility", true);
 }
 
-fn hide_main_window(window: &tauri::WebviewWindow) {
-    let _ = window.hide();
+fn hide_main_window(window: &tauri::WebviewWindow) -> Result<(), String> {
+    window
+        .hide()
+        .map_err(|error| format!("Could not hide the window: {error}"))?;
+    set_tray_visible(window.app_handle(), false);
+    notify_first_hide(window.app_handle());
     let _ = window.app_handle().emit("window-visibility", false);
+    Ok(())
 }
 
 fn hide_window(window: &tauri::Window) {
     let _ = window.hide();
+    set_tray_visible(window.app_handle(), false);
+    notify_first_hide(window.app_handle());
     let _ = window.app_handle().emit("window-visibility", false);
 }
 
@@ -911,7 +1030,7 @@ fn toggle_main_window(app: &tauri::AppHandle) {
         && window.is_visible().unwrap_or(false)
         && !window.is_minimized().unwrap_or(false)
     {
-        hide_main_window(&window);
+        let _ = hide_main_window(&window);
     } else {
         show_main_window(&window);
     }
@@ -1035,6 +1154,7 @@ fn main() {
             cache.seed(&detail_cache);
             app.manage(cache);
             app.manage(results::History::default());
+            app.manage(standings::Cache::default());
             app.manage(notification_navigation::Navigation::default());
             app.manage(State {
                 snapshot: Mutex::new(snapshot),
@@ -1088,15 +1208,22 @@ fn main() {
                     retry_global_shortcut(app.handle().clone(), shortcut),
                 );
             }
-            let show = MenuItem::with_id(app, "show", "Show MatchRadar", true, None::<&str>)?;
-            let hide = MenuItem::with_id(app, "hide", "Hide MatchRadar", true, None::<&str>)?;
+            let toggle_label = if start_in_tray {
+                "Show MatchRadar"
+            } else {
+                "Hide MatchRadar"
+            };
+            let toggle = MenuItem::with_id(app, "toggle", toggle_label, true, None::<&str>)?;
+            let refresh_now = MenuItem::with_id(app, "refresh", "Refresh now", true, None::<&str>)?;
             let settings = MenuItem::with_id(app, "settings", "Settings", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&show, &hide, &settings, &quit])?;
-            let mut tray = TrayIconBuilder::new()
+            let menu = Menu::with_items(app, &[&toggle, &refresh_now, &settings, &quit])?;
+            app.manage(TrayUi { toggle });
+            let initial_tooltip = tray_tooltip_text(&snapshot_lock(&app.state::<State>()));
+            let mut tray = TrayIconBuilder::with_id(TRAY_ID)
                 .menu(&menu)
                 .show_menu_on_left_click(false)
-                .tooltip("MatchRadar")
+                .tooltip(initial_tooltip)
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "quit" => {
                         // Poll results are saved at most every five minutes; flush the
@@ -1106,15 +1233,19 @@ fn main() {
                         }
                         app.exit(0)
                     }
-                    "show" => {
+                    "toggle" => {
                         if let Some(window) = app.get_webview_window("main") {
-                            show_main_window(&window);
+                            if window.is_visible().unwrap_or(false)
+                                && !window.is_minimized().unwrap_or(false)
+                            {
+                                let _ = hide_main_window(&window);
+                            } else {
+                                show_main_window(&window);
+                            }
                         }
                     }
-                    "hide" => {
-                        if let Some(window) = app.get_webview_window("main") {
-                            hide_main_window(&window);
-                        }
+                    "refresh" => {
+                        refresh(app.clone(), app.state::<State>());
                     }
                     "settings" => {
                         if let Some(w) = app.get_webview_window("main") {
@@ -1207,11 +1338,14 @@ fn main() {
             get_snapshot,
             get_match_details,
             results::get_recent_results,
+            standings::get_standings,
             save_settings,
             refresh,
             test_notification,
             get_notification_target,
-            acknowledge_notification_target
+            acknowledge_notification_target,
+            quit_app,
+            hide_to_tray
         ])
         .run(tauri::generate_context!())
         .expect("failed to run MatchRadar");

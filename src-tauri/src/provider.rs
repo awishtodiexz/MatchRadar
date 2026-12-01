@@ -403,6 +403,7 @@ pub fn client() -> Result<reqwest::Client, FetchError> {
     CLIENT
         .get_or_init(|| {
             reqwest::Client::builder()
+                .user_agent(concat!("MatchRadar/", env!("CARGO_PKG_VERSION")))
                 .timeout(StdDuration::from_secs(15))
                 .build()
                 .map_err(|e| FetchError {

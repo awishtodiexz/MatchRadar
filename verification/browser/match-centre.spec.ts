@@ -99,6 +99,7 @@ test('commentary keeps stoppage time in order and key filters keep period marker
   await page.setViewportSize({ width: 320, height: 700 });
   await open(page, finished, summary);
   await page.getByRole('tab', { name: 'Commentary', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Newest first' })).toBeVisible();
   await expect(page.locator('.commentary .event time')).toHaveText([
     "90+6'",
     "90+4'",
@@ -107,18 +108,30 @@ test('commentary keeps stoppage time in order and key filters keep period marker
     "45+2'",
     "23'",
   ]);
+  await page.getByRole('button', { name: 'Newest first' }).click();
+  await expect(page.locator('.commentary .event time')).toHaveText([
+    "23'",
+    "45+2'",
+    "90+1'",
+    "90+3'",
+    "90+4'",
+    "90+6'",
+  ]);
   await expect(page.getByText('Second half ends.', { exact: true })).toBeVisible();
-  await page.getByRole('combobox', { name: 'Commentary event type' }).selectOption('key');
+  await page.getByRole('button', { name: 'Key moments' }).click();
   await expect(page.getByText('Foul in 90+3.', { exact: true })).toHaveCount(0);
-  await expect(page.getByText('Half-time.', { exact: true })).toBeVisible();
+  // The half-time marker states itself in the label, so the redundant body that
+  // repeated it is dropped instead of printing the same words twice.
+  await expect(page.locator('.commentary .event-kind').filter({ hasText: 'Half-time' })).toHaveText('Half-time');
+  await expect(page.getByText('Half-time.', { exact: true })).toHaveCount(0);
   await expect(page.getByText('Second half ends.', { exact: true })).toBeVisible();
   await expect(page.getByText('VAR Decision: Card upgraded Reviewed Player.', { exact: true })).toBeVisible();
-  await page.getByRole('combobox', { name: 'Commentary event type' }).selectOption('cards');
-  await expect(page.getByText(/0 of 6 events/)).toBeVisible();
-  await expect(page.getByText(/No events match this filter/)).toBeVisible();
-  await page.screenshot({ path: info.outputPath('commentary-empty-filter.png'), animations: 'disabled' });
-  await page.getByRole('button', { name: 'Clear filters' }).click();
-  await expect(page.getByText(/6 events/)).toBeVisible();
+  await expect(page.getByRole('option', { name: 'Cards' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'All' }).click();
+  // The unfiltered total lives in the chip label; the "n of m" counter only
+  // appears while a filter hides events.
+  await expect(page.getByRole('button', { name: 'All (6)' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText(/\d+ events/)).toHaveCount(0);
   expect(await page.locator('.detail-body').evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
     true,
   );
@@ -129,7 +142,7 @@ test('statistics name both teams and keep that header while scrolling', async ({
   await page.setViewportSize({ width: 320, height: 460 });
   await open(page, finished, summary);
   await page.getByRole('tab', { name: 'Stats', exact: true }).click();
-  await expect(page.getByText('All statistics · 6 metrics')).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Statistic category' })).toBeVisible();
   await expect(page.locator('.stat-teams')).toContainText(finished.home.short);
   await expect(page.locator('.stat-teams')).toContainText(finished.away.short);
   await expect(page.getByRole('columnheader', { name: finished.home.name })).toBeVisible();

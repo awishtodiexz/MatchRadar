@@ -47,8 +47,8 @@ test('commentary keeps its filter, order, and scroll through Settings, ticker mo
   await page.screenshot({ path: 'verification/artifacts/match-memory-home.png', animations: 'disabled' });
   await card.click();
   await page.getByRole('tab', { name: 'Commentary', exact: true }).click();
-  await page.getByRole('combobox', { name: 'Commentary event type' }).selectOption('goals');
-  await page.getByRole('combobox', { name: 'Commentary order' }).selectOption('oldest');
+  await page.getByRole('button', { name: 'Goals' }).click();
+  await page.getByRole('button', { name: 'Newest first' }).click();
   const body = page.locator('.detail-body');
   await body.evaluate((element) => {
     element.scrollTop = 500;
@@ -60,8 +60,8 @@ test('commentary keeps its filter, order, and scroll through Settings, ticker mo
   );
   await page.getByRole('button', { name: 'Back to match', exact: true }).click();
   await expect(page.getByRole('tab', { name: 'Commentary', exact: true })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('combobox', { name: 'Commentary event type' })).toHaveValue('goals');
-  await expect(page.getByRole('combobox', { name: 'Commentary order' })).toHaveValue('oldest');
+  await expect(page.getByRole('button', { name: 'Goals' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Oldest first' })).toBeVisible();
   await expect(body).toHaveJSProperty('scrollTop', 500);
   await page.getByRole('button', { name: 'Ticker mode' }).click();
   await page.setViewportSize({ width: 320, height: 112 });
@@ -74,8 +74,8 @@ test('commentary keeps its filter, order, and scroll through Settings, ticker mo
   await page.getByRole('button', { name: 'Back to matches', exact: true }).click();
   await expect(card).toBeFocused();
   await card.click();
-  await expect(page.getByRole('combobox', { name: 'Commentary event type' })).toHaveValue('goals');
-  await expect(page.getByRole('combobox', { name: 'Commentary order' })).toHaveValue('oldest');
+  await expect(page.getByRole('button', { name: 'Goals' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Oldest first' })).toBeVisible();
   await expect(body).toHaveJSProperty('scrollTop', 500);
   await body.evaluate((element) => {
     element.scrollTop = 200;
@@ -94,7 +94,6 @@ test('lineup team and scroll survive changing sections and reopening the match',
   await page.getByRole('tab', { name: 'Lineups', exact: true }).click();
   const away = page.getByRole('tab', { name: /Chelsea/ });
   await away.click();
-  await expect(page.locator('.detail-hero')).toBeHidden();
   const body = page.locator('.detail-body');
   await body.evaluate((element) => {
     element.scrollTop = 220;
@@ -108,7 +107,6 @@ test('lineup team and scroll survive changing sections and reopening the match',
   await card.click();
   await expect(page.getByRole('tab', { name: 'Lineups', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(away).toHaveAttribute('aria-selected', 'true');
-  await expect(page.locator('.detail-hero')).toBeHidden();
   await expect(body).toHaveJSProperty('scrollTop', 220);
 });
 
@@ -146,7 +144,7 @@ test('expanded statistics and their category survive leaving the section and reo
   const card = page.getByRole('button', { name: /Match details:.*Arsenal.*Chelsea/ });
   await card.click();
   await page.getByRole('tab', { name: 'Stats', exact: true }).click();
-  await page.getByRole('button', { name: 'Show all 25 statistics', exact: true }).click();
+  await page.getByRole('button', { name: /^All/ }).click();
   const body = page.locator('.detail-body');
   await body.evaluate((element) => {
     element.scrollTop = 400;
@@ -154,16 +152,13 @@ test('expanded statistics and their category survive leaving the section and reo
   await expect(body).toHaveJSProperty('scrollTop', 400);
   await page.getByRole('tab', { name: 'Commentary', exact: true }).click();
   await page.getByRole('tab', { name: 'Stats', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Show key statistics', exact: true })).toHaveAttribute(
-    'aria-expanded',
-    'true',
-  );
+  await expect(page.getByRole('button', { name: /^All/ })).toHaveAttribute('aria-pressed', 'true');
   await expect(body).toHaveJSProperty('scrollTop', 400);
-  await page.getByRole('combobox', { name: 'Statistic group' }).selectOption('Other');
+  await page.getByRole('button', { name: 'Other' }).click();
   await page.getByRole('button', { name: 'Back to matches', exact: true }).click();
   await card.click();
   await expect(page.getByRole('tab', { name: 'Stats', exact: true })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('combobox', { name: 'Statistic group' })).toHaveValue('Other');
+  await expect(page.getByRole('button', { name: 'Other' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('row', { name: /Provider metric 24/ })).toHaveCount(1);
 });
 

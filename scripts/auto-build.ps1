@@ -56,22 +56,30 @@ function Write-Log([string]$Message) {
 # includes uncommitted and untracked (non-ignored) files without touching the
 # real index.
 $sourcePaths = @('src', 'public', 'index.html', 'package.json', 'package-lock.json',
-    'vite.config.ts', 'tailwind.config.js', 'postcss.config.js', 'tsconfig.json',
+    'vite.config.ts', 'tsconfig.json',
     'src-tauri/src', 'src-tauri/capabilities', 'src-tauri/icons', 'src-tauri/build.rs',
     'src-tauri/Cargo.toml', 'src-tauri/Cargo.lock', 'src-tauri/tauri.conf.json')
 function Get-SourceFingerprint {
     $index = Join-Path $stateDir 'fingerprint.index'
     Remove-Item $index -ErrorAction SilentlyContinue
+    Remove-Item "$index.lock" -ErrorAction SilentlyContinue
     $previous = $env:GIT_INDEX_FILE
+    $previousErrorActionPreference = $ErrorActionPreference
     try {
         $env:GIT_INDEX_FILE = $index
         $present = $sourcePaths | Where-Object { Test-Path (Join-Path $root $_) }
+        $ErrorActionPreference = 'Continue'
         git -C $root add -A -- @present 2>$null
-        (git -C $root write-tree).Trim()
+        if ($LASTEXITCODE -ne 0) { throw "git fingerprint add failed (exit $LASTEXITCODE)." }
+        $tree = (git -C $root write-tree).Trim()
+        if ($LASTEXITCODE -ne 0) { throw "git fingerprint write-tree failed (exit $LASTEXITCODE)." }
+        $tree
     }
     finally {
+        $ErrorActionPreference = $previousErrorActionPreference
         $env:GIT_INDEX_FILE = $previous
         Remove-Item $index -ErrorAction SilentlyContinue
+        Remove-Item "$index.lock" -ErrorAction SilentlyContinue
     }
 }
 

@@ -43,7 +43,7 @@ describe('local fixture dates', () => {
     expect(groups[0].matches.map((m) => m.id)).toEqual(['morning', 'evening']);
     expect(groups[1].matches[0].id).toBe('later');
   });
-  it('prioritizes favorites within the same day and keeps live matches first', () => {
+  it('preserves chronological order within the same day and keeps live matches first', () => {
     const live = { ...fixture('live', 28, 12), status: 'live' as const };
     const groups = groupFixtures(
       [fixture('early', 29, 9), fixture('followed', 29, 20, true), live],
@@ -51,8 +51,8 @@ describe('local fixture dates', () => {
       new Date(2026, 9, 28),
     );
     expect(groups[0].label).toBe('LIVE NOW');
-    expect(groups[1].label).toBe('TOMORROW');
-    expect(groups[1].matches.map((m) => m.id)).toEqual(['followed', 'early']);
+    expect(groups[1].label).toMatch(/^Tomorrow · /);
+    expect(groups[1].matches.map((m) => m.id)).toEqual(['early', 'followed']);
   });
   it('handles local midnight and month boundaries', () => {
     const groups = groupFixtures(
@@ -60,12 +60,12 @@ describe('local fixture dates', () => {
       [],
       new Date(2026, 9, 31, 23, 59),
     );
-    expect(groups.map((g) => g.label)).toEqual(['TODAY', 'TOMORROW']);
+    expect(groups.map((g) => g.label)).toEqual(['Today · Saturday, Oct 31', 'Tomorrow · Sunday, Nov 1']);
   });
   it('keeps a fixture with a damaged kickoff visible instead of throwing', () => {
     const broken: Match = { ...fixture('broken', 29, 12), kickoff: 'not-a-date' };
     const groups = groupFixtures([broken, fixture('good', 29, 15)], [], new Date(2026, 9, 28, 12));
-    expect(groups.map((g) => g.label)).toEqual(['TOMORROW', 'DATE UNAVAILABLE']);
+    expect(groups.map((g) => g.label)).toEqual(['Tomorrow · Thursday, Oct 29', 'DATE UNAVAILABLE']);
     expect(groups[1].matches.map((m) => m.id)).toEqual(['broken']);
   });
   it('orders results newest first, including within a day, with unknown dates last', () => {
