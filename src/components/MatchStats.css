@@ -34,6 +34,16 @@
     margin: -3px -5px -3px 0;
     padding: 0;
   }
+  .stats-view .stat-teams {
+    container-type: scroll-state;
+  }
+  .stats-view .stat-teams::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+  }
   .stats-view .stat-explanation {
     grid-column: 1/-1;
   }
@@ -64,8 +74,14 @@
     top: var(--tabs-height);
     padding-top: 4px;
     padding-bottom: 5px;
-    background: rgb(var(--panel-rgb));
+    background: var(--chrome-bg);
     border-bottom-color: var(--border);
+  }
+  @container scroll-state(stuck: top) {
+    .stats-view .stat-teams::before {
+      background: var(--sticky-chrome-bg);
+      backdrop-filter: blur(14px);
+    }
   }
   .stats-view .stat-teams .stat-team-home {
     color: var(--accent);

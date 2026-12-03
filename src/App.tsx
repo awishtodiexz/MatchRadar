@@ -858,7 +858,7 @@ export default function App() {
       : matches.length
         ? list?.querySelector<HTMLElement>('.match-open')
         : !feedUnavailable && !listError
-          ? list?.querySelector<HTMLElement>('.centre-tabs button[aria-pressed="true"]')
+          ? root.current?.querySelector<HTMLElement>('.fixture-tabs button[aria-pressed="true"]')
           : null;
     target?.focus({ preventScroll: true });
   }, [
@@ -1149,8 +1149,8 @@ export default function App() {
           }}
         />
       ) : (
-        <div className={'match-list' + (matches.length >= 80 ? ' is-dense' : '')}>
-          <nav className="centre-tabs" aria-label="Fixture views">
+        <>
+          <nav className="centre-tabs fixture-tabs" aria-label="Fixture views">
             {VIEWS.map((name) => {
               const count = viewCounts[name];
               const showLiveDot = name === 'Live' && confirmedLive;
@@ -1178,311 +1178,315 @@ export default function App() {
               );
             })}
           </nav>
-          {!tableView && (
-            <div className="filter-strip">
-              <CompetitionPicker
-                value={competitionView}
-                onChange={(value) => void save({ competitionView: value })}
-                disabled={!settings}
-                compact
-              />
-              <label className="match-search">
-                <Search size={13} aria-hidden="true" />
-                <input
-                  ref={matchSearchRef}
-                  type="search"
-                  aria-label="Search matches"
-                  title="Filter rows and tab counts by club, code or competition"
-                  placeholder="Filter clubs…"
-                  value={matchQuery}
-                  onChange={(event) => setMatchQuery(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Escape') {
-                      event.preventDefault();
-                      event.stopPropagation();
-                      if (matchQuery) setMatchQuery('');
-                      else matchSearchRef.current?.blur();
-                    }
-                  }}
+          <div className={'match-list' + (matches.length >= 80 ? ' is-dense' : '')}>
+            {!tableView && (
+              <div className="filter-strip">
+                <CompetitionPicker
+                  value={competitionView}
+                  onChange={(value) => void save({ competitionView: value })}
+                  disabled={!settings}
+                  compact
                 />
-                {!matchQuery && (
-                  <kbd className="search-shortcut" aria-hidden="true">
-                    /
-                  </kbd>
-                )}
-              </label>
-              <button
-                className="following-filter"
-                aria-label="Following only"
-                title="Show only followed clubs in rows and tab counts"
-                aria-pressed={!!settings?.followedOnly}
-                disabled={!settings}
-                onClick={() => void save({ followedOnly: !settings?.followedOnly })}
-              >
-                <Star size={12} fill={settings?.followedOnly ? 'currentColor' : 'none'} aria-hidden="true" />
-                <span className="following-label">Following</span>
-              </button>
-            </div>
-          )}
-          {showOnboarding && (
-            <OnboardingCard
-              settings={settings}
-              saving={savingOnboarding}
-              onComplete={async (patch, trigger) => {
-                setSavingOnboarding(true);
-                const saved = await save(patch);
-                setSavingOnboarding(false);
-                if (!saved) return;
-                requestAnimationFrame(() => {
-                  if (document.activeElement === trigger || document.activeElement === document.body) {
-                    matchSearchRef.current?.focus();
-                  }
-                });
-              }}
-            />
-          )}
-          {tableView ? (
-            <StandingsTable
-              tableLeague={activeTableLeague}
-              onSelectLeague={setTableLeagueChoice}
-              matches={standingsMatches}
-              table={standings.data}
-              loading={standings.loading}
-              error={standings.error}
-              onRetry={retryStandings}
-              settings={settings}
-              onToggleFollow={toggleFollowTeam}
-              onOpenMatch={openMatch}
-              expandedId={tableExpandedClub?.league === activeTableLeague ? tableExpandedClub.id : null}
-              onToggleExpanded={(id) =>
-                setTableExpandedClub((current) =>
-                  current?.league === activeTableLeague && current.id === id ? null : { league: activeTableLeague, id },
-                )
-              }
-            />
-          ) : (
-            <>
-              {listError && !!matches.length && (
-                <div className="offline-banner" role="status" title={listError}>
-                  <span>
-                    {historyView
-                      ? 'Results update failed · cached results retained'
-                      : viewStatus.partial
-                        ? 'Partial update · some data may be stale'
-                        : 'Update failed · saved data is unchanged'}
-                  </span>
-                  <button onClick={retryFeed} disabled={historyView ? recent.loading : busy}>
-                    Retry
-                  </button>
-                </div>
-              )}
-              {waiting ? (
-                <div className="skeletons" role="status" aria-label="Loading fixtures">
-                  <div />
-                  <div />
-                  <div />
-                </div>
-              ) : !matches.length ? (
-                <div
-                  className={'empty' + (feedUnavailable || listError ? ' is-warning' : '')}
-                  role={feedUnavailable ? 'alert' : undefined}
-                >
-                  <Radio size={25} />
-                  <h2>{emptyTitle}</h2>
-                  {emptyMessage && <p>{emptyMessage}</p>}
-                  {settings && upNextMatches.length > 0 && (
-                    <div className="empty-up-next">
-                      <h3>Up next</h3>
-                      <div className="empty-up-next-matches">
-                        {upNextLeagues.map((leagueGroup) => (
-                          <div className="empty-up-next-league" key={leagueGroup.league ?? 'default'}>
-                            {competitionView === 'both' && (
-                              <div className="competition-group-title">
-                                <span>
-                                  <CompetitionMark league={leagueGroup.league} />
-                                  {competitionName(leagueGroup.league)}
-                                </span>
-                              </div>
-                            )}
-                            {groupKickoffClusters(leagueGroup.matches).map((cluster) => (
-                              <div
-                                className={'kickoff-cluster' + (cluster.matches.length > 1 ? ' is-shared' : '')}
-                                data-kickoff-cluster={cluster.key}
-                                role="group"
-                                aria-label={
-                                  cluster.kickoff
-                                    ? `${relativeDay(cluster.kickoff, now)}, kick-off ${timeLabel(cluster.kickoff)}, ${cluster.matches.length} ${cluster.matches.length === 1 ? 'match' : 'matches'}`
-                                    : undefined
-                                }
-                                key={cluster.key}
-                              >
-                                {cluster.kickoff && (
-                                  <div className="kickoff-head" aria-hidden="true">
-                                    <ScheduledKickoffTime
-                                      kickoff={cluster.kickoff}
-                                      now={now}
-                                      showCompetition={false}
-                                      league={cluster.matches[0].league}
-                                    />
-                                    <small>{relativeDay(cluster.kickoff, now)}</small>
-                                  </div>
-                                )}
-                                <div className="kickoff-cluster-matches">
-                                  {cluster.matches.map((match) => (
-                                    <MatchCard
-                                      key={match.id}
-                                      match={match}
-                                      settings={settings}
-                                      now={now}
-                                      onOpen={openMatch}
-                                      onWatch={watchInTicker}
-                                      showCompetition={false}
-                                      showClock={!cluster.kickoff}
-                                    />
-                                  ))}
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        ))}
-                      </div>
-                      <button
-                        type="button"
-                        className="text-button empty-upcoming-link"
-                        onClick={() => selectMatchView('Upcoming')}
-                      >
-                        View all upcoming →
-                      </button>
-                    </div>
+                <label className="match-search">
+                  <Search size={13} aria-hidden="true" />
+                  <input
+                    ref={matchSearchRef}
+                    type="search"
+                    aria-label="Search matches"
+                    title="Filter rows and tab counts by club, code or competition"
+                    placeholder="Filter clubs…"
+                    value={matchQuery}
+                    onChange={(event) => setMatchQuery(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Escape') {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        if (matchQuery) setMatchQuery('');
+                        else matchSearchRef.current?.blur();
+                      }
+                    }}
+                  />
+                  {!matchQuery && (
+                    <kbd className="search-shortcut" aria-hidden="true">
+                      /
+                    </kbd>
                   )}
-                  {emptyAction === 'clear-search' ? (
-                    <button className="outline-button" onClick={showAllMatches}>
-                      Clear search
-                    </button>
-                  ) : emptyAction === 'show' ? (
-                    <button className="outline-button" onClick={showAllMatches}>
-                      Show all matches
-                    </button>
-                  ) : emptyAction === 'retry' ? (
-                    <button
-                      className="outline-button"
-                      onClick={retryFeed}
-                      disabled={historyView ? recent.loading : busy}
-                    >
-                      <RefreshCw size={14} />
+                </label>
+                <button
+                  className="following-filter"
+                  aria-label="Following only"
+                  title="Show only followed clubs in rows and tab counts"
+                  aria-pressed={!!settings?.followedOnly}
+                  disabled={!settings}
+                  onClick={() => void save({ followedOnly: !settings?.followedOnly })}
+                >
+                  <Star size={12} fill={settings?.followedOnly ? 'currentColor' : 'none'} aria-hidden="true" />
+                  <span className="following-label">Following</span>
+                </button>
+              </div>
+            )}
+            {showOnboarding && (
+              <OnboardingCard
+                settings={settings}
+                saving={savingOnboarding}
+                onComplete={async (patch, trigger) => {
+                  setSavingOnboarding(true);
+                  const saved = await save(patch);
+                  setSavingOnboarding(false);
+                  if (!saved) return;
+                  requestAnimationFrame(() => {
+                    if (document.activeElement === trigger || document.activeElement === document.body) {
+                      matchSearchRef.current?.focus();
+                    }
+                  });
+                }}
+              />
+            )}
+            {tableView ? (
+              <StandingsTable
+                tableLeague={activeTableLeague}
+                onSelectLeague={setTableLeagueChoice}
+                matches={standingsMatches}
+                table={standings.data}
+                loading={standings.loading}
+                error={standings.error}
+                onRetry={retryStandings}
+                settings={settings}
+                onToggleFollow={toggleFollowTeam}
+                onOpenMatch={openMatch}
+                expandedId={tableExpandedClub?.league === activeTableLeague ? tableExpandedClub.id : null}
+                onToggleExpanded={(id) =>
+                  setTableExpandedClub((current) =>
+                    current?.league === activeTableLeague && current.id === id
+                      ? null
+                      : { league: activeTableLeague, id },
+                  )
+                }
+              />
+            ) : (
+              <>
+                {listError && !!matches.length && (
+                  <div className="offline-banner" role="status" title={listError}>
+                    <span>
+                      {historyView
+                        ? 'Results update failed · cached results retained'
+                        : viewStatus.partial
+                          ? 'Partial update · some data may be stale'
+                          : 'Update failed · saved data is unchanged'}
+                    </span>
+                    <button onClick={retryFeed} disabled={historyView ? recent.loading : busy}>
                       Retry
                     </button>
-                  ) : null}
-                </div>
-              ) : (
-                settings &&
-                groups.map(({ key, label, matches: items, kickoffClusters, leagues }, groupIndex) => {
-                  const showResultsDivider =
-                    matchView === 'All' &&
-                    key.startsWith('completed-') &&
-                    groupIndex > 0 &&
-                    !groups[groupIndex - 1].key.startsWith('completed-');
-                  return (
-                    <Fragment key={key}>
-                      {showResultsDivider && (
-                        <div className="list-section-divider" role="separator" aria-label="Previous results">
-                          <span>Previous results</span>
-                        </div>
-                      )}
-                      <section aria-labelledby={'date-group-' + key}>
-                        <h2
-                          id={'date-group-' + key}
-                          className={
-                            'group-title ' + (key === 'live' && items.some((m) => !m.scoreStale) ? 'live-group' : '')
-                          }
-                        >
-                          <span>{label}</span>
-                          <span>
-                            {items.length} {items.length === 1 ? 'match' : 'matches'}
-                          </span>
-                        </h2>
-                        {(() => {
-                          const card = (match: Match, showCompetition: boolean, showClock = true) => (
-                            <MatchCard
-                              key={match.id}
-                              match={match}
-                              settings={settings}
-                              now={match.status === 'scheduled' ? now : undefined}
-                              onOpen={openMatch}
-                              onWatch={watchInTicker}
-                              showCompetition={showCompetition}
-                              showClock={showClock}
-                              scoreChange={
-                                scoreChanges[match.id] && now.getTime() - scoreChanges[match.id].at < SCORE_CHANGE_MS
-                                  ? scoreChanges[match.id]
-                                  : undefined
-                              }
-                            />
-                          );
-                          const renderClusters = (
-                            clusterItems: Match[],
-                            showCompetition: boolean,
-                            clusters = groupKickoffClusters(clusterItems),
-                          ) =>
-                            clusters.map((cluster) => {
-                              if (!cluster.kickoff)
-                                return (
-                                  <Fragment key={cluster.key}>
-                                    {cluster.matches.map((match) => card(match, showCompetition))}
-                                  </Fragment>
-                                );
-                              return (
+                  </div>
+                )}
+                {waiting ? (
+                  <div className="skeletons" role="status" aria-label="Loading fixtures">
+                    <div />
+                    <div />
+                    <div />
+                  </div>
+                ) : !matches.length ? (
+                  <div
+                    className={'empty' + (feedUnavailable || listError ? ' is-warning' : '')}
+                    role={feedUnavailable ? 'alert' : undefined}
+                  >
+                    <Radio size={25} />
+                    <h2>{emptyTitle}</h2>
+                    {emptyMessage && <p>{emptyMessage}</p>}
+                    {settings && upNextMatches.length > 0 && (
+                      <div className="empty-up-next">
+                        <h3>Up next</h3>
+                        <div className="empty-up-next-matches">
+                          {upNextLeagues.map((leagueGroup) => (
+                            <div className="empty-up-next-league" key={leagueGroup.league ?? 'default'}>
+                              {competitionView === 'both' && (
+                                <div className="competition-group-title">
+                                  <span>
+                                    <CompetitionMark league={leagueGroup.league} />
+                                    {competitionName(leagueGroup.league)}
+                                  </span>
+                                </div>
+                              )}
+                              {groupKickoffClusters(leagueGroup.matches).map((cluster) => (
                                 <div
                                   className={'kickoff-cluster' + (cluster.matches.length > 1 ? ' is-shared' : '')}
                                   data-kickoff-cluster={cluster.key}
                                   role="group"
-                                  aria-label={`Kick-off ${timeLabel(cluster.kickoff)}, ${cluster.matches.length} ${cluster.matches.length === 1 ? 'match' : 'matches'}`}
+                                  aria-label={
+                                    cluster.kickoff
+                                      ? `${relativeDay(cluster.kickoff, now)}, kick-off ${timeLabel(cluster.kickoff)}, ${cluster.matches.length} ${cluster.matches.length === 1 ? 'match' : 'matches'}`
+                                      : undefined
+                                  }
                                   key={cluster.key}
                                 >
-                                  <div className="kickoff-head" aria-hidden="true">
-                                    <ScheduledKickoffTime
-                                      kickoff={cluster.kickoff}
-                                      now={now}
-                                      showCompetition={showCompetition}
-                                      league={cluster.matches[0].league}
-                                    />
-                                  </div>
+                                  {cluster.kickoff && (
+                                    <div className="kickoff-head" aria-hidden="true">
+                                      <ScheduledKickoffTime
+                                        kickoff={cluster.kickoff}
+                                        now={now}
+                                        showCompetition={false}
+                                        league={cluster.matches[0].league}
+                                      />
+                                      <small>{relativeDay(cluster.kickoff, now)}</small>
+                                    </div>
+                                  )}
                                   <div className="kickoff-cluster-matches">
-                                    {cluster.matches.map((match) => card(match, showCompetition, false))}
+                                    {cluster.matches.map((match) => (
+                                      <MatchCard
+                                        key={match.id}
+                                        match={match}
+                                        settings={settings}
+                                        now={now}
+                                        onOpen={openMatch}
+                                        onWatch={watchInTicker}
+                                        showCompetition={false}
+                                        showClock={!cluster.kickoff}
+                                      />
+                                    ))}
                                   </div>
                                 </div>
-                              );
-                            });
-                          if (!leagues.length) {
-                            return renderClusters(items, false, kickoffClusters);
-                          }
-                          return leagues.map((leagueGroup) => (
-                            <section className="competition-group" key={leagueGroup.league}>
-                              <h3 className="competition-group-title">
-                                <span>
-                                  <CompetitionMark league={leagueGroup.league} />
-                                  {competitionName(leagueGroup.league)}
-                                </span>
-                                {leagues.length > 1 && (
+                              ))}
+                            </div>
+                          ))}
+                        </div>
+                        <button
+                          type="button"
+                          className="text-button empty-upcoming-link"
+                          onClick={() => selectMatchView('Upcoming')}
+                        >
+                          View all upcoming →
+                        </button>
+                      </div>
+                    )}
+                    {emptyAction === 'clear-search' ? (
+                      <button className="outline-button" onClick={showAllMatches}>
+                        Clear search
+                      </button>
+                    ) : emptyAction === 'show' ? (
+                      <button className="outline-button" onClick={showAllMatches}>
+                        Show all matches
+                      </button>
+                    ) : emptyAction === 'retry' ? (
+                      <button
+                        className="outline-button"
+                        onClick={retryFeed}
+                        disabled={historyView ? recent.loading : busy}
+                      >
+                        <RefreshCw size={14} />
+                        Retry
+                      </button>
+                    ) : null}
+                  </div>
+                ) : (
+                  settings &&
+                  groups.map(({ key, label, matches: items, kickoffClusters, leagues }, groupIndex) => {
+                    const showResultsDivider =
+                      matchView === 'All' &&
+                      key.startsWith('completed-') &&
+                      groupIndex > 0 &&
+                      !groups[groupIndex - 1].key.startsWith('completed-');
+                    return (
+                      <Fragment key={key}>
+                        {showResultsDivider && (
+                          <div className="list-section-divider" role="separator" aria-label="Previous results">
+                            <span>Previous results</span>
+                          </div>
+                        )}
+                        <section aria-labelledby={'date-group-' + key}>
+                          <h2
+                            id={'date-group-' + key}
+                            className={
+                              'group-title ' + (key === 'live' && items.some((m) => !m.scoreStale) ? 'live-group' : '')
+                            }
+                          >
+                            <span>{label}</span>
+                            <span>
+                              {items.length} {items.length === 1 ? 'match' : 'matches'}
+                            </span>
+                          </h2>
+                          {(() => {
+                            const card = (match: Match, showCompetition: boolean, showClock = true) => (
+                              <MatchCard
+                                key={match.id}
+                                match={match}
+                                settings={settings}
+                                now={match.status === 'scheduled' ? now : undefined}
+                                onOpen={openMatch}
+                                onWatch={watchInTicker}
+                                showCompetition={showCompetition}
+                                showClock={showClock}
+                                scoreChange={
+                                  scoreChanges[match.id] && now.getTime() - scoreChanges[match.id].at < SCORE_CHANGE_MS
+                                    ? scoreChanges[match.id]
+                                    : undefined
+                                }
+                              />
+                            );
+                            const renderClusters = (
+                              clusterItems: Match[],
+                              showCompetition: boolean,
+                              clusters = groupKickoffClusters(clusterItems),
+                            ) =>
+                              clusters.map((cluster) => {
+                                if (!cluster.kickoff)
+                                  return (
+                                    <Fragment key={cluster.key}>
+                                      {cluster.matches.map((match) => card(match, showCompetition))}
+                                    </Fragment>
+                                  );
+                                return (
+                                  <div
+                                    className={'kickoff-cluster' + (cluster.matches.length > 1 ? ' is-shared' : '')}
+                                    data-kickoff-cluster={cluster.key}
+                                    role="group"
+                                    aria-label={`Kick-off ${timeLabel(cluster.kickoff)}, ${cluster.matches.length} ${cluster.matches.length === 1 ? 'match' : 'matches'}`}
+                                    key={cluster.key}
+                                  >
+                                    <div className="kickoff-head" aria-hidden="true">
+                                      <ScheduledKickoffTime
+                                        kickoff={cluster.kickoff}
+                                        now={now}
+                                        showCompetition={showCompetition}
+                                        league={cluster.matches[0].league}
+                                      />
+                                    </div>
+                                    <div className="kickoff-cluster-matches">
+                                      {cluster.matches.map((match) => card(match, showCompetition, false))}
+                                    </div>
+                                  </div>
+                                );
+                              });
+                            if (!leagues.length) {
+                              return renderClusters(items, false, kickoffClusters);
+                            }
+                            return leagues.map((leagueGroup) => (
+                              <section className="competition-group" key={leagueGroup.league}>
+                                <h3 className="competition-group-title">
                                   <span>
-                                    {leagueGroup.matches.length}{' '}
-                                    {leagueGroup.matches.length === 1 ? 'match' : 'matches'}
+                                    <CompetitionMark league={leagueGroup.league} />
+                                    {competitionName(leagueGroup.league)}
                                   </span>
-                                )}
-                              </h3>
-                              {renderClusters(leagueGroup.matches, false)}
-                            </section>
-                          ));
-                        })()}
-                      </section>
-                    </Fragment>
-                  );
-                })
-              )}
-              {listComplete && <p className="list-end">{listEndLabel}</p>}
-            </>
-          )}
-        </div>
+                                  {leagues.length > 1 && (
+                                    <span>
+                                      {leagueGroup.matches.length}{' '}
+                                      {leagueGroup.matches.length === 1 ? 'match' : 'matches'}
+                                    </span>
+                                  )}
+                                </h3>
+                                {renderClusters(leagueGroup.matches, false)}
+                              </section>
+                            ));
+                          })()}
+                        </section>
+                      </Fragment>
+                    );
+                  })
+                )}
+                {listComplete && <p className="list-end">{listEndLabel}</p>}
+              </>
+            )}
+          </div>
+        </>
       )}
       {error && !feedUnavailable && (
         <div className="error-banner" role="alert">

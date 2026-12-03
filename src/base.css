@@ -229,6 +229,7 @@ select option {
 .header,
 .summary,
 .subhead,
+.fixture-tabs,
 .settings-tabs,
 .detail-route,
 footer,
@@ -372,7 +373,16 @@ footer,
 .match-list > section > .group-title {
   position: sticky;
   z-index: 4;
+  container-type: scroll-state;
   border-bottom: 1px solid var(--border-strong);
+}
+.match-list > section > .group-title::before,
+.match-centre > .centre-tabs::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
 }
 .group-title span:last-child,
 .team-group-title > span {
@@ -544,13 +554,8 @@ footer,
 .settings-tabs button:hover {
   color: var(--text);
 }
-.match-list > .centre-tabs {
-  position: sticky;
-  top: 0;
-  z-index: 5;
-  background: rgb(var(--panel-rgb));
-  /* The buttons keep 4px of room inside the bar so their focus ring is not
-     clipped by the scroller's top edge while the bar is stuck. */
+.fixture-tabs {
+  /* Keep 4px of room at the top so the button focus ring is not clipped. */
   padding-top: 4px;
 }
 .lineup-tab {
@@ -902,7 +907,7 @@ footer,
   position: sticky;
   top: 0;
   z-index: 10;
-  background: var(--surface-solid);
+  container-type: scroll-state;
 }
 .centre-panel:focus-visible,
 .settings-body:focus-visible {
@@ -2285,7 +2290,7 @@ footer {
 
 /* fixture list: tabs, density, collapsing header */
 /* Size the list tabs to their labels: equal widths overflowed once counts were added. */
-.match-list > .centre-tabs button {
+.fixture-tabs button {
   flex: 1 1 auto;
   padding-left: 4px;
   padding-right: 4px;

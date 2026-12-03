@@ -265,6 +265,58 @@ pub(crate) fn resize(window: &tauri::WebviewWindow, size: ExpandedSize) -> Resul
         .set_size(tauri::LogicalSize::new(size.width, size.height))
         .map_err(|e| format!("Resize widget: {e}"))
 }
+
+/// Request Windows 11 native 8px rounded corners (`DWMWCP_ROUND`) and disable
+/// the duplicate DWM border stroke so the frameless transparent window's native
+/// corner mask and shadow align pixel-for-pixel with `.shell`'s CSS border.
+/// On Windows 10 or non-Windows platforms, unsupported attributes are ignored.
+#[cfg(target_os = "windows")]
+pub(crate) fn apply_native_frame(window: &tauri::WebviewWindow) {
+    use std::ffi::c_void;
+
+    const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
+    const DWMWA_BORDER_COLOR: u32 = 34;
+    const DWMWCP_ROUND: u32 = 2;
+    const DWMWA_COLOR_NONE: u32 = 0xFFFFFFFE;
+
+    #[link(name = "dwmapi")]
+    extern "system" {
+        fn DwmSetWindowAttribute(
+            hwnd: *mut c_void,
+            dw_attribute: u32,
+            pv_attribute: *const c_void,
+            cb_attribute: u32,
+        ) -> i32;
+    }
+
+    let Ok(hwnd) = window.hwnd() else {
+        return;
+    };
+    if hwnd.0.is_null() {
+        return;
+    }
+    let preference = DWMWCP_ROUND;
+    let border_color = DWMWA_COLOR_NONE;
+    // SAFETY: `hwnd.0` is a valid non-null top-level HWND owned by the Tauri
+    // window, and each pointer references an aligned `u32` matching `cb_attribute`.
+    unsafe {
+        let _ = DwmSetWindowAttribute(
+            hwnd.0,
+            DWMWA_WINDOW_CORNER_PREFERENCE,
+            (&preference as *const u32).cast(),
+            std::mem::size_of::<u32>() as u32,
+        );
+        let _ = DwmSetWindowAttribute(
+            hwnd.0,
+            DWMWA_BORDER_COLOR,
+            (&border_color as *const u32).cast(),
+            std::mem::size_of::<u32>() as u32,
+        );
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn apply_native_frame(_window: &tauri::WebviewWindow) {}
 pub(crate) fn rollback_window(
     window: &tauri::WebviewWindow,
     settings: &Settings,

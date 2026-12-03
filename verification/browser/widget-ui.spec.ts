@@ -89,7 +89,7 @@ test('finished scores use the space freed by the alert control', async ({ page }
 test('fixture tab positions stay fixed when counts gain digits', async ({ page }) => {
   await open(page);
   const positions = () =>
-    page.locator('.match-list .centre-tabs button').evaluateAll((buttons) =>
+    page.locator('.fixture-tabs button').evaluateAll((buttons) =>
       buttons.map((button) => {
         const rect = button.getBoundingClientRect();
         return { left: rect.left, width: rect.width };

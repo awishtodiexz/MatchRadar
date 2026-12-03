@@ -2,6 +2,13 @@
 
 All notable changes to MatchRadar are documented here. This project follows semantic versioning.
 
+## [1.1.2] - 2026-12-03
+
+### Fixed
+
+- Align frameless widget corners with native Windows 11 8px rounded corners (`DWMWCP_ROUND`) and suppress the duplicate DWM border stroke (#21).
+- Blend header, fixture tabs, filter strip, date/kickoff group headings, Match Centre bars, and footer seamlessly with the panel opacity setting while keeping stuck scroll headers frosted and legible (#21).
+
 ## [1.1.1] - 2026-12-03
 
 ### Fixed

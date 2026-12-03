@@ -50,12 +50,23 @@ it.each([
   ['totalShots', '0', '0', '0%', '0%'],
   ['totalShots', '0', '4', '0%', '100%'],
   ['totalShots', '21', '13', '61.76%', '38.24%'],
+  ['yellowCards', '1', '3', '25%', '75%'],
+  ['redCards', '0', '1', '0%', '100%'],
   ['passPct', '84.8%', '83.4%', '84.8%', '83.4%'],
   ['passPct', '0%', '10%', '0%', '10%'],
 ])('normalizes %s comparison bars for %s against %s', (name, home, away, homeWidth, awayWidth) => {
   const { container } = renderStats(pair(name, home, away));
   expect(container.querySelector<HTMLElement>('.bar-home')?.style.width).toBe(homeWidth);
   expect(container.querySelector<HTMLElement>('.bar-away')?.style.width).toBe(awayWidth);
+});
+
+it('shows red cards in Key when a card was issued and keeps 0-0 in Discipline', () => {
+  renderStats([...pair('yellowCards', '2', '1'), ...pair('redCards', '0', '0'), ...pair('totalShots', '9', '6')]);
+  expect(screen.getByRole('row', { name: /Yellow cards/ })).toBeTruthy();
+  expect(screen.queryByRole('row', { name: /Red cards/ })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Discipline' }));
+  const redRow = screen.getByRole('row', { name: /Red cards/ });
+  expect(redRow.querySelector('.comparison-bar')).toBeTruthy();
 });
 
 it('does not invent a comparison when either side is missing or negative', () => {

@@ -35,8 +35,8 @@ use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut,
 use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_window_state::{StateFlags, WindowExt};
 use window::{
-    dpi_repair_target, ensure_visible, logical_size, logical_size_unbounded, resize,
-    restore_target, rollback_window,
+    apply_native_frame, dpi_repair_target, ensure_visible, logical_size, logical_size_unbounded,
+    resize, restore_target, rollback_window,
 };
 
 struct State {
@@ -1105,6 +1105,7 @@ fn main() {
             let start_hidden = snapshot.settings.start_hidden;
             let start_in_tray = starts_in_tray(launched_hidden, start_hidden);
             if let Some(window) = app.get_webview_window("main") {
+                apply_native_frame(&window);
                 // The configured window is created hidden. Restore only placement and
                 // size: a widget must never reopen from an old maximized/fullscreen
                 // state (it would fight compact sizing), and visibility is decided

@@ -549,6 +549,8 @@
     position: sticky;
     top: var(--tabs-height);
     z-index: 5;
+    container-type: scroll-state;
+    overflow: hidden;
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 3px;
@@ -556,7 +558,20 @@
     padding: 2px;
     border: 1px solid var(--border);
     border-radius: var(--radius-control);
-    background: rgb(var(--panel-rgb));
+    background: var(--band-bg);
+  }
+  .lineups .lineup-tabs::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+  }
+  @container scroll-state(stuck: top) {
+    .lineups .lineup-tabs::before {
+      background: var(--sticky-chrome-bg);
+      backdrop-filter: blur(14px);
+    }
   }
 
   .lineups .lineup-tab {

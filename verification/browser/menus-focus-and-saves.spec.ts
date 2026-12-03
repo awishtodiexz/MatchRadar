@@ -22,23 +22,48 @@ test('bottom fixture alert menu stays inside the minimum viewport', async ({ pag
   await expect(menu.getByRole('button', { name: 'Muted', exact: true })).toBeInViewport();
 });
 
-test('minimum viewport retains opaque sticky navigation and canonical live count', async ({ page }) => {
+test('minimum viewport keeps pinned navigation, frosted sticky headers, and native corner radius', async ({ page }) => {
   const tabs = page.getByRole('navigation', { name: 'Fixture views' });
   await expect(tabs.getByRole('button', { name: 'Live' })).toHaveAttribute('title', /^4 matches(?: · |$)/);
   await expect(page.locator('.hero')).toHaveCount(0);
+  await expect(page.locator('.shell')).toHaveCSS('border-radius', '8px');
+
+  const tabsBefore = await tabs.boundingBox();
   const list = page.locator('.match-list');
+  const heading = page.locator('.match-list > section > .group-title').first();
+  const restStyles = await page.evaluate(() => {
+    const shellTabs = document.querySelector('.fixture-tabs')!;
+    const groupTitle = document.querySelector('.match-list > section > .group-title')!;
+    const header = document.querySelector('.header')!;
+    const footer = document.querySelector('footer')!;
+    return {
+      tabsBg: getComputedStyle(shellTabs).backgroundColor,
+      groupBg: getComputedStyle(groupTitle).backgroundColor,
+      groupJustify: getComputedStyle(groupTitle).justifyContent,
+      headerBg: getComputedStyle(header).backgroundColor,
+      footerBg: getComputedStyle(footer).backgroundColor,
+      stuckBeforeBg: getComputedStyle(groupTitle, '::before').backgroundColor,
+    };
+  });
+  expect(restStyles.groupJustify).toBe('space-between');
+  // Unstuck headers and chrome blend with the panel opacity rather than painting solid rgb() bars.
+  expect(restStyles.tabsBg).toMatch(/^rgba\(/);
+  expect(restStyles.groupBg).toMatch(/^rgba\(/);
+  expect(restStyles.headerBg).toMatch(/^rgba\(/);
+  expect(restStyles.footerBg).toMatch(/^rgba\(/);
+  expect(restStyles.stuckBeforeBg).toBe('rgba(0, 0, 0, 0)');
+
   await list.evaluate((element) => {
     element.scrollTop = 100;
   });
-  const heading = page.locator('.match-list > section > .group-title').first();
-  for (const element of [tabs, heading]) {
-    const style = await element.evaluate((node) => ({
-      position: getComputedStyle(node).position,
-      background: getComputedStyle(node).backgroundColor,
-    }));
-    expect(style.position).toBe('sticky');
-    expect(style.background).toMatch(/^rgb\(/);
-  }
+  const tabsAfter = await tabs.boundingBox();
+  expect(tabsAfter?.y).toBe(tabsBefore?.y);
+  const stuckStyle = await heading.evaluate((node) => ({
+    position: getComputedStyle(node).position,
+    beforeBg: getComputedStyle(node, '::before').backgroundColor,
+  }));
+  expect(stuckStyle.position).toBe('sticky');
+  expect(stuckStyle.beforeBg).not.toBe('rgba(0, 0, 0, 0)');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 
@@ -112,20 +137,21 @@ test('a successful queued alert save reports its own outcome after an earlier fa
 });
 
 test('Following selection rolls back when its preference cannot be saved', async ({ page }) => {
-  const tabs = page.locator('.match-list');
+  const tabs = page.getByRole('navigation', { name: 'Fixture views' });
+  const list = page.locator('.match-list');
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('test:set-failures', { detail: { save: 1 } })));
-  await tabs.getByRole('button', { name: 'Following only', exact: true }).click();
+  await list.getByRole('button', { name: 'Following only', exact: true }).click();
   await expect(page.getByText('Could not save settings. Please try again.', { exact: true })).toBeVisible();
   await expect(tabs.getByRole('button', { name: 'All', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await tabs.getByRole('button', { name: 'Following only', exact: true }).click();
-  await expect(tabs.getByRole('button', { name: 'Following only', exact: true })).toHaveAttribute(
+  await list.getByRole('button', { name: 'Following only', exact: true }).click();
+  await expect(list.getByRole('button', { name: 'Following only', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('test:set-failures', { detail: { save: 1 } })));
-  await tabs.getByRole('button', { name: 'Following only', exact: true }).click();
+  await list.getByRole('button', { name: 'Following only', exact: true }).click();
   await expect(page.getByText('Could not save settings. Please try again.', { exact: true })).toBeVisible();
-  await expect(tabs.getByRole('button', { name: 'Following only', exact: true })).toHaveAttribute(
+  await expect(list.getByRole('button', { name: 'Following only', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
