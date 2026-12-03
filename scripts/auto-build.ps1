@@ -29,6 +29,10 @@ $pendingFile = Join-Path $stateDir 'pending'
 $stampFile = Join-Path $stateDir 'last-built'
 $exe = Join-Path $root 'src-tauri\target\release\matchradar.exe'
 
+if ($Background -and ($env:CI -or $env:T3_ACP_MCP_CALL -or $env:MATCHRADAR_SKIP_AUTOBUILD)) {
+    exit 0
+}
+
 if ($Background) {
     $shell = (Get-Process -Id $PID).Path
     $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"")
