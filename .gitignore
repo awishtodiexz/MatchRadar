@@ -30,8 +30,4 @@ verification/local-build-running.png
 .claude/
 .empryo/
 .audit/
-.impeccable/reference/
-.impeccable/tmp/
-.impeccable/mocks/
-.impeccable/questions/
-.impeccable/review/
+.impeccable/
