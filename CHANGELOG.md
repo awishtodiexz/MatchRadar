@@ -2,6 +2,27 @@
 
 All notable changes to MatchRadar are documented here. This project follows semantic versioning.
 
+## [1.1.0] - 2026-12-03
+
+### Added
+
+- Premier League and Champions League standings with recent form, qualification and relegation zones, expandable club records, and links to matches.
+- First-run setup for choosing a competition and following clubs. Find clubs by name or abbreviation in the fixture list.
+- Open a specific match in the ticker and lock it in place from the match menu.
+
+### Changed
+
+- The redesigned scoreboard groups fixtures by date and shared kickoff time, highlights matches in progress, and shows dated upcoming fixtures when Live is empty.
+- Match Centre has a new overview, clearer stat comparisons, interactive lineup pitches, and commentary filters and sort controls. It remembers the selected section and scroll position for each match.
+- Updated the widget, Settings, app icon, and light and dark themes for a more consistent experience at narrow window sizes.
+
+### Fixed
+
+- Preserve the last confirmed score when ESPN sends an older fixture update. Mark saved scores when live confirmation is overdue and show when a kickoff is awaiting confirmation.
+- Keep saved standings and match details visible when a refresh fails, with a clear retry action.
+- Match Centre follows the visible fixture order. Returning from a standings match restores the expanded club and keyboard focus.
+- Keep club selections after a failed first-run save and keep fixture filters usable in empty and error states.
+
 ## [1.0.3] - 2026-11-26
 
 ### Fixed
