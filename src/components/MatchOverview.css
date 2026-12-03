@@ -1,0 +1,598 @@
+@layer base {
+  .overview-report .overview-timeline {
+    display: flex;
+    flex-direction: column;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .overview-report .overview-timeline .ov-timeline-event {
+    display: grid;
+    border: 0;
+    grid-template-columns: 36px 18px minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 7px;
+    min-width: 0;
+  }
+  .overview-report .overview-timeline .ov-timeline-event time {
+    grid-column: 1;
+    padding-top: 1px;
+    text-align: left;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    line-height: 17px;
+  }
+  .overview-report .ov-event-icon {
+    grid-column: 2;
+    display: grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+  }
+  .overview-report .ov-event-copy {
+    grid-column: 3;
+    min-width: 0;
+  }
+  .overview-report .ov-event-primary {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 5px;
+    min-width: 0;
+    line-height: 17px;
+  }
+  .overview-report .ov-event-primary strong {
+    min-width: 0;
+    overflow-wrap: break-word;
+  }
+  .overview-report .ov-event-copy > small {
+    display: block;
+    margin-top: 1px;
+    overflow-wrap: break-word;
+    line-height: 1.3;
+  }
+  .overview-report .ov-event-team {
+    grid-column: 4;
+    min-width: 32px;
+    padding-top: 1px;
+    text-align: right;
+    white-space: nowrap;
+    line-height: 17px;
+  }
+  .overview-report .ov-timeline-phase {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 22px;
+    margin: 1px 0;
+    padding: 0;
+  }
+  .overview-report .ov-timeline-phase > span {
+    flex: none;
+    text-align: left;
+    white-space: nowrap;
+  }
+  .overview-report .ov-timeline-phase > i {
+    flex: 1;
+    height: 1px;
+  }
+  .overview-report .ov-timeline-phase > em {
+    flex: none;
+  }
+  .overview-report .ov-timeline-phase > strong {
+    flex: none;
+    font-variant-numeric: tabular-nums;
+  }
+  .overview-report .moment-subs {
+    min-width: 0;
+    margin-inline: -8px;
+    padding: 3px 8px;
+  }
+  .overview-report .ov-substitution-detail {
+    min-width: 0;
+  }
+  .overview-report .ov-substitution-detail > summary {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 20px;
+    list-style: none;
+    cursor: pointer;
+  }
+  .overview-report .ov-substitution-detail > summary::-webkit-details-marker {
+    display: none;
+  }
+  .overview-report .ov-substitution-teams {
+    display: inline-flex;
+    gap: 5px;
+    margin-left: auto;
+    white-space: nowrap;
+  }
+  .overview-report .ov-substitution-detail:not([open]) > ul {
+    display: none;
+  }
+  .overview-report .ov-substitution-detail > ul {
+    margin: 2px 0 3px;
+    padding: 0;
+    list-style: none;
+  }
+  .overview-report .ov-substitution-detail > ul > li {
+    display: grid;
+    border: 0;
+    grid-template-columns: 36px minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 8px;
+    padding: 3px 0;
+  }
+  .overview-report .ov-substitution-detail > ul > li > time {
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  .overview-report .ov-substitution-names {
+    min-width: 0;
+  }
+  .overview-report .ov-substitution-names strong,
+  .overview-report .ov-substitution-names small {
+    display: block;
+    overflow-wrap: break-word;
+  }
+
+  .overview-report .mini-stat-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 3px 8px;
+  }
+  .overview-report .mini-stat-label {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-width: 0;
+    text-align: center;
+  }
+  .overview-report .mini-stat-row .stat-info {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 22px;
+    height: 22px;
+    margin: -3px -4px -3px 0;
+    padding: 0;
+  }
+  .overview-report .mini-stat-bars {
+    grid-column: 1 / -1;
+    width: 100%;
+    height: 5px;
+    margin-top: 1px;
+  }
+  .overview-report .mini-stat-row .stat-explanation {
+    grid-column: 1 / -1;
+  }
+
+  .overview-report .pressure-strip {
+    position: relative;
+    height: 68px;
+  }
+  .overview-report .pressure-zero-line {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 34px;
+    height: 1px;
+    z-index: 2;
+    pointer-events: none;
+  }
+  .overview-report .pressure-goal {
+    position: absolute;
+    z-index: 3;
+    display: grid;
+    place-items: center;
+    width: 11px;
+    height: 11px;
+    transform: translateX(-50%);
+    pointer-events: auto;
+  }
+  .overview-report .pressure-goal.is-home {
+    top: 0;
+  }
+  .overview-report .pressure-goal.is-away {
+    bottom: 0;
+  }
+  .overview-report .pressure-bin {
+    position: relative;
+    display: grid;
+    grid-template-rows: 34px 34px;
+    min-width: 0;
+  }
+  .overview-report .pressure-bin i {
+    display: block;
+    width: 64%;
+    margin-inline: auto;
+  }
+  .overview-report .pressure-home {
+    grid-row: 1;
+    align-self: end;
+    margin-bottom: 1px;
+  }
+  .overview-report .pressure-away {
+    grid-row: 2;
+    align-self: start;
+    margin-top: 2px;
+  }
+  .overview-report .pressure-period-line {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    z-index: 2;
+    width: 1px;
+    pointer-events: none;
+  }
+  .overview-report .pressure-axis {
+    position: relative;
+    height: 15px;
+  }
+  .overview-report .pressure-axis span {
+    position: absolute;
+    transform: translateX(-50%);
+    white-space: nowrap;
+  }
+  .overview-report .pressure-axis span.is-start {
+    transform: none;
+  }
+  .overview-report .pressure-axis span.is-end {
+    transform: translateX(-100%);
+  }
+}
+
+@layer scoreboard {
+  .match-centre {
+    --ov-away: #60a5fa;
+    --ov-away-soft: rgba(96, 165, 250, 0.12);
+    --ov-away-border: rgba(96, 165, 250, 0.34);
+  }
+  .shell.theme-light .match-centre {
+    --ov-away: #0369a1;
+    --ov-away-soft: rgba(3, 105, 161, 0.1);
+    --ov-away-border: rgba(3, 105, 161, 0.32);
+  }
+
+  .overview-report .overview-timeline .ov-timeline-event {
+    margin-inline: -8px;
+    padding-inline: 8px;
+    border-radius: var(--radius-sm);
+    color: var(--muted);
+  }
+  .overview-report .overview-timeline .ov-timeline-event + .ov-timeline-event,
+  .overview-report .overview-timeline .ov-timeline-event + .ov-timeline-phase,
+  .overview-report .ov-timeline-phase + .ov-timeline-event {
+    margin-top: 1px;
+  }
+  .overview-report .overview-timeline .ov-timeline-event time {
+    color: var(--muted);
+    font-family: var(--font-ui);
+    font-size: 11.5px;
+    font-weight: 700;
+  }
+  .overview-report .ov-event-icon {
+    color: var(--muted);
+  }
+  .overview-report .ov-event-copy {
+    font-size: 12px;
+  }
+  .overview-report .ov-event-primary strong {
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .overview-report .ov-event-copy > small,
+  .overview-report .ov-substitution-names small {
+    color: var(--muted);
+    font-size: 10.5px;
+  }
+  .overview-report .ov-event-team {
+    font-family: var(--font-ui);
+    font-size: 10.5px;
+    font-weight: 750;
+    letter-spacing: 0.03em;
+  }
+  .overview-report .ov-event-team.is-home,
+  .overview-report .ov-substitution-teams .is-home {
+    color: var(--accent);
+  }
+  .overview-report .ov-event-team.is-away,
+  .overview-report .ov-substitution-teams .is-away {
+    color: var(--ov-away);
+  }
+  .overview-report .overview-timeline .ov-timeline-event.goal {
+    padding-block: 6px;
+    background: var(--goal-row-bg);
+    box-shadow: inset 0 0 0 1px var(--accent-border);
+  }
+  .overview-report .overview-timeline .ov-timeline-event.goal time,
+  .overview-report .overview-timeline .ov-timeline-event.goal .ov-event-icon {
+    color: var(--accent);
+  }
+  .overview-report .overview-timeline .ov-timeline-event.goal.is-away {
+    background: var(--ov-away-soft);
+    box-shadow: inset 0 0 0 1px var(--ov-away-border);
+  }
+  .overview-report .overview-timeline .ov-timeline-event.goal.is-away time,
+  .overview-report .overview-timeline .ov-timeline-event.goal.is-away .ov-event-icon {
+    color: var(--ov-away);
+  }
+  .overview-report .overview-timeline .ov-timeline-event.goal.is-away .ov-score-chip {
+    border-color: var(--ov-away-border);
+    background: var(--ov-away-soft);
+    color: var(--ov-away);
+  }
+  .overview-report .overview-timeline .ov-timeline-event.is-compact-event {
+    padding-block: 3px;
+  }
+  .overview-report .ov-inline-reason {
+    color: var(--muted);
+    font-size: 10.5px;
+    font-weight: 400;
+  }
+  .overview-report .pressure-caption {
+    margin: -2px 0 6px;
+    color: var(--muted);
+    font-size: 10.5px;
+    line-height: 1.3;
+  }
+  .overview-report .overview-timeline .ov-timeline-event.goal .ov-event-primary strong {
+    font-weight: 700;
+  }
+  .overview-report .overview-timeline .ov-timeline-event.own-goal {
+    background: var(--danger-bg);
+    box-shadow: inset 0 0 0 1px var(--danger-border);
+  }
+  .overview-report .overview-timeline .ov-timeline-event.own-goal time,
+  .overview-report .overview-timeline .ov-timeline-event.own-goal .ov-event-icon,
+  .overview-report .overview-timeline .ov-timeline-event.red .ov-event-icon {
+    color: var(--danger);
+  }
+  .overview-report .overview-timeline .ov-timeline-event.yellow .ov-event-icon {
+    color: var(--warning);
+  }
+  .overview-report .overview-timeline .ov-timeline-event.major {
+    box-shadow: inset 0 0 0 1px var(--border);
+  }
+  .overview-report .overview-timeline .ov-timeline-event.is-substitution,
+  .overview-report .overview-timeline .ov-timeline-event.substitution-group {
+    color: var(--muted);
+  }
+  .overview-report .ov-card-icon {
+    display: block;
+    width: 8px;
+    height: 12px;
+    border-radius: 1.5px;
+    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18);
+  }
+  .overview-report .ov-card-icon.is-yellow {
+    background: #facc15;
+  }
+  .overview-report .ov-card-icon.is-red {
+    background: var(--danger);
+  }
+  .overview-report .ov-score-chip {
+    display: inline-flex;
+    align-items: center;
+    min-height: 17px;
+    padding: 1px 6px;
+    border: 1px solid var(--accent-border);
+    border-radius: var(--radius-pill);
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 10.5px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+  }
+  .overview-report .ov-event-tag {
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 650;
+  }
+  .overview-report .ov-timeline-phase > span {
+    color: var(--faint);
+    font-size: 10px;
+    font-weight: 750;
+    letter-spacing: 0.05em;
+  }
+  .overview-report .ov-timeline-phase > i {
+    background: var(--border);
+  }
+  .overview-report .ov-timeline-phase > em {
+    flex: none;
+  }
+  .overview-report .ov-timeline-phase > em {
+    color: var(--faint);
+    font-size: 9.5px;
+    font-style: normal;
+    font-weight: 650;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+  .overview-report .ov-timeline-phase > strong {
+    color: var(--muted);
+    font-size: 10.5px;
+  }
+  .overview-report .moment-subs {
+    border-radius: var(--radius-sm);
+    color: var(--muted);
+  }
+  .overview-report .ov-substitution-detail > summary {
+    padding-inline: 0;
+    border-radius: var(--radius-sm);
+    color: var(--text);
+    font-size: 11.5px;
+    font-weight: 600;
+  }
+  .overview-report .ov-substitution-detail > summary:hover {
+    background: var(--surface-hover);
+  }
+  .overview-report .ov-substitution-detail[open] .disclosure-chevron {
+    transform: rotate(90deg);
+  }
+  .overview-report .ov-substitution-teams {
+    color: var(--faint);
+    font-size: 10px;
+    font-weight: 750;
+    letter-spacing: 0.03em;
+  }
+  .overview-report .ov-substitution-teams > b {
+    color: var(--faint);
+    font-size: 10.5px;
+    font-weight: 650;
+  }
+  .overview-report .ov-substitution-detail > ul > li > time {
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .overview-report .ov-substitution-names strong {
+    color: var(--text);
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .overview-report .ov-substitution-detail > ul > li + li {
+    border-top: 1px solid var(--border);
+  }
+
+  .overview-report .ov-stats .overview-story {
+    margin: 2px 0 4px;
+  }
+  .overview-report .mini-stats {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+    padding: 2px 0 0;
+  }
+  .overview-report .mini-stat-row {
+    padding: 6px 0 5px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .overview-report .mini-stat-row + .mini-stat-row {
+    border-top: 1px solid var(--border);
+  }
+  .overview-report .mini-stat-row > strong {
+    color: var(--text);
+    font-family: var(--font-scoreboard);
+    font-size: 14.5px;
+    font-weight: 600;
+    line-height: 1;
+  }
+  .overview-report .mini-stat-row > strong.is-home {
+    text-align: left;
+  }
+  .overview-report .mini-stat-row > strong.is-home.is-leading {
+    color: var(--accent);
+  }
+  .overview-report .mini-stat-row > strong.is-away {
+    text-align: right;
+  }
+  .overview-report .mini-stat-row > strong.is-away.is-leading {
+    color: var(--ov-away);
+  }
+  .overview-report .mini-stat-row > strong.is-zero {
+    color: var(--muted);
+    font-weight: 500;
+  }
+  .overview-report .mini-stat-label {
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.2;
+  }
+  .overview-report .mini-stat-row .stat-info {
+    border-radius: 50%;
+    color: var(--faint);
+  }
+  .overview-report .mini-stat-row .stat-info:hover,
+  .overview-report .mini-stat-row .stat-info[aria-expanded='true'] {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .overview-report .mini-stat-row .stat-explanation {
+    margin: 2px 0 1px;
+    padding: 5px 0 0;
+    border-top: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.35;
+    text-align: left;
+  }
+
+  .overview-report .pressure-key > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .overview-report .pressure-key-home {
+    background: var(--accent);
+  }
+  .overview-report .pressure-key-away {
+    background: var(--ov-away);
+  }
+  .overview-report .pressure-strip {
+    display: grid;
+    align-items: stretch;
+    gap: 0;
+    height: 68px;
+    margin-top: 8px;
+    padding: 0;
+    border-bottom: 0;
+  }
+  .overview-report .pressure-strip::before {
+    content: none;
+  }
+  .overview-report .pressure-zero-line {
+    background: var(--border-strong);
+  }
+  .overview-report .pressure-goal {
+    border-radius: 50%;
+    background: var(--surface-solid);
+    box-shadow: 0 0 0 1px var(--border);
+  }
+  .overview-report .pressure-bin {
+    z-index: 1;
+  }
+  .overview-report .pressure-bin::after {
+    content: none;
+  }
+  .overview-report .pressure-bin i {
+    border-radius: 2px;
+  }
+  .overview-report .pressure-home {
+    background: var(--accent);
+  }
+  .overview-report .pressure-away {
+    background: var(--ov-away);
+  }
+  .overview-report .pressure-period-line {
+    background: var(--border-strong);
+    opacity: 0.72;
+  }
+  .overview-report .pressure-period-line.is-regulation {
+    background: var(--faint);
+  }
+  .overview-report .pressure-axis {
+    margin-top: 3px;
+    color: var(--faint);
+    font-size: 9.5px;
+    font-weight: 650;
+    letter-spacing: 0.04em;
+  }
+
+  @media (max-width: 350px) {
+    .overview-report .overview-timeline .ov-timeline-event {
+      grid-template-columns: 33px 17px minmax(0, 1fr) auto;
+      gap: 5px;
+    }
+    .overview-report .ov-event-team {
+      min-width: 28px;
+    }
+  }
+}

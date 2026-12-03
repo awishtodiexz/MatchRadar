@@ -53,7 +53,9 @@ test('commentary keeps its filter, order, and scroll through Settings, ticker mo
   await body.evaluate((element) => {
     element.scrollTop = 500;
   });
-  await expect(body).toHaveJSProperty('scrollTop', 500);
+  await expect(page.locator('.mini-score')).toBeVisible();
+  const settledScroll = await body.evaluate((element) => element.scrollTop);
+  expect(settledScroll).toBeGreaterThan(0);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.evaluate(() =>
     window.dispatchEvent(new CustomEvent('test:emit', { detail: { event: 'open-settings', payload: null } })),
@@ -62,7 +64,7 @@ test('commentary keeps its filter, order, and scroll through Settings, ticker mo
   await expect(page.getByRole('tab', { name: 'Commentary', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('button', { name: 'Goals' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('button', { name: 'Oldest first' })).toBeVisible();
-  await expect(body).toHaveJSProperty('scrollTop', 500);
+  await expect(body).toHaveJSProperty('scrollTop', settledScroll);
   await page.getByRole('button', { name: 'Ticker mode' }).click();
   await page.setViewportSize({ width: 320, height: 112 });
   await expect(page.getByRole('region', { name: 'Match ticker' })).toBeVisible();
@@ -70,13 +72,13 @@ test('commentary keeps its filter, order, and scroll through Settings, ticker mo
   await page.setViewportSize({ width: 320, height: 460 });
   await expect(page.getByRole('tab', { name: 'Commentary', exact: true })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('tab', { name: 'Commentary', exact: true })).toBeFocused();
-  await expect(body).toHaveJSProperty('scrollTop', 500);
+  await expect(body).toHaveJSProperty('scrollTop', settledScroll);
   await page.getByRole('button', { name: 'Back to matches', exact: true }).click();
   await expect(card).toBeFocused();
   await card.click();
   await expect(page.getByRole('button', { name: 'Goals' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('button', { name: 'Oldest first' })).toBeVisible();
-  await expect(body).toHaveJSProperty('scrollTop', 500);
+  await expect(body).toHaveJSProperty('scrollTop', settledScroll);
   await body.evaluate((element) => {
     element.scrollTop = 200;
   });
@@ -149,11 +151,13 @@ test('expanded statistics and their category survive leaving the section and reo
   await body.evaluate((element) => {
     element.scrollTop = 400;
   });
-  await expect(body).toHaveJSProperty('scrollTop', 400);
+  await expect(page.locator('.mini-score')).toBeVisible();
+  const settledScroll = await body.evaluate((element) => element.scrollTop);
+  expect(settledScroll).toBeGreaterThan(0);
   await page.getByRole('tab', { name: 'Commentary', exact: true }).click();
   await page.getByRole('tab', { name: 'Stats', exact: true }).click();
   await expect(page.getByRole('button', { name: /^All/ })).toHaveAttribute('aria-pressed', 'true');
-  await expect(body).toHaveJSProperty('scrollTop', 400);
+  await expect(body).toHaveJSProperty('scrollTop', settledScroll);
   await page.getByRole('button', { name: 'Other' }).click();
   await page.getByRole('button', { name: 'Back to matches', exact: true }).click();
   await card.click();

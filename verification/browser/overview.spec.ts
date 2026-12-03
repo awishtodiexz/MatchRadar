@@ -56,9 +56,9 @@ const summary: MatchSummary = {
     })),
   ),
 };
-for (const width of [320, 390, 580])
+for (const width of [320, 392, 580])
   test(`Everton overview and numbers ${width}`, async ({ page }, info) => {
-    await page.setViewportSize({ width, height: width === 580 ? 900 : 700 });
+    await page.setViewportSize({ width, height: width === 580 ? 900 : width === 392 ? 756 : 700 });
     const imageRequests: string[] = [];
     page.on('request', (request) => {
       if (/headshots|thesportsdb/i.test(request.url())) imageRequests.push(request.url());
@@ -68,10 +68,21 @@ for (const width of [320, 390, 580])
     await page.goto('/');
     await page.getByRole('button', { name: /Match details:.*Everton.*Coventry City/ }).click();
     await expect(page.locator('.overview-intro')).toHaveCount(0);
-    await expect(page.locator('.match-events .event')).toHaveCount(16);
-    await expect(page.locator('.match-events .summary-icon[aria-label="Substitution"]')).toHaveCount(10);
-    await expect(page.getByText('Second half', { exact: true })).toBeVisible();
-    await expect(page.locator('.incident-score').last()).toHaveText('3–1');
+    await expect(page.locator('.overview-timeline .ov-timeline-event')).toHaveCount(6);
+    await expect(page.locator('.moment-subs')).toHaveCount(1);
+    await expect(page.locator('.moment-subs .event')).toHaveCount(10);
+    await expect(page.locator('.overview-timeline .ov-timeline-phase')).toContainText('HT');
+    await expect(page.locator('.overview-timeline .ov-timeline-phase')).toContainText('0–0');
+    await expect(page.locator('.overview-timeline')).not.toContainText('FT ·');
+    await expect(page.locator('.ov-score-chip').last()).toHaveText('3–1');
+    const statsBeforeMoments = await page.locator('[aria-label="Key stats snapshot"]').evaluate((stats) => {
+      const moments = document.querySelector('[aria-label="Key moments"]');
+      return moments ? Boolean(stats.compareDocumentPosition(moments) & Node.DOCUMENT_POSITION_FOLLOWING) : false;
+    });
+    expect(statsBeforeMoments).toBe(true);
+    await expect(page.locator('.pressure-card .pressure-explain')).toHaveCount(0);
+    await page.locator('summary').filter({ hasText: 'Substitutions' }).click();
+    await expect(page.getByText("Jake O'Brien", { exact: true })).toBeVisible();
     expect(await page.locator('.detail-body').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     await page.screenshot({ path: info.outputPath('summary.png') });
     await page.getByRole('tab', { name: 'Commentary', exact: true }).click();
@@ -123,6 +134,7 @@ for (const [width, theme] of [
         },
       ],
       statistics: [
+        ['expectedGoals', '0.05', '0.42'],
         ['possessionPct', '20.6', '79.4'],
         ['totalShots', '0', '3'],
         ['shotsOnTarget', '0', '3'],
@@ -142,6 +154,8 @@ for (const [width, theme] of [
     await expect(page.locator('.overview-intro')).toHaveCount(0);
     await expect(page.getByText('Nicolas Jackson', { exact: true })).toBeVisible();
     await expect(page.getByLabel('Match snapshot')).toHaveCount(0);
+    await expect(page.locator('[aria-label="Key stats snapshot"]')).toContainText('xG');
+    await expect(page.locator('[aria-label="Key stats snapshot"]')).toContainText('Possession');
     expect(await page.locator('.detail-body').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     await page.screenshot({ path: info.outputPath('live-overview.png') });
     await page.getByRole('tab', { name: 'Stats', exact: true }).click();

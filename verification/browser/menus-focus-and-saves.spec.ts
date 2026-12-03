@@ -24,7 +24,7 @@ test('bottom fixture alert menu stays inside the minimum viewport', async ({ pag
 
 test('minimum viewport retains opaque sticky navigation and canonical live count', async ({ page }) => {
   const tabs = page.getByRole('navigation', { name: 'Fixture views' });
-  await expect(tabs.getByRole('button', { name: 'Live' })).toHaveAttribute('title', '4 matches');
+  await expect(tabs.getByRole('button', { name: 'Live' })).toHaveAttribute('title', /^4 matches(?: · |$)/);
   await expect(page.locator('.hero')).toHaveCount(0);
   const list = page.locator('.match-list');
   await list.evaluate((element) => {

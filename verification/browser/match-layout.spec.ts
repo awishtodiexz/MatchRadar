@@ -139,9 +139,9 @@ test('audit fixes fit the default desktop widget', async ({ page }, info) => {
   expect(new Set(alignment).size).toBe(1);
   expect(await fixtures.evaluateAll((rows) => rows.map((row) => row.getAttribute('data-status')))).toEqual([
     'scheduled',
-    'fulltime',
-    'fulltime',
     'scheduled',
+    'fulltime',
+    'fulltime',
   ]);
   await page.screenshot({ path: info.outputPath('fixtures.png') });
 
@@ -164,10 +164,10 @@ test('audit fixes fit the default desktop widget', async ({ page }, info) => {
   await expect(moments.locator('.goal .football-icon circle')).toHaveAttribute('fill', '#f3f6f7');
   await expect(moments.locator('.own-goal time')).toHaveCSS('color', 'rgb(248, 113, 113)');
   await expect(moments.getByRole('button', { name: /Commentary/ })).toHaveCount(0);
-  await expect(moments.locator('.card-yellow')).toHaveCSS('background-color', 'rgb(250, 204, 21)');
+  await expect(moments.locator('.ov-card-icon.is-yellow')).toHaveCSS('background-color', 'rgb(250, 204, 21)');
   await expect(moments.getByText('Own goal for Chelsea')).toBeVisible();
   const pressure = page.getByRole('region', { name: 'Attacking pressure' });
-  await expect(pressure.locator('.pressure-legend')).toHaveText(/0'\s*HT\s*90'/);
+  await expect(pressure.locator('.pressure-axis')).toHaveText(/0'.*HT.*90/);
   await expect(pressure.locator('.pressure-key')).toContainText('ARS');
   await expect(pressure.locator('.pressure-key')).toContainText('CHE');
   const subs = moments.locator('.moment-subs');
@@ -223,7 +223,10 @@ test('audit fixes fit the default desktop widget', async ({ page }, info) => {
   await expect(bench.locator('.card-yellow')).toHaveCSS('background-color', 'rgb(250, 204, 21)');
   await bench.scrollIntoViewIfNeeded();
   await expect(page.locator('.mini-score small')).toHaveText('FT');
-  await expect(page.locator('.detail-route')).toHaveCSS('padding-top', '9px');
+  const collapsedRoute = await page.locator('.detail-route').boundingBox();
+  expect(collapsedRoute).not.toBeNull();
+  expect(collapsedRoute!.y).toBeGreaterThanOrEqual(0);
+  expect(collapsedRoute!.height).toBeLessThanOrEqual(38);
   await page.screenshot({ path: info.outputPath('used-substitute.png') });
 
   await tab('Commentary');
@@ -286,7 +289,7 @@ for (const width of [320, 390])
       expect(top?.y).toBeLessThan(110);
       await page.screenshot({ path: info.outputPath('collapsed.png') });
       await page.getByRole('tab', { name: 'Overview', exact: true }).click();
-      await expect(page.locator('.mini-score')).toHaveCount(0);
+      await expect(page.locator('.mini-score')).toBeVisible();
       await page.keyboard.press('Escape');
       await expect(page.getByRole('button', { name: /Match details:.*Arsenal.*Chelsea/ })).toBeFocused();
     });

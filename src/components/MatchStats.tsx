@@ -1,16 +1,21 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import Info from 'lucide-react/icons/info';
 import type { Match } from '../types';
 import type { MatchSummary } from '../useMatchSummary';
 import { teamCode } from '../teams';
 import { Badge } from './WidgetUi';
+import { ComparisonBar } from './ComparisonBar';
+import './MatchStats.css';
 
-const METRIC_HINTS: Record<string, string> = {
-  expectedGoals: 'Expected goals — quality of shots taken',
-  expectedGoalsNonPenalty: 'Expected goals excluding penalties',
-  expectedGoalsOnTarget: 'Post-shot expected goals based on shot placement',
-  expectedAssists: 'Expected goals created from key passes',
-  ppda: 'Passes allowed per defensive action — lower means higher press',
-  expectedGoalsOnTargetConceded: 'Post-shot expected goals faced by the goalkeeper',
+export const METRIC_HINTS: Record<string, string> = {
+  expectedGoals:
+    'Expected goals estimate the quality of shots a team takes. They measure chance quality, not guaranteed goals.',
+  expectedGoalsNonPenalty:
+    'Expected goals with penalties removed, so open-play and set-piece chance quality can be compared more clearly.',
+  expectedGoalsOnTarget: 'Post-shot expected goals measure shot placement and quality after the attempt is taken.',
+  expectedAssists: 'Expected assists measure the likelihood that a completed pass becomes a goal.',
+  ppda: 'Passes allowed per defensive action. A lower number indicates a more intense press.',
+  expectedGoalsOnTargetConceded: 'Post-shot expected goals faced by the goalkeeper.',
 };
 
 type Stat = MatchSummary['statistics'][number];
@@ -28,7 +33,6 @@ const SECTIONS: { title: string; keys: string[] }[] = [
       'expectedGoalsOnTarget',
       'expectedAssists',
       'shotsOffTarget',
-      'blockedShots',
       'shotPct',
       'attemptsIbox',
       'attemptsObox',
@@ -69,6 +73,7 @@ const SECTIONS: { title: string; keys: string[] }[] = [
       'duels',
       'duelsWon',
       'duelsLost',
+      'blockedShots',
       'errorsLeadingToGoal',
       'errorsLeadingToShot',
       'ownGoals',
@@ -240,15 +245,27 @@ const statNumber = (name: string, stat?: Stat) => {
     : value;
 };
 
-const barWidth = (value: number, total: number) =>
-  `${total > 0 ? Math.min(100, (value / total) * 100).toFixed(2) : 0}%`;
+const LOW_COUNT_EVENT_METRICS = new Set([
+  'offsides',
+  'yellowCards',
+  'secondYellow',
+  'redCards',
+  'hitWoodwork',
+  'ownGoals',
+  'penaltyKickGoals',
+  'penaltyKickShots',
+]);
+const barMinScale = (name: string, rate: boolean) => (!rate && LOW_COUNT_EVENT_METRICS.has(name) ? 5 : 0);
 
-export const formatStatisticValue = (name: string, stat?: Stat) => {
+export const formatStatisticValue = (name: string, stat?: Stat, peer?: Stat) => {
   if (!stat) return '—';
   if (isPercentage(name, stat)) {
     const value = statNumber(name, stat);
     if (value !== null) {
-      return `${Number(value.toFixed(1))}%`;
+      const peerValue = peer && isPercentage(name, peer) ? statNumber(name, peer) : null;
+      const hasFractionalTenth =
+        Math.round(value * 10) % 10 !== 0 || (peerValue !== null && Math.round(peerValue * 10) % 10 !== 0);
+      return hasFractionalTenth ? `${value.toFixed(1)}%` : `${Number(value.toFixed(1))}%`;
     }
   }
   return stat.value;
@@ -264,6 +281,8 @@ export function MatchStats({
   selection?: { group: string; onChange: (value: { group: string }) => void };
 }) {
   const [localGroup, setGroup] = useState('Key');
+  const [openHint, setOpenHint] = useState<string | null>(null);
+  const statsId = useId();
   const group = selection?.group ?? localGroup;
   const byName = new Map<string, Pair>();
   for (const stat of statistics) {
@@ -310,13 +329,13 @@ export function MatchStats({
     active === 'Key'
       ? [{ title: 'Key statistics', rows: keyRows }]
       : sections.filter((section) => active === 'All' || section.title === active);
-  const filterOptions: Array<{ value: string; label: string }> = [
+  const filterOptions: Array<{ value: string; label: string; count?: number }> = [
     ...(hasKeySubset ? [{ value: 'Key', label: 'Key' }] : []),
-    { value: 'All', label: `All (${total})` },
+    { value: 'All', label: 'All', count: total },
     ...sections.map((section) => ({ value: section.title, label: section.title })),
   ];
   return (
-    <>
+    <div className="stats-view">
       <div className="stats-toolbar" role="group" aria-label="Statistic category">
         {filterOptions.map((option) => (
           <button
@@ -327,19 +346,20 @@ export function MatchStats({
             onClick={() => selectGroup(option.value)}
           >
             {option.label}
+            {option.count !== undefined && <span className="stats-count"> ({option.count})</span>}
           </button>
         ))}
       </div>
       <div className="stat-comparison" role="table" aria-label="Team statistics">
         <div className="stat-teams" role="row">
-          <strong role="columnheader" aria-label={match.home.name} title={match.home.name}>
+          <strong role="columnheader" className="stat-team-home" aria-label={match.home.name} title={match.home.name}>
             <Badge team={match.home} fallback={false} />
             <span>{teamCode(match.home) || match.home.name}</span>
           </strong>
           <span role="columnheader" className="stat-category">
-            {active === 'All' ? 'All statistics' : active}
+            {active === 'All' ? 'All statistics' : active === 'Key' ? '' : active}
           </span>
-          <strong role="columnheader" aria-label={match.away.name} title={match.away.name}>
+          <strong role="columnheader" className="stat-team-away" aria-label={match.away.name} title={match.away.name}>
             <span>{teamCode(match.away) || match.away.name}</span>
             <Badge team={match.away} fallback={false} />
           </strong>
@@ -362,7 +382,6 @@ export function MatchStats({
               // of their own scale, so splitting them between the two teams
               // makes 84.8% and 83.4% render as a near tie.
               const rateMetric = isPercentage(pair.name, pair.home ?? pair.away);
-              const totalValue = chartable ? (rateMetric ? 100 : leftValue + rightValue) : 0;
               const homeHigher = comparable && leftValue > rightValue;
               const awayHigher = comparable && rightValue > leftValue;
               const polarity = polarityFor(pair.name);
@@ -378,26 +397,54 @@ export function MatchStats({
                   role="row"
                   key={pair.name}
                 >
-                  <span role="cell">{formatStatisticValue(pair.name, pair.home)}</span>
+                  <span
+                    role="cell"
+                    className={
+                      'stat-value stat-value-home' +
+                      (pair.home ? '' : ' is-missing') +
+                      (leftValue === 0 ? ' is-zero' : '')
+                    }
+                  >
+                    {formatStatisticValue(pair.name, pair.home, pair.away)}
+                  </span>
                   <span role="cell" className="stat-label" title={label}>
-                    {hint ? (
-                      <abbr className="stat-abbr" title={hint}>
-                        {label}
-                      </abbr>
-                    ) : (
-                      label
+                    <span className="stat-label-copy">{label}</span>
+                    {hint && (
+                      <button
+                        type="button"
+                        className="stat-info"
+                        aria-label={`Explain ${label}`}
+                        aria-expanded={openHint === pair.name}
+                        aria-controls={`${statsId}-${pair.name}-explanation`}
+                        onClick={() => setOpenHint((current) => (current === pair.name ? null : pair.name))}
+                      >
+                        <Info size={12} aria-hidden="true" />
+                      </button>
                     )}
                   </span>
-                  <span role="cell">{formatStatisticValue(pair.name, pair.away)}</span>
+                  <span
+                    role="cell"
+                    className={
+                      'stat-value stat-value-away' +
+                      (pair.away ? '' : ' is-missing') +
+                      (rightValue === 0 ? ' is-zero' : '')
+                    }
+                  >
+                    {formatStatisticValue(pair.name, pair.away, pair.home)}
+                  </span>
                   {chartable && (
-                    <div className={'stat-bar' + (polarity === 'lower' ? ' is-neutral' : '')} aria-hidden="true">
-                      <span>
-                        <i className="bar-home" style={{ width: barWidth(leftValue, totalValue) }} />
-                      </span>
-                      <span>
-                        <i className="bar-away" style={{ width: barWidth(rightValue, totalValue) }} />
-                      </span>
-                    </div>
+                    <ComparisonBar
+                      home={leftValue}
+                      away={rightValue}
+                      rate={rateMetric}
+                      minScale={barMinScale(pair.name, rateMetric)}
+                      neutral={polarity !== 'higher'}
+                    />
+                  )}
+                  {hint && openHint === pair.name && (
+                    <p className="stat-explanation" role="note" id={`${statsId}-${pair.name}-explanation`}>
+                      {hint}
+                    </p>
                   )}
                 </div>
               );
@@ -405,6 +452,6 @@ export function MatchStats({
           </div>
         ))}
       </div>
-    </>
+    </div>
   );
 }

@@ -23,6 +23,10 @@ fn active(m: &Match) -> bool {
     matches!(m.status.as_str(), "live" | "halftime" | "suspended")
 }
 
+fn is_playing(m: &Match) -> bool {
+    matches!(m.status.as_str(), "live" | "halftime")
+}
+
 // Restoring a last-confirmed observation from disk is not a new scoreboard check.
 pub fn mark_cached(snapshot: &mut Snapshot) {
     for m in &mut snapshot.matches {
@@ -99,12 +103,16 @@ fn fixture_merge(mut base: Vec<Match>, fixtures: &mut FetchOutcome, complete: bo
     let Some(mut incoming) = fixtures.matches.take() else {
         return base;
     };
+    let existing: std::collections::HashMap<_, _> =
+        base.iter().map(|m| ((&m.id, &m.kickoff), m)).collect();
     for m in &mut incoming {
-        if let Some(previous) = base.iter().find(|p| p.id == m.id && p.kickoff == m.kickoff) {
+        if let Some(&previous) = existing.get(&(&m.id, &m.kickoff)) {
             // A monthly pre-match placeholder must not erase known progress. Keep fresh
             // schedule/team metadata; explicit rescheduling/cancellation/terminal data wins.
-            if matches!(m.status.as_str(), "scheduled" | "unknown")
-                && (active(previous) || previous.status == "fulltime")
+            if (matches!(m.status.as_str(), "scheduled" | "unknown")
+                && (active(previous) || previous.status == "fulltime"))
+                || (active(m) && previous.status == "fulltime")
+                || (is_playing(m) && is_playing(previous) && previous.score_updated_at.is_some())
             {
                 m.home_score = previous.home_score;
                 m.away_score = previous.away_score;
@@ -134,7 +142,7 @@ fn fixture_merge(mut base: Vec<Match>, fixtures: &mut FetchOutcome, complete: bo
     // Complete schedules reconcile absent upcoming fixtures. Partial month batches must
     // not delete unseen fixtures; retain active cached games until scores confirm them.
     if complete {
-        base.retain(active);
+        base.retain(|m| active(m) || m.status == "fulltime");
     }
     provider::merge(base, incoming)
 }
@@ -154,13 +162,8 @@ pub fn apply_league(
     let fixture_retry_after = fixtures.error.as_ref().and_then(|e| e.retry_after);
     let score_retry_after = scores.error.as_ref().and_then(|e| e.retry_after);
     let fixtures_complete = fixtures.matches.is_some() && fixtures.error.is_none();
-    let score_ids: Vec<_> = scores
-        .matches
-        .as_ref()
-        .into_iter()
-        .flatten()
-        .map(|m| m.id.clone())
-        .collect();
+    let scores_received = scores.matches.is_some();
+    let mut score_ids = Vec::new();
 
     // Seed legacy top-level freshness into the Premier League status once, so an
     // upgrade keeps showing the last known source times and failures.
@@ -177,21 +180,12 @@ pub fn apply_league(
         );
     }
 
-    let mut others: Vec<Match> = snapshot
-        .matches
-        .iter()
-        .filter(|m| m.league != league)
-        .cloned()
-        .collect();
-    let mut base: Vec<Match> = snapshot
-        .matches
-        .iter()
-        .filter(|m| m.league == league)
-        .cloned()
-        .collect();
+    let (mut base, mut others): (Vec<Match>, Vec<Match>) = std::mem::take(&mut snapshot.matches)
+        .into_iter()
+        .partition(|m| m.league == league);
 
     base = fixture_merge(base, &mut fixtures, fixtures_complete);
-    if let Some(updates) = scores.matches.clone() {
+    if let Some(updates) = scores.matches {
         // The daily scoreboard can omit shootoutScore where the month query had
         // it; capture known tallies before the id-keyed merge replaces records.
         let tallies: std::collections::HashMap<(String, String), crate::model::Shootout> = base
@@ -205,7 +199,7 @@ pub fn apply_league(
         let filtered_updates: Vec<Match> = updates
             .into_iter()
             .filter(|update| {
-                if update.status != "scheduled" {
+                if !matches!(update.status.as_str(), "scheduled" | "unknown") {
                     return true;
                 }
                 let Some(existing) = existing_by_id.get(update.id.as_str()) else {
@@ -219,6 +213,11 @@ pub fn apply_league(
                 };
                 let existing_kickoff = existing_kickoff.with_timezone(&Utc);
                 let update_kickoff = update_kickoff.with_timezone(&Utc);
+                if (active(existing) || existing.status == "fulltime")
+                    && update_kickoff == existing_kickoff
+                {
+                    return false;
+                }
                 if matches!(existing.status.as_str(), "postponed" | "cancelled")
                     && update_kickoff <= existing_kickoff
                 {
@@ -227,6 +226,7 @@ pub fn apply_league(
                 !(update_kickoff < now && existing_kickoff > now)
             })
             .collect();
+        score_ids.extend(filtered_updates.iter().map(|m| m.id.clone()));
         base = provider::merge(base, filtered_updates);
         for m in &mut base {
             if m.status == "fulltime" && m.shootout.is_none() {
@@ -262,12 +262,12 @@ pub fn apply_league(
     if fixtures_complete {
         status.fixture_updated_at = Some(now.to_rfc3339());
     }
-    if scores.matches.is_some() || scores.error.is_some() {
+    if score_attempted {
         status.score_error = scores.error.as_ref().map(|e| e.message.clone());
     }
     // updated_at remains the last fully successful daily-score batch, never a
     // fixture-only success.
-    if scores.matches.is_some() && scores.error.is_none() {
+    if scores_received && scores.error.is_none() {
         status.updated_at = Some(now.to_rfc3339());
     }
     recompute_aggregates(snapshot);
@@ -809,12 +809,67 @@ mod tests {
         );
     }
     #[test]
+    fn monthly_live_copy_cannot_replace_the_last_confirmed_daily_score() {
+        let mut snapshot = cached();
+        let league = Competition::PremierLeague;
+        apply(
+            &mut snapshot,
+            league,
+            FetchOutcome::default(),
+            good(vec![fixture("live", "live", 0, 3)]),
+        );
+        let confirmed = snapshot
+            .matches
+            .iter()
+            .find(|m| m.id == "live")
+            .unwrap()
+            .score_updated_at
+            .clone();
+        apply(
+            &mut snapshot,
+            league,
+            good(vec![fixture("live", "live", 0, 1)]),
+            bad("day"),
+        );
+        let saved = snapshot.matches.iter().find(|m| m.id == "live").unwrap();
+        assert_eq!(saved.home_score, Some(3));
+        assert_eq!(saved.score_updated_at, confirmed);
+        assert!(saved.score_stale);
+    }
+
+    #[test]
+    fn daily_placeholders_do_not_rewind_or_confirm_a_played_match() {
+        for status in ["live", "halftime", "suspended", "fulltime"] {
+            for placeholder in ["scheduled", "unknown"] {
+                let mut played = fixture("match", status, 0, 3);
+                played.score_updated_at = Some((now() - Duration::minutes(2)).to_rfc3339());
+                let mut snapshot = Snapshot {
+                    matches: vec![played.clone()],
+                    ..Snapshot::default()
+                };
+                let applied = apply(
+                    &mut snapshot,
+                    Competition::PremierLeague,
+                    FetchOutcome::default(),
+                    good(vec![fixture("match", placeholder, 0, 0)]),
+                );
+                let saved = &snapshot.matches[0];
+                assert_eq!(saved.status, status);
+                assert_eq!(saved.home_score, Some(3));
+                assert_eq!(saved.score_stale, active(&played));
+                assert_eq!(saved.score_updated_at, played.score_updated_at);
+                assert!(applied.score_ids.is_empty());
+            }
+        }
+    }
+
+    #[test]
     fn stale_yesterday_scheduled_daily_record_does_not_overwrite_rescheduled_fixture() {
         let rescheduled = fixture("resched", "scheduled", 5, 0);
         let mut stale_yesterday = rescheduled.clone();
         stale_yesterday.kickoff = (now() - Duration::hours(12)).to_rfc3339();
         let mut s = Snapshot::default();
-        apply_league(
+        let applied = apply_league(
             &mut s,
             Competition::PremierLeague,
             good(vec![rescheduled.clone()]),
@@ -824,6 +879,8 @@ mod tests {
         let saved = s.matches.iter().find(|m| m.id == "resched").unwrap();
         assert_eq!(saved.kickoff, rescheduled.kickoff);
         assert_eq!(saved.status, "scheduled");
+        assert!(saved.score_updated_at.is_none());
+        assert!(applied.score_ids.is_empty());
     }
 
     #[test]

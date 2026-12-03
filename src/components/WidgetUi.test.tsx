@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { Badge } from './WidgetUi';
+import { Badge, clearImageFailureCache } from './WidgetUi';
 import { useApp } from '../store';
+import { crestCandidates } from '../teams';
 import { mockSnapshot } from '../test-fixtures/fixtures';
 
 afterEach(() => {
   cleanup();
+  clearImageFailureCache();
   vi.unstubAllGlobals();
 });
 
@@ -51,4 +53,21 @@ it('shares one system color scheme listener across repeated crests', () => {
   );
   expect(matchMedia).toHaveBeenCalledTimes(1);
   expect(query.addEventListener).toHaveBeenCalledTimes(1);
+});
+
+it('does not retry a crest URL that already failed in this session', () => {
+  settingsTheme('dark');
+  const team = mockSnapshot.matches[0].home;
+  const first = render(<Badge team={team} />);
+  const image = document.querySelector<HTMLImageElement>('.badge img');
+  expect(image).toBeTruthy();
+  const failedSrc = image!.getAttribute('src');
+  expect(failedSrc).toBe(crestCandidates(team, 'dark')[0]);
+  fireEvent.error(image!);
+  first.unmount();
+
+  render(<Badge team={team} />);
+  const retry = document.querySelector<HTMLImageElement>('.badge img');
+  expect(retry?.getAttribute('src')).toBe(crestCandidates(team, 'dark')[1]);
+  expect(retry?.getAttribute('src')).not.toBe(failedSrc);
 });

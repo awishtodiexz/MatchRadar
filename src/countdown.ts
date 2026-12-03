@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { isAppVisible, subscribeVisibility } from './windowVisibility';
 // Kick-off countdown helpers. Kept out of components so Vite Fast Refresh is unaffected.
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -39,20 +40,41 @@ export function timezoneLabel(date: Date = new Date()): string {
   }
 }
 
-// Current time for display. Re-renders every intervalMs; when disabled it holds one date and starts no timer.
+// Current time for display. Re-renders every intervalMs while visible; pauses completely when hidden in the tray.
 export function useNow(intervalMs: number, enabled = true): Date {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     if (!enabled) return;
+    let id: ReturnType<typeof setInterval> | undefined;
     const tick = () => setNow(new Date());
-    tick();
-    const id = setInterval(tick, intervalMs);
-    return () => clearInterval(id);
+    const stop = () => {
+      if (id !== undefined) {
+        clearInterval(id);
+        id = undefined;
+      }
+    };
+    const start = () => {
+      if (id === undefined) id = setInterval(tick, intervalMs);
+    };
+    const sync = () => {
+      if (isAppVisible()) {
+        tick();
+        start();
+      } else {
+        stop();
+      }
+    };
+    sync();
+    const unsubscribe = subscribeVisibility(sync);
+    return () => {
+      stop();
+      unsubscribe();
+    };
   }, [intervalMs, enabled]);
   return now;
 }
 
-// One-unit countdown for the narrow score slot of a fixture row: "8d", "5h", "40m".
+// Compact countdown for fixture kick-off headers: "8d", "4h 44m", "40m", "Soon".
 export function shortCountdown(kickoff: string, now: Date = new Date()): string | null {
   const at = new Date(kickoff).getTime();
   if (Number.isNaN(at)) return null;
@@ -60,6 +82,10 @@ export function shortCountdown(kickoff: string, now: Date = new Date()): string 
   if (diff < -SOON) return '…';
   if (diff <= SOON) return 'Soon';
   if (diff < HOUR) return `${Math.floor(diff / MINUTE)}m`;
-  if (diff < DAY) return `${Math.floor(diff / HOUR)}h`;
-  return `${Math.floor(diff / DAY)}d`;
+  if (diff < DAY) {
+    const h = Math.floor(diff / HOUR);
+    const m = Math.floor((diff % HOUR) / MINUTE);
+    return m ? `${h}h ${m}m` : `${h}h`;
+  }
+  return `${Math.round(diff / DAY)}d`;
 }

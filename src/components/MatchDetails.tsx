@@ -43,6 +43,7 @@ function Countdown({ kickoff }: { kickoff: string }) {
       <span className="countdown" aria-live="off">
         {label}
       </span>
+      {' · '}
       <span className="tz-badge" title={`Times shown in your local time zone (${zone})`}>
         {tz === 'Local' ? 'Local time' : `Local time · ${tz}`}
       </span>
@@ -77,6 +78,7 @@ export function MatchDetails({
   back,
   ref,
   onBusyChange,
+  onSummaryStatus,
   sessions,
   onReturnToTicker,
   canPrevious = false,
@@ -91,6 +93,7 @@ export function MatchDetails({
   back: () => void;
   ref?: Ref<MatchDetailsHandle>;
   onBusyChange?: (busy: boolean) => void;
+  onSummaryStatus?: (source: { updatedAt: string | null; stale: boolean; error: string | null } | null) => void;
   sessions?: Map<string, MatchMemory>;
   onReturnToTicker?: () => void;
   canPrevious?: boolean;
@@ -107,23 +110,60 @@ export function MatchDetails({
   }, [sessions, match.id, memory]);
   const [section, setSection] = useState(memory.view.section);
   const [collapsed, setCollapsed] = useState(false);
-  const hero = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
+  const hero = useRef<HTMLDivElement>(null);
   const restoredSection = useRef<MatchSection | null>(null);
+  const suppressScrollSave = useRef(false);
+  const heroScrollHeight = () => {
+    const element = body.current;
+    const heroEl = hero.current;
+    if (!element || !heroEl) return 0;
+    return (
+      Math.ceil(heroEl.getBoundingClientRect().bottom - element.getBoundingClientRect().top + element.scrollTop) + 2
+    );
+  };
+  const collapseOffset = () => {
+    const heroHeight = hero.current?.offsetHeight ?? 96;
+    return Math.max(32, Math.min(44, Math.round(heroHeight * 0.45)));
+  };
+  const syncCollapsed = () => {
+    const element = body.current;
+    if (!element) return;
+    setCollapsed(element.scrollTop > 0 && element.scrollTop >= collapseOffset());
+  };
   const live = isLive(match);
   const summary = useMatchSummary(match.id, live, match.status === 'fulltime');
   useLayoutEffect(() => {
     if (restoredSection.current === section || (summary.loading && !summary.data) || !body.current) return;
     if (!summary.data && (memory.scroll[section] ?? 0) > 0) return;
-    body.current.scrollTop = memory.scroll[section] ?? 0;
+    const saved = memory.scroll[section] ?? 0;
+    if (body.current.scrollTop !== saved) {
+      suppressScrollSave.current = true;
+      body.current.scrollTop = saved;
+      requestAnimationFrame(() => {
+        suppressScrollSave.current = false;
+      });
+    } else {
+      suppressScrollSave.current = false;
+    }
+    memory.scroll[section] = body.current.scrollTop;
     restoredSection.current = section;
-    setCollapsed(body.current.scrollTop > 0 && body.current.scrollTop >= (hero.current?.offsetHeight ?? 180) - 24);
-  }, [section, summary.loading, summary.data, memory]);
+    syncCollapsed();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [section, summary.loading, summary.data, memory.scroll]);
   useImperativeHandle(ref, () => ({ refresh: summary.refresh }));
   useEffect(() => {
     onBusyChange?.(summary.loading || summary.refreshing);
     return () => onBusyChange?.(false);
   }, [summary.loading, summary.refreshing, onBusyChange]);
+  useEffect(() => {
+    onSummaryStatus?.({
+      updatedAt: summary.data?.updatedAt ?? null,
+      stale: !!summary.data?.stale,
+      error: summary.error,
+    });
+    return () => onSummaryStatus?.(null);
+  }, [summary.data?.updatedAt, summary.data?.stale, summary.error, onSummaryStatus]);
   const scheduled = match.status === 'scheduled';
   const status = live
     ? match.status === 'halftime'
@@ -202,8 +242,8 @@ export function MatchDetails({
                   ? `PEN ${shootout.tally}`
                   : match.status === 'fulltime'
                     ? match.scoreStale
-                      ? 'FT · Saved'
-                      : 'FT'
+                      ? `${resultLabel(match)} · Saved`
+                      : resultLabel(match)
                     : statusText}
               </small>
             </div>
@@ -250,14 +290,11 @@ export function MatchDetails({
         className="detail-body"
         ref={body}
         onScroll={(event) => {
-          memory.scroll[section] = event.currentTarget.scrollTop;
-          setCollapsed(
-            event.currentTarget.scrollTop > 0 &&
-              event.currentTarget.scrollTop >= (hero.current?.offsetHeight ?? 180) - 24,
-          );
+          if (!suppressScrollSave.current) memory.scroll[section] = event.currentTarget.scrollTop;
+          syncCollapsed();
         }}
       >
-        <div className={'detail-hero' + (live ? ' is-live' : '')} ref={hero}>
+        <div ref={hero} className={'detail-hero' + (live ? ' is-live' : '')}>
           <div className="versus">
             <div className={winner === 'away' ? 'is-beaten' : undefined}>
               <span className="crest-ring">
@@ -268,7 +305,7 @@ export function MatchDetails({
                 <b title={`${match.home.name} · home`}>{match.home.name}</b>
               </span>
               <small className="sr-only">Home</small>
-              <TablePill team={match.home} standings={summary.data?.standings} />
+              {scheduled && <TablePill team={match.home} standings={summary.data?.standings} />}
             </div>
             <div className="detail-score">
               <span className={showKickoff ? 'is-time' : 'is-score'}>
@@ -295,7 +332,7 @@ export function MatchDetails({
                 <b title={`${match.away.name} · away`}>{match.away.name}</b>
               </span>
               <small className="sr-only">Away</small>
-              <TablePill team={match.away} standings={summary.data?.standings} />
+              {scheduled && <TablePill team={match.away} standings={summary.data?.standings} />}
             </div>
           </div>
           {hasHeroScorers && (
@@ -310,7 +347,6 @@ export function MatchDetails({
                   </li>
                 ))}
               </ul>
-              <span className="hero-scorers-divider" aria-hidden="true" />
               <ul className="hero-scorers-side away" aria-label={`${match.away.name} goalscorers`}>
                 {awayScorers.map(([name, mins]) => (
                   <li key={name}>
@@ -350,14 +386,21 @@ export function MatchDetails({
           heroShowsScorers={hasHeroScorers}
           onSectionChange={(next) => {
             if (next === section) return;
-            if (body.current) memory.scroll[section] = body.current.scrollTop;
-            if (
-              next === 'Lineups' &&
-              memory.scroll.Lineups === undefined &&
-              (summary.data?.players.length ?? 0) > 0 &&
-              window.innerHeight <= 540
-            ) {
-              memory.scroll.Lineups = hero.current?.offsetHeight ?? 0;
+            suppressScrollSave.current = true;
+            if (body.current) {
+              memory.scroll[section] = body.current.scrollTop;
+              const nextSaved = memory.scroll[next] ?? 0;
+              const heroHeight = heroScrollHeight();
+              if (nextSaved === 0 && collapsed && heroHeight > 1) {
+                memory.scroll[next] = heroHeight;
+              } else if (
+                memory.scroll[next] === undefined &&
+                next === 'Lineups' &&
+                (summary.data?.players.length ?? 0) > 0 &&
+                window.innerHeight <= 540
+              ) {
+                memory.scroll[next] = heroHeight;
+              }
             }
             setSection(next);
           }}

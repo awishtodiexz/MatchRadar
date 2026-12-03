@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
+import type { MouseEvent } from 'react';
 import Check from 'lucide-react/icons/check';
 import Search from 'lucide-react/icons/search';
-import { allBundledClubs, championsLeagueClubs, clubs } from '../teams';
+import { allBundledClubs, championsLeagueClubs, clubs, clubMatchesSearch, searchText } from '../teams';
 import type { CompetitionView, Settings, Team } from '../types';
 import { Badge } from './WidgetUi';
 
@@ -10,10 +11,12 @@ const FEATURED_UCL = ['86', '83', '132', '160', '110', '103', '111', '124'];
 
 export function OnboardingCard({
   settings,
+  saving,
   onComplete,
 }: {
   settings: Settings;
-  onComplete: (patch: Partial<Settings>) => void;
+  saving: boolean;
+  onComplete: (patch: Partial<Settings>, trigger: HTMLButtonElement) => void;
 }) {
   const [competitionView, setCompetitionView] = useState<CompetitionView>(settings.competitionView);
   const [selected, setSelected] = useState<string[]>(settings.favorites);
@@ -21,11 +24,9 @@ export function OnboardingCard({
 
   const byId = useMemo(() => new Map(allBundledClubs.map((club) => [club.id, club])), []);
   const visibleClubs = useMemo(() => {
-    const needle = query.trim().toLocaleLowerCase();
+    const needle = searchText(query);
     if (needle) {
-      return allBundledClubs.filter(
-        (club) => club.name.toLocaleLowerCase().includes(needle) || club.short.toLocaleLowerCase().includes(needle),
-      );
+      return allBundledClubs.filter((club) => clubMatchesSearch(club, needle));
     }
     const ids =
       competitionView === 'premierLeague'
@@ -41,19 +42,15 @@ export function OnboardingCard({
   const toggle = (id: string) =>
     setSelected((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
 
-  const finish = (skip: boolean) => {
+  const finish = (event: MouseEvent<HTMLButtonElement>, skip: boolean) => {
+    if (saving) return;
     const favorites = skip ? [] : selected;
     const favoriteClubs: Record<string, Team> = {};
     for (const id of favorites) {
       const club = byId.get(id);
       if (club) favoriteClubs[id] = club;
     }
-    onComplete({
-      onboardingCompleted: true,
-      competitionView,
-      favorites,
-      favoriteClubs,
-    });
+    onComplete({ onboardingCompleted: true, competitionView, favorites, favoriteClubs }, event.currentTarget);
   };
 
   return (
@@ -63,7 +60,7 @@ export function OnboardingCard({
           <h2>Pick your clubs</h2>
           <p>Highlight your teams and get kick-off alerts. Change anytime in Settings.</p>
         </div>
-        <button type="button" className="text-button" onClick={() => finish(true)}>
+        <button type="button" className="text-button" aria-disabled={saving} onClick={(event) => finish(event, true)}>
           Skip
         </button>
       </div>
@@ -78,6 +75,7 @@ export function OnboardingCard({
           <button
             key={value}
             type="button"
+            disabled={saving}
             aria-pressed={competitionView === value}
             onClick={() => setCompetitionView(value)}
           >
@@ -90,11 +88,13 @@ export function OnboardingCard({
         <input
           type="search"
           aria-label="Search clubs to follow"
-          placeholder="Search Premier League or Champions League clubs"
+          placeholder="Search clubs…"
+          readOnly={saving}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
       </label>
+      {!visibleClubs.length && <p role="status">No clubs match “{query.trim()}”.</p>}
       <div className="onboarding-grid">
         {visibleClubs.slice(0, 12).map((club) => {
           const active = selected.includes(club.id);
@@ -102,6 +102,7 @@ export function OnboardingCard({
             <button
               key={club.id}
               type="button"
+              disabled={saving}
               className={'onboarding-club' + (active ? ' is-selected' : '')}
               aria-pressed={active}
               onClick={() => toggle(club.id)}
@@ -114,8 +115,18 @@ export function OnboardingCard({
         })}
       </div>
       <div className="onboarding-actions">
-        <button type="button" className="outline-button primary-action" onClick={() => finish(false)}>
-          {selected.length ? `Follow ${selected.length} ${selected.length === 1 ? 'club' : 'clubs'}` : 'Continue'}
+        <button
+          type="button"
+          className="outline-button primary-action"
+          aria-disabled={saving}
+          aria-busy={saving}
+          onClick={(event) => finish(event, false)}
+        >
+          {saving
+            ? 'Saving…'
+            : selected.length
+              ? `Follow ${selected.length} ${selected.length === 1 ? 'club' : 'clubs'}`
+              : 'Continue'}
         </button>
       </div>
     </section>

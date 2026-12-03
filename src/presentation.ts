@@ -9,7 +9,7 @@ const timeSystem = new Intl.DateTimeFormat(undefined, {
   minute: '2-digit',
 });
 const time12 = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', hour12: true });
-const time24 = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hour12: false });
+const time24 = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 let preferredTimeFormat: TimeFormat = 'system';
 export const setPreferredTimeFormat = (format: TimeFormat = 'system') => {
   preferredTimeFormat = format;
@@ -94,4 +94,19 @@ export const formatMinute = (minute: string) => {
   if (added) return `${added[1]}+${added[2]}'`;
   const plain = /^\s*(\d+)\s*[′']?\s*$/.exec(minute);
   return plain ? `${plain[1]}'` : minute;
+};
+// Abbreviate "Brandon Thomas-Asante" → "B. Thomas-Asante", preserving compound surnames.
+export const shortPlayerName = (name: string) => {
+  const trimmed = name.trim();
+  const words = trimmed.split(/\s+/);
+  if (words.length < 2) return trimmed;
+  let surnameStart = words.length - 1;
+  while (
+    surnameStart > 1 &&
+    /^(mac|mc|o['’]|st\.|san|de|del|da|das|do|dos|di|van|von|der|den|la|le|el|al|bin|ben)$/i.test(
+      words[surnameStart - 1],
+    )
+  )
+    surnameStart--;
+  return `${words[0][0]}. ${words.slice(surnameStart).join(' ')}`;
 };

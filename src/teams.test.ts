@@ -5,15 +5,19 @@ const combiner = (path: string) => `https://a.espncdn.com/combiner/i?img=${path}
 const canonical = (id: string) => `https://a.espncdn.com/i/teamlogos/soccer/500/${id}.png`;
 
 describe('club crests', () => {
-  it('uses corrected canonical IDs for Fulham and West Ham', () => {
-    for (const [name, id] of [
-      ['Fulham', '370'],
-      ['West Ham United', '371'],
-    ]) {
-      const club = clubs.find((team) => team.name === name);
-      expect(club?.id).toBe(id);
-      expect(club && crestCandidates(club)).toEqual([combiner(`/i/teamlogos/soccer/500/${id}.png`), canonical(id)]);
+  it('keeps the bundled Premier League list at the current twenty clubs', () => {
+    expect(clubs).toHaveLength(20);
+    for (const name of ['Coventry City', 'Hull City', 'Ipswich Town']) {
+      expect(clubs.some((team) => team.name === name)).toBe(true);
     }
+    for (const name of ['Burnley', 'West Ham United', 'Wolverhampton Wanderers']) {
+      expect(clubs.some((team) => team.name === name)).toBe(false);
+    }
+  });
+  it('uses corrected canonical IDs for Fulham', () => {
+    const club = clubs.find((team) => team.name === 'Fulham');
+    expect(club?.id).toBe('370');
+    expect(club && crestCandidates(club)).toEqual([combiner('/i/teamlogos/soccer/500/370.png'), canonical('370')]);
   });
   it('uses current canonical IDs for Champions League clubs whose ESPN IDs changed', () => {
     for (const [name, id] of [
@@ -30,7 +34,7 @@ describe('club crests', () => {
       ['AEK Athens', '887'],
       ['AS Roma', '104'],
       ['Como', '2572'],
-      ['Fenerbahce', '436'],
+      ['Fenerbahçe', '436'],
       ['LASK Linz', '4411'],
       ['Lens', '175'],
       ['Real Betis', '244'],

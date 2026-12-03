@@ -3,6 +3,7 @@ import BellOff from 'lucide-react/icons/bell-off';
 import BellRing from 'lucide-react/icons/bell-ring';
 import ClipboardCopy from 'lucide-react/icons/clipboard-copy';
 import MoreHorizontal from 'lucide-react/icons/more-horizontal';
+import Minimize2 from 'lucide-react/icons/minimize-2';
 import PanelRightOpen from 'lucide-react/icons/panel-right-open';
 import Star from 'lucide-react/icons/star';
 import { memo, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
@@ -54,6 +55,7 @@ const MatchTeams = memo(function MatchTeams({
   away,
   homeFavorite,
   awayFavorite,
+  winner,
   loser,
   tieContext,
 }: {
@@ -61,13 +63,17 @@ const MatchTeams = memo(function MatchTeams({
   away: Team;
   homeFavorite: boolean;
   awayFavorite: boolean;
+  winner: string | null;
   loser: string | null;
   tieContext?: string;
 }) {
   return (
     <span className="teams">
       {[home, away].map((team, index) => (
-        <span className={'team-line' + (team.id === loser ? ' is-beaten' : '')} key={team.id}>
+        <span
+          className={'team-line' + (team.id === winner ? ' is-winner' : '') + (team.id === loser ? ' is-beaten' : '')}
+          key={team.id}
+        >
           <Badge team={team} />
           <span className="team-name" title={team.name}>
             {team.name}
@@ -82,20 +88,62 @@ const MatchTeams = memo(function MatchTeams({
   );
 });
 
+export function ScheduledKickoffTime({
+  kickoff,
+  now,
+  showCompetition = false,
+  league,
+}: {
+  kickoff: string;
+  now?: Date;
+  showCompetition?: boolean;
+  league?: Match['league'];
+}) {
+  const kickoffTime = timeLabel(kickoff);
+  const kickoffParts = /^(\d{1,2}:\d{2})\s+([AP]\.?M\.?)$/i.exec(kickoffTime);
+  const awaitingUpdate = awaitingKickoffUpdate(kickoff, now);
+  const today = new Date(kickoff).toDateString() === (now ?? new Date()).toDateString();
+  const countdown = today && !awaitingUpdate ? shortCountdown(kickoff, now) : null;
+  return (
+    <>
+      <span>
+        {kickoffParts ? (
+          <>
+            {kickoffParts[1]} <span className="meridiem">{kickoffParts[2]}</span>
+          </>
+        ) : (
+          kickoffTime
+        )}
+      </span>
+      {countdown && (
+        <small className="kickoff-countdown" title={countdownLabel(kickoff, now) ?? undefined}>
+          {countdown === 'Soon' || countdown === '…' ? countdown : `in ${countdown}`}
+        </small>
+      )}
+      {awaitingUpdate && <small>Awaiting update</small>}
+      {showCompetition && <small className="competition-tag">{league === 'championsLeague' ? 'UCL' : 'PL'}</small>}
+    </>
+  );
+}
+
 export const MatchCard = memo(function MatchCard({
   match,
   settings,
   onOpen,
+  onWatch,
   showCompetition = false,
   now,
   scoreChange,
+  showClock = true,
 }: {
   match: Match;
   settings: Settings;
   onOpen: (match: Match) => void;
+  onWatch?: (match: Match) => void;
   showCompetition?: boolean;
   now?: Date;
   scoreChange?: { home: boolean; away: boolean };
+  showClock?: boolean;
 }) {
   const detailId = useId();
   const openButton = useRef<HTMLButtonElement>(null);
@@ -107,10 +155,7 @@ export const MatchCard = memo(function MatchCard({
   const homeFavorite = settings.favorites.includes(match.home.id);
   const awayFavorite = settings.favorites.includes(match.away.id);
   const kickoffTime = scheduled ? timeLabel(match.kickoff) : '';
-  const kickoffParts = scheduled ? /^(\d{1,2}:\d{2})\s+([AP]\.?M\.?)$/i.exec(kickoffTime) : null;
   const awaitingUpdate = scheduled && awaitingKickoffUpdate(match.kickoff, now);
-  const today = scheduled && new Date(match.kickoff).toDateString() === (now ?? new Date()).toDateString();
-  const countdown = today && !awaitingUpdate ? shortCountdown(match.kickoff, now) : null;
   const shootout = shootoutResult(match);
   const tieContext = [match.leg, match.aggregate && `Agg ${match.aggregate}`].filter(Boolean).join(' · ');
   const cardDetail =
@@ -122,6 +167,7 @@ export const MatchCard = memo(function MatchCard({
     (shootout ? `, ${shootout.outcome}` : '') +
     (scoreChange ? ', score just changed' : '');
   const winner = resultWinner(match);
+  const winnerId = winner === 'home' ? match.home.id : winner === 'away' ? match.away.id : null;
   const loser = winner ? match[winner === 'home' ? 'away' : 'home'].id : null;
   const detailText = match.detail?.trim();
   const specificDetail = detailText && detailText.toLowerCase() !== match.status ? detailText : null;
@@ -154,7 +200,9 @@ export const MatchCard = memo(function MatchCard({
   const open = () => onOpen(match);
   return (
     <article
-      className={'match-row match-card' + (scoreChange ? ' score-changed' : '')}
+      className={
+        'match-row match-card' + (scheduled && !showClock ? ' no-clock' : '') + (scoreChange ? ' score-changed' : '')
+      }
       data-match-id={match.id}
       data-status={match.status}
       aria-labelledby={matchButtonId(match.id)}
@@ -169,57 +217,55 @@ export const MatchCard = memo(function MatchCard({
         title={scoreChange ? 'Score just changed · view match details' : 'View match details'}
       >
         <span className="sr-only">Match details: </span>
-        <span
-          className={
-            'fixture-time' +
-            liveClass +
-            (!scheduled && !live && match.status !== 'fulltime' && compactStatus.length > 8 ? ' is-long' : '')
-          }
-        >
-          <span>
-            {scheduled && kickoffParts ? (
-              <>
-                {kickoffParts[1]} <span className="meridiem">{kickoffParts[2]}</span>
-              </>
-            ) : scheduled ? (
-              kickoffTime
-            ) : live ? (
-              match.status === 'halftime' ? (
-                'HT'
-              ) : (
-                clockText(match.detail || 'LIVE')
-              )
-            ) : match.status === 'fulltime' ? (
-              resultLabel(match)
+        {(showClock || !scheduled) && (
+          <span
+            className={
+              'fixture-time' +
+              liveClass +
+              (!scheduled && !live && match.status !== 'fulltime' && compactStatus.length > 8 ? ' is-long' : '')
+            }
+          >
+            {scheduled ? (
+              <ScheduledKickoffTime
+                kickoff={match.kickoff}
+                now={now}
+                showCompetition={showCompetition}
+                league={match.league}
+              />
             ) : (
-              compactStatus
+              <>
+                <span>
+                  {live
+                    ? match.status === 'halftime'
+                      ? 'HT'
+                      : clockText(match.detail || 'LIVE')
+                    : match.status === 'fulltime'
+                      ? resultLabel(match)
+                      : compactStatus}
+                </span>
+                {shootout && (
+                  <small title={shootout.outcome} aria-hidden="true">
+                    {shootout.tally}
+                  </small>
+                )}
+                {match.scoreStale && (
+                  <small className="saved-tag" title={SAVED_TOOLTIP}>
+                    Saved
+                  </small>
+                )}
+                {showCompetition && (
+                  <small className="competition-tag">{match.league === 'championsLeague' ? 'UCL' : 'PL'}</small>
+                )}
+              </>
             )}
           </span>
-          {countdown && (
-            <small className="kickoff-countdown" title={countdownLabel(match.kickoff, now) ?? undefined}>
-              {countdown === 'Soon' || countdown === '…' ? countdown : `in ${countdown}`}
-            </small>
-          )}
-          {shootout && (
-            <small title={shootout.outcome} aria-hidden="true">
-              {shootout.tally}
-            </small>
-          )}
-          {match.scoreStale && (
-            <small className="saved-tag" title={SAVED_TOOLTIP}>
-              Saved
-            </small>
-          )}
-          {awaitingUpdate && <small>Awaiting update</small>}
-          {showCompetition && (
-            <small className="competition-tag">{match.league === 'championsLeague' ? 'UCL' : 'PL'}</small>
-          )}
-        </span>
+        )}
         <MatchTeams
           home={match.home}
           away={match.away}
           homeFavorite={homeFavorite}
           awayFavorite={awayFavorite}
+          winner={winnerId}
           loser={loser}
           tieContext={tieContext || undefined}
         />
@@ -272,6 +318,7 @@ export const MatchCard = memo(function MatchCard({
           settings={settings}
           at={menu}
           onOpen={open}
+          onWatch={onWatch ? () => onWatch(match) : undefined}
           close={(refocus) => {
             const target = menu.returnTo;
             setMenu(null);
@@ -294,12 +341,14 @@ function CardMenu({
   settings,
   at,
   onOpen,
+  onWatch,
   close,
 }: {
   match: Match;
   settings: Settings;
   at: { x: number; y: number };
   onOpen: () => void;
+  onWatch?: () => void;
   close: (refocus: boolean) => void;
 }) {
   const save = useApp((state) => state.save);
@@ -352,6 +401,7 @@ function CardMenu({
   };
   const items = [
     { label: 'Open match details', icon: <PanelRightOpen size={14} />, action: onOpen },
+    ...(onWatch ? [{ label: 'Watch in ticker', icon: <Minimize2 size={14} />, action: onWatch }] : []),
     ...[match.home, match.away].map((team) => ({
       label: `${settings.favorites.includes(team.id) ? 'Unfollow' : 'Follow'} ${team.name}`,
       icon: <Star size={14} fill={settings.favorites.includes(team.id) ? 'currentColor' : 'none'} />,
@@ -533,6 +583,8 @@ export function MatchAlertsButton({
       >
         {visualState === 'on' ? (
           <BellRing size={16} fill="currentColor" />
+        ) : visualState === 'team-active' ? (
+          <Bell size={16} fill="currentColor" />
         ) : visualState === 'muted' ? (
           <BellOff size={16} />
         ) : (

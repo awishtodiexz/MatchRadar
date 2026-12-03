@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { useState } from 'react';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { StandingsTable } from './StandingsTable';
 import type { LeagueTable, StandingsRow } from '../types';
@@ -30,8 +31,9 @@ const table = (over: Partial<LeagueTable> = {}): LeagueTable => ({
   rows: [row('359', 'Arsenal', 1, 'ucl'), row('379', 'Burnley', 18, 'relegation')],
   ...over,
 });
-const view = (over: Partial<Parameters<typeof StandingsTable>[0]> = {}) =>
-  render(
+function TableView(over: Partial<Parameters<typeof StandingsTable>[0]>) {
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  return (
     <StandingsTable
       tableLeague="premierLeague"
       onSelectLeague={() => {}}
@@ -41,9 +43,13 @@ const view = (over: Partial<Parameters<typeof StandingsTable>[0]> = {}) =>
       onRetry={() => {}}
       settings={{ favorites: ['359'] } as Parameters<typeof StandingsTable>[0]['settings']}
       onToggleFollow={() => {}}
+      expandedId={expandedId}
+      onToggleExpanded={(id) => setExpandedId((previous) => (previous === id ? null : id))}
       {...over}
-    />,
+    />
   );
+}
+const view = (over: Partial<Parameters<typeof StandingsTable>[0]> = {}) => render(<TableView {...over} />);
 
 describe('league table', () => {
   it('renders every row with its zone class and a legend for the zones present', () => {
@@ -81,8 +87,8 @@ describe('league table', () => {
 
   it('follows and unfollows a club from its row', () => {
     const onToggleFollow = vi.fn();
-    const { container } = view({ onToggleFollow });
-    const followed = container.querySelector('.league-table-row.zone-ucl button') as HTMLButtonElement;
+    view({ onToggleFollow });
+    const followed = screen.getByRole('button', { name: 'Unfollow Arsenal' });
     expect(followed.getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(followed);
     expect(onToggleFollow).toHaveBeenCalledWith(expect.objectContaining({ id: '359' }));
@@ -92,7 +98,7 @@ describe('league table', () => {
     const { rerender } = view({ table: null, loading: true });
     expect(screen.getByLabelText('Loading standings')).toBeTruthy();
     rerender(
-      <StandingsTable
+      <TableView
         tableLeague="premierLeague"
         onSelectLeague={() => {}}
         table={null}
@@ -113,5 +119,44 @@ describe('league table', () => {
     expect(screen.getByText(/Offline/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
     expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(3);
+  });
+
+  it('prefers full 5-match standings form and marks the rightmost pill as latest', () => {
+    const t = table();
+    t.rows[0] = { ...t.rows[0], form: ['W', 'D', 'L', 'W', 'W'] };
+    const { container } = view({ table: t, matches: [] });
+    const pills = [...container.querySelectorAll('.league-table-row:nth-of-type(2) .lt-form i')];
+    expect(pills.map((el) => el.textContent)).toEqual(['W', 'D', 'L', 'W', 'W']);
+    expect(pills[4].classList.contains('is-latest')).toBe(true);
+    expect(pills[0].classList.contains('is-latest')).toBe(false);
+  });
+
+  it('expands a club row to show W/D/L, goals and a match shortcut without interfering with follow', () => {
+    const onOpenMatch = vi.fn();
+    const clubMatch = {
+      id: 'm-ars',
+      league: 'premierLeague' as const,
+      competition: 'Premier League',
+      home: { id: '359', name: 'Arsenal', short: 'ARS' },
+      away: { id: '363', name: 'Chelsea', short: 'CHE' },
+      homeScore: 2,
+      awayScore: 1,
+      kickoff: '2026-11-30T15:00:00Z',
+      status: 'live' as const,
+      detail: "64'",
+    };
+    view({ matches: [clubMatch], onOpenMatch });
+    expect(screen.queryByRole('cell', { name: 'Arsenal table breakdown' })).toBeNull();
+    const toggle = screen.getByRole('button', { name: 'Arsenal breakdown' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    const detail = screen.getByRole('cell', { name: 'Arsenal table breakdown' });
+    expect(detail.textContent).toContain('9 W');
+    expect(detail.textContent).toContain('2 D');
+    expect(detail.textContent).toContain('1 L');
+    expect(detail.textContent).toContain('28–9 GF/GA');
+    fireEvent.click(within(detail).getByRole('button', { name: /Live.*Chelsea/ }));
+    expect(onOpenMatch).toHaveBeenCalledWith(clubMatch, 'standings-match-359');
   });
 });

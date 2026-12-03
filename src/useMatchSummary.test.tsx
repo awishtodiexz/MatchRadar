@@ -176,6 +176,24 @@ it('drops a refresh result that lands after navigating to another match', async 
   await waitFor(() => expect(result.current.refreshing).toBe(false), { timeout: 2000 });
   expect(result.current.data?.matchId).toBe('2');
 });
+it('keeps the refreshed details when an earlier background poll completes last', async () => {
+  vi.useFakeTimers();
+  let release!: (value: MatchSummary) => void;
+  bridge.invoke
+    .mockResolvedValueOnce(detail('1'))
+    .mockImplementationOnce(
+      () =>
+        new Promise<MatchSummary>((resolve) => {
+          release = resolve;
+        }),
+    )
+    .mockResolvedValueOnce({ ...detail('1'), venue: 'Updated stadium' });
+  const { result } = renderHook(() => useMatchSummary('1', true));
+  await act(async () => vi.advanceTimersByTimeAsync(60_000));
+  await act(async () => result.current.refresh());
+  await act(async () => release(detail('1')));
+  expect(result.current.data?.venue).toBe('Updated stadium');
+});
 it('continues final reconciliation after an IPC failure while retaining saved data', async () => {
   vi.useFakeTimers();
   bridge.invoke.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({ ...detail('1'), matchState: 'post' });

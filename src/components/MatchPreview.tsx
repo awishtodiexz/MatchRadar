@@ -2,7 +2,9 @@ import { useState } from 'react';
 import type { Match, Team } from '../types';
 import type { MatchSummary } from '../useMatchSummary';
 import { Badge } from './WidgetUi';
+import { ComparisonBar } from './ComparisonBar';
 import { OverviewCard } from './MatchOverview';
+import { shortPlayerName } from '../presentation';
 import { teamCode } from '../teams';
 
 type Leader = NonNullable<MatchSummary['leaders']>[number];
@@ -102,7 +104,8 @@ function FormPill({
   const score = game.score ? formScore(game.score, game.atHome, game.result) : '';
   const day = dayLabel(game.date);
   const outcome = game.result === 'W' ? 'Win' : game.result === 'L' ? 'Loss' : 'Draw';
-  const summary = [`${game.atHome ? 'vs' : '@'} ${opponent}`, score, day].filter(Boolean).join(' · ');
+  const fixture = [score, `${game.atHome ? 'vs' : 'at'} ${opponent}`].filter(Boolean).join(' ');
+  const summary = [fixture, day].filter(Boolean).join(' · ');
   return (
     <button
       type="button"
@@ -150,8 +153,8 @@ function FormRow({ team, games: rawGames }: { team: Team; games: FormGame[] }) {
         {shown && (
           <small>
             {selectedIndex != null ? (shownDay ? `${shownDay}: ` : '') : 'Last: '}
-            {shown.atHome ? 'vs' : '@'} {shown.opponent}{' '}
-            {shown.score && formScore(shown.score, shown.atHome, shown.result)}
+            {shown.score && `${formScore(shown.score, shown.atHome, shown.result)} `}
+            {shown.atHome ? 'vs' : 'at'} {shown.opponent}
           </small>
         )}
       </div>
@@ -198,14 +201,13 @@ function LeaderSide({
         <b className={'leader-value ' + side} />
       </>
     );
-  const jersey = leader.jersey?.trim();
-  const meta = [jersey && `#${jersey}`, apps && `${apps} ${apps === '1' ? 'app' : 'apps'}`].filter(Boolean).join(' · ');
+  const meta = apps ? `${apps} ${apps === '1' ? 'app' : 'apps'}` : '';
   const name = (leader.name ?? '').trim() || 'Unknown player';
   return (
     <>
       <div className={'leader-player ' + side}>
-        <strong title={name}>{name}</strong>
-        {meta ? <small>{meta}</small> : <small aria-hidden="true">{' '}</small>}
+        <strong title={name}>{shortPlayerName(name)}</strong>
+        {meta ? <small>{meta}</small> : null}
       </div>
       <b className={'leader-value ' + side + (leading ? ' is-leading' : '')}>{figure || '—'}</b>
     </>
@@ -214,7 +216,19 @@ function LeaderSide({
 
 export function MatchPreview({ match, data }: { match: Match; data: MatchSummary | null }) {
   const teams = [match.home, match.away];
-  const formTeams = teams.filter((team) => (data?.form?.[team.id]?.length ?? 0) > 0);
+  const kickoffMs = Date.parse(match.kickoff);
+  const preMatchGames = (teamId: string): FormGame[] => {
+    const raw = data?.form?.[teamId] ?? [];
+    if (match.status === 'scheduled') return raw;
+    const opponentId = teamId === match.home.id ? match.away.id : match.home.id;
+    return raw.filter((game) => {
+      if (game.opponentId !== opponentId) return true;
+      const gameMs = game.date ? Date.parse(game.date) : NaN;
+      if (!Number.isFinite(gameMs) || !Number.isFinite(kickoffMs)) return true;
+      return Math.abs(gameMs - kickoffMs) > 24 * 60 * 60 * 1000;
+    });
+  };
+  const formTeams = teams.filter((team) => preMatchGames(team.id).length > 0);
   const leaders = data?.leaders ?? [];
   const categories = [
     ...new Set(
@@ -264,10 +278,14 @@ export function MatchPreview({ match, data }: { match: Match; data: MatchSummary
         </OverviewCard>
       )}
       {!!formTeams.length && (
-        <OverviewCard title="Form" note="Last 5 →" label="Form">
+        <OverviewCard
+          title={match.status === 'scheduled' ? 'Form' : 'Pre-match form'}
+          note="Oldest → Latest"
+          label={match.status === 'scheduled' ? 'Form' : 'Pre-match form'}
+        >
           <div className="form-list">
             {formTeams.map((team) => (
-              <FormRow key={team.id} team={team} games={data?.form?.[team.id] ?? []} />
+              <FormRow key={team.id} team={team} games={preMatchGames(team.id)} />
             ))}
           </div>
         </OverviewCard>
@@ -313,12 +331,7 @@ export function MatchPreview({ match, data }: { match: Match; data: MatchSummary
                     figure={away ? leaderStat(category, away.value).main : ''}
                     apps={withApps && away ? appsFor.get(away) : undefined}
                   />
-                  {bar && (
-                    <div className="leader-bar" aria-hidden="true">
-                      <i className={'home' + (homeLeads ? ' lead' : '')} style={{ flexGrow: homeValue }} />
-                      <i className={'away' + (awayLeads ? ' lead' : '')} style={{ flexGrow: awayValue }} />
-                    </div>
-                  )}
+                  {bar && <ComparisonBar home={homeValue} away={awayValue} className="leader-bar" />}
                 </li>
               );
             })}

@@ -18,6 +18,7 @@ export function useStandings(active: boolean, league: Competition) {
   });
   const [nonce, setNonce] = useState(0);
   const forceNext = useRef(false);
+  const cachedByLeague = useRef<Partial<Record<Competition, LeagueTable>>>({});
 
   useEffect(() => {
     if (!active) return;
@@ -34,15 +35,17 @@ export function useStandings(active: boolean, league: Competition) {
     }
     const force = forceNext.current;
     forceNext.current = false;
+    const cached = cachedByLeague.current[league] ?? null;
     setState((prev) => ({
       league,
-      data: prev.league === league ? prev.data : null,
+      data: prev.league === league ? (prev.data ?? cached) : cached,
       loading: true,
       error: null,
     }));
     void invoke<LeagueTable>('get_standings', { league, force })
       .then((table) => {
         if (!disposed) {
+          cachedByLeague.current[league] = table;
           setState({ league, data: table, loading: false, error: table.error ?? null });
         }
       })
@@ -51,7 +54,7 @@ export function useStandings(active: boolean, league: Competition) {
           const message = typeof err === 'string' ? err : 'Could not load standings.';
           setState((prev) => ({
             league,
-            data: prev.league === league ? prev.data : null,
+            data: prev.league === league ? prev.data : (cachedByLeague.current[league] ?? null),
             loading: false,
             error: message,
           }));
@@ -62,7 +65,10 @@ export function useStandings(active: boolean, league: Competition) {
     };
   }, [active, league, nonce]);
 
-  const visible = state.league === league ? state : { league, data: null, loading: active, error: null };
+  const visible =
+    state.league === league
+      ? state
+      : { league, data: cachedByLeague.current[league] ?? null, loading: active, error: null };
   return {
     ...visible,
     retry: () => {

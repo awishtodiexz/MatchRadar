@@ -5,7 +5,7 @@ export type CommentaryType = (typeof COMMENTARY_TYPES)[number];
 
 interface MatchViewState {
   section: MatchSection;
-  eventType: CommentaryType;
+  eventType: CommentaryType | null;
   lineupTeamId: string | null;
   inspectedPlayer: { teamId: string; name: string } | null;
   statisticGroup: string;
@@ -17,7 +17,7 @@ export interface MatchMemory {
 export const createMatchMemory = (): MatchMemory => ({
   view: {
     section: 'Overview',
-    eventType: 'all',
+    eventType: null,
     lineupTeamId: null,
     inspectedPlayer: null,
     statisticGroup: 'Key',

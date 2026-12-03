@@ -53,6 +53,13 @@ describe('settings panel', () => {
     await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: 'Search clubs' })));
   });
 
+  it('keeps names for legacy followed clubs without listing them as Champions League clubs', () => {
+    show({ ...defaults, favorites: ['371'], favoriteClubs: {} });
+    const followed = screen.getByRole('region', { name: /Followed clubs/ });
+    expect(within(followed).getByText('West Ham United')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Follow West Ham United' })).toBeNull();
+  });
+
   it('keeps reminder timing available for enabled match bells', () => {
     const { rerender } = show({ ...defaults, reminders: false });
     fireEvent.click(screen.getByRole('tab', { name: 'Alerts' }));

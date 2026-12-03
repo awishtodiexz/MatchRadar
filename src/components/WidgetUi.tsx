@@ -38,6 +38,25 @@ const subscribeTheme = (notify: () => void) => {
   };
 };
 const systemTheme = (): 'light' | 'dark' => (colorSchemeQuery()?.matches ? 'light' : 'dark');
+
+const IMAGE_FAILURE_TTL_MS = 15 * 60 * 1000;
+const imageFailures = new Map<string, number>();
+const pruneImageFailures = () => {
+  const cutoff = Date.now() - IMAGE_FAILURE_TTL_MS;
+  for (const [url, failedAt] of imageFailures) if (failedAt < cutoff) imageFailures.delete(url);
+};
+const imageFailedRecently = (url: string) => {
+  pruneImageFailures();
+  const failedAt = imageFailures.get(url);
+  return failedAt !== undefined && Date.now() - failedAt < IMAGE_FAILURE_TTL_MS;
+};
+const markImageFailure = (url: string) => {
+  imageFailures.set(url, Date.now());
+};
+const usableCandidates = (candidates: string[]) => candidates.filter((url) => !imageFailedRecently(url));
+export const clearImageFailureCache = () => imageFailures.clear();
+if (typeof window !== 'undefined') window.addEventListener('online', clearImageFailureCache);
+
 function useCrestTheme(): 'light' | 'dark' {
   const preference = useApp((state) => state.snapshot?.settings.theme ?? 'dark');
   const subscribe = useCallback(
@@ -51,7 +70,7 @@ function useCrestTheme(): 'light' | 'dark' {
 
 export function Badge({ team, fallback = true }: { team: Team; fallback?: boolean }) {
   const theme = useCrestTheme();
-  const candidates = useMemo(() => crestCandidates(team, theme), [team, theme]);
+  const candidates = useMemo(() => usableCandidates(crestCandidates(team, theme)), [team, theme]);
   const [index, setIndex] = useState(0);
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   useEffect(() => setIndex(0), [team.id, team.logo, theme]);
@@ -71,7 +90,10 @@ export function Badge({ team, fallback = true }: { team: Team; fallback?: boolea
             loading="lazy"
             decoding="async"
             onLoad={() => setLoadedSrc(src)}
-            onError={() => setIndex((i) => i + 1)}
+            onError={() => {
+              markImageFailure(src);
+              setIndex((i) => i + 1);
+            }}
             alt=""
           />
         </>
@@ -121,7 +143,7 @@ function AllCompetitionsGlyph() {
 // inline glyph stays as the offline fallback.
 function CompetitionArt({ league }: { league: Competition }) {
   const theme = useCrestTheme();
-  const candidates = useMemo(() => competitionLogoCandidates(league, theme), [league, theme]);
+  const candidates = useMemo(() => usableCandidates(competitionLogoCandidates(league, theme)), [league, theme]);
   const [index, setIndex] = useState(0);
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   useEffect(() => setIndex(0), [league, theme]);
@@ -138,7 +160,10 @@ function CompetitionArt({ league }: { league: Competition }) {
         alt=""
         decoding="async"
         onLoad={() => setLoadedSrc(src)}
-        onError={() => setIndex((i) => i + 1)}
+        onError={() => {
+          markImageFailure(src);
+          setIndex((i) => i + 1);
+        }}
       />
     </>
   );

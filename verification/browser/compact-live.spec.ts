@@ -65,8 +65,8 @@ for (const width of [320, 390])
       await expect(page.locator('.match-events').getByText('Diego G\u00f3mez', { exact: false })).toBeVisible();
       expect(await page.locator('.detail-body').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
       await expect(page.locator('.match-events').getByText('Pascal Gross', { exact: false })).toBeVisible();
-      await expect(page.locator('.match-events .incident-score').last()).toHaveText('2\u20130');
-      for (const row of await page.locator('.match-events .event').all())
+      await expect(page.locator('.match-events .ov-score-chip').last()).toHaveText('2\u20130');
+      for (const row of await page.locator('.match-events .event:visible').all())
         expect((await row.boundingBox())?.height).toBeLessThanOrEqual(54);
       await page.screenshot({ path: info.outputPath('summary.png') });
       await page.getByRole('tab', { name: 'Lineups', exact: true }).click();
@@ -117,5 +117,6 @@ for (const width of [320, 390])
       await page.getByRole('tab', { name: /Brentford/ }).press('ArrowLeft');
       await expect(page.getByRole('group', { name: 'Brighton & Hove Albion starting XI at kickoff' })).toBeVisible();
       await page.getByRole('tab', { name: 'Overview', exact: true }).click();
-      await expect(page.locator('.detail-hero')).toBeVisible();
+      await expect(page.locator('.detail-hero')).not.toBeInViewport();
+      await expect(page.locator('.mini-score')).toBeVisible();
     });

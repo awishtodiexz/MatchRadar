@@ -1,0 +1,205 @@
+@layer base {
+  .match-centre .commentary-controls .timeline-toolbar {
+    display: flex;
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .match-centre .commentary-filter-chips {
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .match-centre .commentary-filter-chips::-webkit-scrollbar {
+    display: none;
+  }
+  .match-centre .commentary-filter-chips button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+  .match-centre .commentary-controls .sort-toggle {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+  .match-centre .commentary-toolbar-meta {
+    display: flex;
+    flex: 0 0 auto;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 4px;
+  }
+  .match-centre .commentary .event-icon {
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    width: 15px;
+    min-height: 17px;
+  }
+  .match-centre .commentary .event-kind {
+    display: block;
+    min-width: 0;
+  }
+}
+
+@layer scoreboard {
+  .match-centre .commentary .event {
+    grid-template-columns: 39px 15px minmax(0, 1fr) auto auto;
+    column-gap: 7px;
+    align-items: start;
+    margin-inline: -6px;
+    padding: 9px 6px;
+  }
+  .match-centre .commentary .event.is-routine {
+    padding: 5px 6px;
+  }
+  .match-centre .commentary .event time {
+    grid-column: 1;
+    grid-row: 1;
+    padding-top: 1px;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 650;
+    line-height: 16px;
+  }
+  .match-centre .commentary .event-icon {
+    grid-column: 2;
+    grid-row: 1;
+    padding-top: 2px;
+    color: var(--muted);
+  }
+  .match-centre .commentary .event-body {
+    grid-column: 3;
+    grid-row: 1;
+    min-width: 0;
+  }
+  .match-centre .commentary .event-meta {
+    display: block;
+    margin: 0;
+  }
+  .match-centre .commentary .event > .incident-score {
+    grid-column: 4;
+    grid-row: 1;
+    align-self: start;
+    margin-top: -1px;
+    min-height: 17px;
+    padding: 1px 6px;
+    border: 1px solid var(--accent-border);
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-size: 10.5px;
+    line-height: 1;
+  }
+  .match-centre .commentary .event > .event-team {
+    grid-column: 5;
+    grid-row: 1;
+    justify-self: end;
+    margin-left: 0;
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: var(--surface);
+    color: var(--muted);
+    font-family: var(--font-ui);
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    line-height: 15px;
+    white-space: nowrap;
+  }
+  .match-centre .commentary .event.home > .event-team {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .match-centre .commentary .event.away > .event-team {
+    background: var(--ov-away-soft);
+    color: var(--ov-away);
+  }
+  .match-centre .commentary-controls {
+    padding: 6px 0 4px;
+  }
+  .match-centre .commentary-controls .timeline-toolbar {
+    margin: 0;
+  }
+  .match-centre .commentary-filter-chips button {
+    min-height: 27px;
+    border-radius: var(--radius-pill);
+  }
+  .match-centre .commentary-controls .sort-toggle {
+    min-height: 27px;
+    padding: 2px 7px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--muted);
+    font-size: 11px;
+    font-weight: 600;
+  }
+  .match-centre .commentary-controls .sort-toggle:hover {
+    border-color: var(--border-strong);
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+  .match-centre .commentary-controls .sort-toggle svg {
+    flex: none;
+  }
+  .match-centre .commentary-toolbar-meta .timeline-count {
+    font-size: 10.5px;
+    line-height: 1.1;
+    white-space: nowrap;
+  }
+  .match-centre .commentary .event-icon svg {
+    width: 13px;
+    height: 13px;
+  }
+  .match-centre .commentary .event-icon svg.football-icon {
+    width: 14px;
+    height: 14px;
+  }
+  .match-centre .commentary .event-kind {
+    color: var(--muted);
+    font-size: 12px;
+    font-weight: 650;
+    line-height: 16px;
+    overflow-wrap: break-word;
+  }
+  .match-centre .commentary .event p {
+    margin-top: 3px;
+    color: var(--text);
+    font-size: 12px;
+    line-height: 1.42;
+  }
+  .match-centre .commentary .event.goal .event-icon,
+  .match-centre .commentary .event.goal .event-kind {
+    color: var(--accent);
+  }
+  .match-centre .commentary .event.yellow .event-icon,
+  .match-centre .commentary .event.yellow .event-kind {
+    color: var(--warning);
+  }
+  .match-centre .commentary .event.own-goal .event-icon,
+  .match-centre .commentary .event.own-goal .event-kind,
+  .match-centre .commentary .event.red .event-icon,
+  .match-centre .commentary .event.red .event-kind {
+    color: var(--danger);
+  }
+  .match-centre .commentary :is(.goal, .own-goal, .red, .yellow, .major) .event-kind {
+    font-weight: 700;
+  }
+  .match-centre .commentary :is(.goal, .own-goal, .red, .yellow, .major) time {
+    font-weight: 750;
+  }
+  @media (max-width: 340px) {
+    .match-centre .commentary-controls .timeline-toolbar {
+      gap: 5px;
+    }
+    .match-centre .commentary .event {
+      grid-template-columns: 36px 14px minmax(0, 1fr) auto auto;
+      column-gap: 6px;
+    }
+  }
+}

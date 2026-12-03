@@ -18,7 +18,7 @@ const digitMetrics: Record<string, DigitMetric> = {
 };
 
 const separatorWidth = 0.65;
-const separatorMass = 0.36 * 0.105;
+const separatorMass = 0.46 * 0.075;
 
 function measureDigits(value: number) {
   let advance = 0;

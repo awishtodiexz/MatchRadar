@@ -122,6 +122,29 @@ test('fixture tab positions stay fixed when counts gain digits', async ({ page }
   });
 });
 
+async function standingsColumns() {
+  const head = document.querySelector('.league-table-head');
+  const row = document.querySelector('.league-table-row');
+  if (!head || !row) return null;
+  const ink = (element: Element) => {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    const box = range.getBoundingClientRect();
+    return { left: box.left, right: box.right };
+  };
+  return {
+    tracks: getComputedStyle(head).gridTemplateColumns.split(' ').length,
+    rowTracks: getComputedStyle(row).gridTemplateColumns.split(' ').length,
+    cells: head.children.length,
+    columns: [...head.children].map((cell, index) => ({
+      label: (cell.textContent ?? '').trim(),
+      align: getComputedStyle(cell).textAlign,
+      head: ink(cell),
+      value: ink(row.children[index]),
+    })),
+  };
+}
+
 test('the league standings table keeps one header style and aligned columns', async ({ page }) => {
   await page.clock.install({ time: new Date('2026-10-29T12:00:00Z') });
   await page.route('https://**/*', (route) => route.abort());
@@ -145,6 +168,19 @@ test('the league standings table keeps one header style and aligned columns', as
   expect(Math.max(...geometry.headSizes)).toBeLessThanOrEqual(11);
   expect(geometry.rankSize).toBeLessThanOrEqual(16);
   expect(geometry.overflow).toBe(false);
+
+  // One track per column, and every label sits above the edge its values are anchored to.
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 700 });
+    const columns = await page.evaluate(standingsColumns);
+    if (!columns) throw new Error('standings table missing in fixture');
+    expect(columns.tracks, `tracks at ${width}px`).toBe(columns.cells);
+    expect(columns.rowTracks, `row tracks at ${width}px`).toBe(columns.cells);
+    for (const column of columns.columns.slice(2)) {
+      const edge = column.align === 'left' ? 'left' : 'right';
+      expect(Math.abs(column.head[edge] - column.value[edge]), `${column.label} at ${width}px`).toBeLessThanOrEqual(1);
+    }
+  }
 });
 
 test('crests show initials while remote artwork is pending', async ({ page }) => {
@@ -215,10 +251,7 @@ test('single-key shortcuts can be turned off without disabling normal controls o
   const shortcuts = page.getByRole('checkbox', { name: 'Single-key shortcuts' });
   const navigation = page.getByRole('group', { name: 'Single-key navigation shortcuts' });
   await expect(navigation.locator('kbd')).toHaveText(['1–5', '/', 'R', '[', ']']);
-  await expect(page.getByRole('group', { name: 'Always available' }).locator('kbd')).toHaveText([
-    'Esc',
-    'Ctrl+Shift+M',
-  ]);
+  await expect(page.getByRole('group', { name: 'Widget controls' }).locator('kbd')).toHaveText(['Esc', 'Ctrl+Shift+M']);
   await shortcuts.press('Space');
   await expect(shortcuts).not.toBeChecked();
   await page.keyboard.press('Escape');
@@ -396,7 +429,7 @@ test('match centre hero, collapsed mini-score and team leaders stay aligned', as
     return { crests, pills, crestControls, categories };
   });
   expect(Math.abs(hero.crests[0].top - hero.crests[1].top)).toBeLessThanOrEqual(1);
-  expect(Math.abs(hero.pills[0].top - hero.pills[1].top)).toBeLessThanOrEqual(1);
+  expect(hero.pills).toHaveLength(0);
   for (const item of hero.crestControls) {
     expect(item.star!.left).toBeGreaterThanOrEqual(item.crest.right);
     expect(item.star!.height).toBeGreaterThanOrEqual(24);

@@ -13,6 +13,7 @@ import { MatchOverview } from './MatchOverview';
 import { isCard, isGoal, isSubstitution, isVarReview, keyEvent } from './matchEventKinds';
 import { createMatchMemory, MATCH_SECTIONS } from '../matchMemory';
 import type { CommentaryType, MatchMemory, MatchSection } from '../matchMemory';
+import './commentary.css';
 
 type MatchSummaryState = ReturnType<typeof useMatchSummary>;
 
@@ -82,7 +83,8 @@ export function MatchCentreView({
           events: chip.value === 'all' ? events : events.filter((event) => chip.includes(event.kind)),
         }))
       : [];
-  const selectedChip = chips.find((chip) => chip.value === view.eventType && chip.events.length > 0);
+  const requestedEventType: CommentaryType = view.eventType ?? 'all';
+  const selectedChip = chips.find((chip) => chip.value === requestedEventType && chip.events.length > 0);
   const eventType = selectedChip?.value ?? 'all';
   const visibleEvents = selectedChip?.events ?? events;
   const timelineEvents =
@@ -165,8 +167,7 @@ export function MatchCentreView({
         aria-labelledby={sectionId + '-' + tab}
         tabIndex={0}
       >
-        {/* Only show a freshness bar when details are stale; fresh data needs no banner. */}
-        {data?.stale && (
+        {data && (data.stale || error) && (
           <div className="detail-freshness is-stale" role="status">
             <span
               title={
@@ -176,6 +177,7 @@ export function MatchCentreView({
               }
             >
               Saved details · updated {relativeAge(data.updatedAt)}
+              {error && ` · ${error}`}
             </span>
             <button
               type="button"
@@ -196,7 +198,7 @@ export function MatchCentreView({
             <div />
           </div>
         )}
-        {error && (
+        {error && !data && (
           <p role="status">
             {error}{' '}
             <button className="text-button" onClick={retry}>
@@ -240,11 +242,6 @@ export function MatchCentreView({
                       ))}
                   </div>
                   <div className="commentary-toolbar-meta">
-                    {filtered && (
-                      <span className="timeline-count" role="status">
-                        {visibleEvents.length} of {events.length} events
-                      </span>
-                    )}
                     <button
                       type="button"
                       className="sort-toggle"
@@ -262,6 +259,11 @@ export function MatchCentreView({
                       )}
                       {newestFirst ? 'Newest first' : 'Oldest first'}
                     </button>
+                    {filtered && (
+                      <span className="timeline-count" role="status">
+                        {visibleEvents.length} of {events.length} events
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
@@ -297,7 +299,7 @@ export function MatchCentreView({
             />
           </>
         )}
-        {tab === 'Lineups' && data && (
+        {tab === 'Lineups' && !!data?.players.length && (
           <MatchLineups
             match={match}
             players={data.players}
@@ -313,7 +315,7 @@ export function MatchCentreView({
             }}
           />
         )}
-        {(tab === 'Stats' || tab === 'Lineups') && !data && !loading && (
+        {((tab === 'Stats' && !data) || (tab === 'Lineups' && !data?.players.length)) && !loading && (
           <p className="field-note">
             {match.status === 'scheduled'
               ? tab === 'Lineups'

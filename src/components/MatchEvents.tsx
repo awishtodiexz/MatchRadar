@@ -3,7 +3,6 @@ import Bandage from 'lucide-react/icons/bandage';
 import ClipboardList from 'lucide-react/icons/clipboard-list';
 import CornerUpRight from 'lucide-react/icons/corner-up-right';
 import Crosshair from 'lucide-react/icons/crosshair';
-import Flag from 'lucide-react/icons/flag';
 import FlagTriangleRight from 'lucide-react/icons/flag-triangle-right';
 import Footprints from 'lucide-react/icons/footprints';
 import Hand from 'lucide-react/icons/hand';
@@ -17,6 +16,7 @@ import RectangleVertical from 'lucide-react/icons/rectangle-vertical';
 import Shield from 'lucide-react/icons/shield';
 import Target from 'lucide-react/icons/target';
 import Timer from 'lucide-react/icons/timer';
+import Whistle from 'lucide-react/icons/whistle';
 import type { LucideIcon } from 'lucide-react';
 import type { Match } from '../types';
 import type { MatchSummary } from '../useMatchSummary';
@@ -56,9 +56,10 @@ const periodLabel = (period: number) =>
 // (e.g. 90'+4' = 5632) while the final whistle is capped at 5400. Order by the
 // minute the provider shows, then use the numeric clock only as a tie-breaker.
 const isFullTimeBoundary = (kind: string) => /^(full-?time|end-regular-time|end-extra-time|end-match)$/i.test(kind);
+const isPeriodEndBoundary = (kind: string) => isFullTimeBoundary(kind) || /^half-?time$|^halftime$/i.test(kind);
 const isSyntheticFullTime = (event: Event) =>
   event.kind === 'full-time' && (/^ft$/i.test(event.minute.trim()) || /^match ends\b/i.test(event.text.trim()));
-const minuteSeconds = (minute: string) => {
+export const minuteSeconds = (minute: string) => {
   const trimmed = minute.trim();
   if (/^ft$/i.test(trimmed)) return Number.POSITIVE_INFINITY;
   if (/^before$/i.test(trimmed)) return -1;
@@ -83,11 +84,32 @@ export const dedupeMatchEndEvents = (events: Event[]) => {
   );
   return corrected.filter((event) => !(isSyntheticFullTime(event) && timedEndPeriods.has(event.period)));
 };
+const incidentPlayerKey = (event: Event) => event.participants?.[0]?.trim().toLocaleLowerCase() || '';
+
+/** Merge a bare foul into a card when both describe the exact same player's incident at the same minute. */
+export const groupSameIncidentEvents = (events: Event[]): Event[] => {
+  const cardIncidents = new Set<string>();
+  for (const event of events) {
+    if (!isCard(event.kind)) continue;
+    const player = incidentPlayerKey(event);
+    if (!player) continue;
+    cardIncidents.add(`${event.period}|${formatMinute(event.minute)}|${event.teamId ?? ''}|${player}`);
+  }
+  if (!cardIncidents.size) return events;
+  return events.filter((event) => {
+    if (eventIconKey(event.kind) !== 'foul') return true;
+    const player = incidentPlayerKey(event);
+    if (!player) return true;
+    const key = `${event.period}|${formatMinute(event.minute)}|${event.teamId ?? ''}|${player}`;
+    return !cardIncidents.has(key);
+  });
+};
+
 const chronological = (events: Event[]) =>
   dedupeMatchEndEvents(events).sort(
     (a, b) =>
       a.period - b.period ||
-      Number(isFullTimeBoundary(a.kind)) - Number(isFullTimeBoundary(b.kind)) ||
+      Number(isPeriodEndBoundary(a.kind)) - Number(isPeriodEndBoundary(b.kind)) ||
       eventSeconds(a) - eventSeconds(b) ||
       a.seconds - b.seconds,
   );
@@ -117,7 +139,7 @@ const ICONS: Record<Exclude<EventIconKey, 'goal' | 'card-yellow' | 'card-red'>, 
   var: MonitorPlay,
   kickoff: Play,
   'half-time': Pause,
-  'full-time': Flag,
+  'full-time': Whistle,
   delay: Timer,
   injury: Bandage,
   corner: CornerUpRight,
@@ -143,6 +165,85 @@ function EventIcon({ kind }: { kind: string }) {
   return <Icon {...props} />;
 }
 
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const sanitizeCommentaryText = (value: string) => value.replace(/\.([A-Z])/g, '. $1');
+const substitutionFact = (event: Event) => {
+  const parsed = /^Substitution,\s*[^.]+\.\s*(.+?)\s+replaces\s+(.+?)(?:\s+because of\s+([^.]+?))?\.\s*$/i.exec(
+    event.text.trim(),
+  );
+  if (!parsed) return null;
+  const participants = event.participants ?? [];
+  const playerIn = participants[0]?.trim() || parsed[1].trim();
+  const playerOut = participants[1]?.trim() || parsed[2].trim();
+  return { playerIn, playerOut, reason: parsed[3]?.trim() || event.reason || null };
+};
+const offsidePlayer = (event: Event) => {
+  const matched = /^Offside,\s*[^.]+\.\s*(?:.+?,\s*but\s+)?(.+?)\s+is caught offside\b/i.exec(event.text.trim());
+  return matched?.[1]?.trim() || null;
+};
+const periodBoundaryDetail = (event: Event) => {
+  const text = event.text.trim();
+  const timedEnd =
+    /^(first half ends|second half ends|match ends)(?:,\s*[^,]+?\s+\d+(?:\s*\(\d+\))?,\s*[^,]+?\s+\d+(?:\s*\(\d+\))?)?\.\s*$/i.exec(
+      text,
+    );
+  if (!timedEnd) return /^half-?time$|^halftime$/i.test(event.kind) && /^half-time\.\s*$/i.test(text) ? null : text;
+  if (/^half-?time$|^halftime$/i.test(event.kind) || isFullTimeBoundary(event.kind)) return null;
+  const boundary = timedEnd[1].toLocaleLowerCase();
+  return `${boundary.charAt(0).toLocaleUpperCase()}${boundary.slice(1)}.`;
+};
+const cornerDetail = (event: Event) => {
+  const text = event.text.trim();
+  const detail = text.replace(/^Corner,\s*[^.]+\.\s*/i, '');
+  return detail === text ? text : detail || null;
+};
+const cardDetail = (event: Event, player: string | undefined) => {
+  const text = event.text.trim();
+  if (!player) return text;
+  const template = new RegExp(
+    `^${escapeRegExp(player)}\\s*\\([^)]*\\)\\s+is shown the\\s+(?:(?:second)\\s+)?(?:yellow|red)\\s+card(?:\\s+for\\s+([^.]+?))?\\.\\s*$`,
+    'i',
+  );
+  const matched = template.exec(text);
+  if (!matched) return text;
+  return matched[1] ? `For ${matched[1].trim().replace(/[.\s]+$/, '')}.` : null;
+};
+const canonicalFoulDetail = (event: Event, player: string | undefined) => {
+  const text = event.text.trim();
+  if (!player) return text;
+  const template = new RegExp(`^(?:Foul|Handball) by\\s+${escapeRegExp(player)}\\s*\\([^)]*\\)\\.\\s*$`, 'i');
+  return template.test(text) ? null : text;
+};
+const attemptLike = (event: Event) =>
+  isGoal(event.kind) ||
+  ['penalty-miss', 'save', 'shot-blocked', 'shot-off', 'shot-on', 'woodwork'].includes(eventIconKey(event.kind));
+const attemptDetail = (event: Event, player: string | undefined, scoreIsShown: boolean) => {
+  const original = event.text.trim();
+  let detail = original;
+  let recognised = false;
+  if (/^goal!\s+/i.test(detail)) {
+    recognised = true;
+    detail = scoreIsShown ? detail.replace(/^Goal!\s+[^.]+?\.\s*/i, '') : detail.replace(/^Goal!\s+/i, '');
+  } else {
+    const withoutOutcome = detail.replace(
+      /^(?:Attempt\s+(?:missed|saved|blocked)|Penalty\s+(?:missed|saved))\.\s*/i,
+      '',
+    );
+    recognised = withoutOutcome !== detail;
+    detail = withoutOutcome;
+  }
+  if (!recognised) return original;
+  if (player) {
+    const actor = new RegExp(`^${escapeRegExp(player)}\\s*\\([^)]*\\)\\s+`, 'i');
+    const withoutActor = detail.replace(actor, '');
+    if (withoutActor !== detail) {
+      detail = withoutActor.replace(/^(?:scores|scored)\.\s*/i, '');
+      detail = detail.replace(/^./, (letter) => letter.toUpperCase());
+    }
+  }
+  return detail.trim() || null;
+};
+
 export function MatchEvents({
   match,
   events,
@@ -158,8 +259,10 @@ export function MatchEvents({
   newestFirst?: boolean;
   lastPeriod?: number;
 }) {
-  const ordered = chronological(events);
+  const ordered = commentary ? groupSameIncidentEvents(chronological(events)) : chronological(events);
   const maxPeriod = lastPeriod ?? ordered.reduce((max, event) => Math.max(max, event.period), 0);
+  const isAddedTimeNote = (event: Event) =>
+    (!event.kind || /^commentary$/i.test(event.kind)) && /\b(?:added|stoppage|injury)\s+time\b/i.test(event.text);
   const displayEventLabel = (event: Event) => {
     if (event.kind === 'end-regular-time' && (maxPeriod > 2 || match.status !== 'fulltime'))
       return 'End of regular time';
@@ -167,6 +270,7 @@ export function MatchEvents({
     if (isVarReview(event.kind)) return varLabel(event.kind, event.text);
     if (event.kind === 'shot-on-target' && /^attempt saved\b/i.test(event.text)) return 'Shot saved';
     if (event.kind === 'kickoff' && /^second half begins\b/i.test(event.text)) return 'Second-half kick-off';
+    if (isAddedTimeNote(event)) return 'Added time';
     return eventLabel(event.kind);
   };
   const goals = ordered.filter(isMatchGoal);
@@ -219,8 +323,16 @@ export function MatchEvents({
                 const teamId = eventTeamId(event, match.home, match.away);
                 const side = teamId === match.home.id ? 'home' : teamId === match.away.id ? 'away' : 'neutral';
                 const team = side === 'home' ? match.home : side === 'away' ? match.away : null;
+                const iconKey = eventIconKey(event.kind);
+                const routineClass =
+                  commentary &&
+                  ['foul', 'corner', 'shot-blocked', 'shot-off', 'offside', 'free-kick', 'card-yellow'].includes(
+                    iconKey,
+                  )
+                    ? ' is-routine'
+                    : '';
                 const kindClass =
-                  /red|second-yellow/i.test(event.kind) && isCard(event.kind)
+                  (/red|second-yellow/i.test(event.kind) && isCard(event.kind)
                     ? 'red'
                     : isCard(event.kind)
                       ? 'yellow'
@@ -228,11 +340,11 @@ export function MatchEvents({
                         ? 'own-goal'
                         : isGoal(event.kind)
                           ? 'goal'
-                          : isVarReview(event.kind) || eventIconKey(event.kind) === 'penalty-miss'
+                          : isVarReview(event.kind) || iconKey === 'penalty-miss'
                             ? 'major'
                             : isSubstitution(event.kind)
                               ? 'substitution'
-                              : '';
+                              : '') + routineClass;
                 const names = event.participants ?? [];
                 const assist = goalAssist(event);
                 const minute =
@@ -251,16 +363,50 @@ export function MatchEvents({
                   ? varLabel(event.kind, event.text)
                   : team && event.kind === 'own-goal'
                     ? `Own goal for ${team.name}`
-                    : team && eventIconKey(event.kind) === 'foul'
-                      ? `${displayEventLabel(event)} by ${teamCode(team) || team.name}`
-                      : displayEventLabel(event);
-                const commentaryLabel = names[0] ? `${actionLabel} — ${names[0]}` : actionLabel;
-                const detailText = event.text.trim();
-                const normalizedDetail = detailText.replace(/[.!]+$/, '').toLowerCase();
+                    : displayEventLabel(event);
+                const substitution = isSubstitution(event.kind) ? substitutionFact(event) : null;
+                const foul = eventIconKey(event.kind) === 'foul';
+                const handball = foul && (/^handball\b/i.test(event.text.trim()) || /\bhandball\b/i.test(event.kind));
+                const offside = eventIconKey(event.kind) === 'offside';
+                const headlinePlayer = (offside ? offsidePlayer(event) : null) ?? names[0];
+                const corner = eventIconKey(event.kind) === 'corner';
+                const commentaryLabel = substitution
+                  ? `Substitution — ${substitution.playerIn} replaces ${substitution.playerOut}`
+                  : handball && names[0]
+                    ? `Handball — ${names[0]}`
+                    : foul && names[0]
+                      ? `Foul by ${names[0]}${names[1] ? ` on ${names[1]}` : ''}`
+                      : headlinePlayer && !corner && !isFullTimeBoundary(event.kind)
+                        ? `${actionLabel} — ${headlinePlayer}`
+                        : actionLabel;
+                let detailText: string | null = event.text.trim();
+                if (commentary) {
+                  if (isFullTimeBoundary(event.kind) || /^half-?time$|^halftime$/i.test(event.kind)) {
+                    detailText = periodBoundaryDetail(event);
+                  } else if (substitution) {
+                    detailText = substitution.reason
+                      ? `Because of ${substitution.reason.replace(/[.\s]+$/, '')}.`
+                      : null;
+                  } else if (isSubstitution(event.kind)) {
+                    detailText = event.text.trim();
+                  } else if (corner) {
+                    detailText = cornerDetail(event);
+                  } else if (isCard(event.kind)) {
+                    detailText = cardDetail(event, names[0]);
+                  } else if (foul) {
+                    detailText = canonicalFoulDetail(event, names[0]);
+                  } else if (attemptLike(event)) {
+                    detailText = attemptDetail(event, names[0], scores.has(event.id));
+                  }
+                  if (detailText) detailText = sanitizeCommentaryText(detailText);
+                }
+                const normalizedDetail = (detailText ?? '').replace(/[.!]+$/, '').toLowerCase();
                 const normalizedAction = actionLabel.replace(/[.!]+$/, '').toLowerCase();
+                const normalizedHeadline = commentaryLabel.replace(/[.!]+$/, '').toLowerCase();
                 const detailIsRedundant =
-                  detailText.length === 0 ||
+                  !detailText ||
                   normalizedDetail === normalizedAction ||
+                  normalizedDetail === normalizedHeadline ||
                   (normalizedDetail.length > 3 && normalizedAction.startsWith(normalizedDetail));
                 return (
                   <li
@@ -275,22 +421,23 @@ export function MatchEvents({
                   >
                     <time>{minute}</time>
                     {commentary ? (
-                      <div className="event-body">
-                        <div className="event-meta">
-                          <span className="event-kind">
-                            <EventIcon kind={event.kind} />
-                            {commentaryLabel}
-                          </span>
-                          {scores.has(event.id) && <strong className="incident-score">{scores.get(event.id)}</strong>}
-                          {team && (
-                            <span className="event-team" role="img" aria-label={team.name} title={team.name}>
-                              <Badge team={team} fallback={false} />
-                              <span aria-hidden="true">{teamCode(team) || team.name}</span>
-                            </span>
-                          )}
+                      <>
+                        <span className="event-icon" aria-hidden="true">
+                          <EventIcon kind={isAddedTimeNote(event) ? 'delay' : event.kind} />
+                        </span>
+                        <div className="event-body">
+                          <div className="event-meta">
+                            <span className="event-kind">{commentaryLabel}</span>
+                          </div>
+                          {!detailIsRedundant && <p>{detailText}</p>}
                         </div>
-                        {!detailIsRedundant && <p>{detailText}</p>}
-                      </div>
+                        {scores.has(event.id) && <strong className="incident-score">{scores.get(event.id)}</strong>}
+                        {team && (
+                          <span className="event-team" role="img" aria-label={team.name} title={team.name}>
+                            {teamCode(team) || team.name}
+                          </span>
+                        )}
+                      </>
                     ) : (
                       <>
                         <span className="summary-icon" role="img" aria-label={eventLabel(event.kind)}>

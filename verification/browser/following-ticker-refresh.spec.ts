@@ -23,7 +23,7 @@ test('Following combines with every view and its counts, including historical re
     await expect(page.locator('.match-card')).toHaveCount(expected.length);
     await expect(page.getByRole('button', { name: view, exact: true })).toHaveAttribute(
       'title',
-      `${expected.length} ${expected.length === 1 ? 'match' : 'matches'}`,
+      new RegExp(`^${expected.length} ${expected.length === 1 ? 'match' : 'matches'}(?: · |$)`),
     );
     await expect(following).toHaveAttribute('aria-pressed', 'true');
   }

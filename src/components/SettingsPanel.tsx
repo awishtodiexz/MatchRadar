@@ -9,7 +9,7 @@ import Info from 'lucide-react/icons/info';
 import Power from 'lucide-react/icons/power';
 import Search from 'lucide-react/icons/search';
 import X from 'lucide-react/icons/x';
-import { allBundledClubs, clubs } from '../teams';
+import { allBundledClubs, clubs, clubMatchesSearch, legacyPremierLeagueClubs, searchText } from '../teams';
 import type { Match, Settings, Team, TemperatureUnit, TimeFormat } from '../types';
 import { Badge, Toggle, ViewHeading } from './WidgetUi';
 import { APP_VERSION } from '../version';
@@ -32,12 +32,14 @@ export function SettingsPanel({
   back,
   matches,
   backLabel,
+  shortcutUnavailable = false,
 }: {
   settings: Settings;
   save: (s: Partial<Settings>) => Promise<unknown>;
   back: () => void;
   matches: Match[];
   backLabel?: string;
+  shortcutUnavailable?: boolean;
 }) {
   const snapshot = useApp((state) => state.snapshot);
   const [section, setSection] = useState<Section>('Teams');
@@ -104,11 +106,12 @@ export function SettingsPanel({
     return seen.size >= PREMIER_LEAGUE_CLUBS ? seen : new Set([...clubs.map((team) => team.id), ...seen]);
   }, [matches]);
 
+  const legacyById = useMemo(() => new Map(legacyPremierLeagueClubs.map((team) => [team.id, team])), []);
   const followedClubs = favoriteIds
-    .map((id) => byId.get(id))
+    .map((id) => byId.get(id) ?? legacyById.get(id))
     .filter((club): club is Team => !!club)
     .sort((a, b) => a.name.localeCompare(b.name));
-  const unknownFavoriteIds = favoriteIds.filter((id) => !byId.has(id));
+  const unknownFavoriteIds = favoriteIds.filter((id) => !byId.has(id) && !legacyById.has(id));
 
   const plClubs = useMemo(
     () =>
@@ -125,9 +128,8 @@ export function SettingsPanel({
     [availableClubs, favoriteSet, plIds],
   );
 
-  const needle = query.trim().toLocaleLowerCase();
-  const matchesQuery = (club: Team) =>
-    club.name.toLocaleLowerCase().includes(needle) || club.short.toLocaleLowerCase().includes(needle);
+  const needle = searchText(query);
+  const matchesQuery = (club: Team) => clubMatchesSearch(club, needle);
   const followedVisible = needle ? followedClubs.filter(matchesQuery) : followedClubs;
   const plVisible = needle ? plClubs.filter(matchesQuery) : plClubs;
   const uclVisible = needle ? uclClubs.filter(matchesQuery) : uclClubs;
@@ -700,15 +702,15 @@ export function SettingsPanel({
                 </div>
               ))}
             </div>
-            <div className="shortcut-table" role="group" aria-labelledby="always-available-shortcuts">
-              <h4 id="always-available-shortcuts">Always available</h4>
+            <div className="shortcut-table" role="group" aria-labelledby="widget-shortcuts">
+              <h4 id="widget-shortcuts">Widget controls</h4>
               <div className="shortcut-row">
                 <span>Go back / close</span>
                 <kbd>Esc</kbd>
               </div>
               <div className="shortcut-row">
                 <span>Show or hide widget</span>
-                <kbd>Ctrl+Shift+M</kbd>
+                {shortcutUnavailable ? <span>System tray icon</span> : <kbd>Ctrl+Shift+M</kbd>}
               </div>
             </div>
             <div className="about">

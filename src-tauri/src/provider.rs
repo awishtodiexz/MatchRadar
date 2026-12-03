@@ -551,6 +551,25 @@ pub async fn recent_results(
     }
     outcome
 }
+/// Wider completed-match lookback used to populate 5-match standings form.
+/// Champions League matchdays are spaced 2–3 weeks apart, so it looks further back.
+pub async fn standings_history(
+    client: &reqwest::Client,
+    league: Competition,
+    today: NaiveDate,
+) -> FetchOutcome {
+    let lookback_days = match league {
+        Competition::ChampionsLeague => 110,
+        Competition::PremierLeague => 70,
+    };
+    let dates = query_months(today - Duration::days(lookback_days), today);
+    let mut outcome = queries(client, league, &dates).await;
+    if let Some(matches) = &mut outcome.matches {
+        matches
+            .retain(|m| m.status == "fulltime" && m.home_score.is_some() && m.away_score.is_some());
+    }
+    outcome
+}
 pub fn recent_result(m: &Match, today: NaiveDate) -> bool {
     m.status == "fulltime"
         && parse_kickoff(&m.kickoff).is_some_and(|d| {

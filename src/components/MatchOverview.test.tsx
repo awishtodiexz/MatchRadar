@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, within } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
-import { MatchOverview } from './MatchOverview';
+import { goalScorers, MatchOverview } from './MatchOverview';
 import { mockSnapshot } from '../test-fixtures/fixtures';
 import type { Match } from '../types';
 import type { MatchSummary } from '../useMatchSummary';
@@ -20,6 +20,33 @@ const data: MatchSummary = {
 };
 const show = (match: Match, summary: MatchSummary | null = null) =>
   render(<MatchOverview match={match} data={summary} />);
+
+it('sorts merged stored and event-derived scorer minutes chronologically', () => {
+  const scorer = (minute: string) => ({
+    teamId: base.home.id,
+    teamName: base.home.name,
+    name: 'Thierno Barry',
+    minute,
+    penalty: false,
+    ownGoal: false,
+  });
+  const event = (id: string, minute: string, seconds: number) => ({
+    id,
+    teamId: base.home.id,
+    minute,
+    period: 2,
+    seconds,
+    kind: 'goal',
+    text: 'Goal.',
+    participants: ['Thierno Barry'],
+  });
+  const scorers = goalScorers({
+    ...data,
+    scorers: [scorer("61'")],
+    events: [event('first', "56'", 3356), event('second', "61'", 3624)],
+  });
+  expect(scorers.filter((row) => row.name === 'Thierno Barry').map((row) => row.minute)).toEqual(["56'", "61'"]);
+});
 
 it('keeps the duplicated match headline out of Overview in all match states', () => {
   for (const status of ['live', 'fulltime', 'scheduled', 'unknown'] as const) {
@@ -87,7 +114,7 @@ it('shows structured incidents instead of repeating the scorer list and excludes
       },
     ],
   });
-  expect(container.querySelectorAll('.match-events .event')).toHaveLength(2);
+  expect(container.querySelectorAll('.overview-timeline .ov-timeline-event')).toHaveLength(2);
   expect(container.querySelectorAll('.overview-scorers li')).toHaveLength(0);
   expect(screen.getByText("23'")).toBeTruthy();
   expect(screen.getByText("45+2'")).toBeTruthy();
@@ -118,7 +145,7 @@ it('names the side that out-finished its chances instead of averaging both teams
   );
   const story = document.querySelector('.overview-story')?.textContent ?? '';
   expect(story).toContain(`${base.home.name} created the better openings`);
-  expect(story).toContain(`${base.away.name} finished above their chances (+0.90 xG)`);
+  expect(story).toContain(`${base.away.name} scored 0.90 more goals than expected.`);
   expect(story).not.toMatch(/matched the chances|outran the chances/);
 });
 
@@ -129,12 +156,27 @@ it('does not claim an over-performance when both sides finish within half a goal
       ...data,
       statistics: [
         { teamId: base.home.id, name: 'expectedGoals', label: 'Expected goals', value: '1.20' },
-        { teamId: base.away.id, name: 'expectedGoals', label: 'Expected goals', value: '0.80' },
+        { teamId: base.away.id, name: 'expectedGoals', label: 'Expected goals', value: '0.40' },
       ],
     },
   );
   const story = document.querySelector('.overview-story')?.textContent ?? '';
   expect(story).toContain('Neither side out-finished its chances');
+});
+
+it('highlights an under-finishing side even when the opponent finished on par', () => {
+  show(
+    { ...base, status: 'fulltime', homeScore: 2, awayScore: 0 },
+    {
+      ...data,
+      statistics: [
+        { teamId: base.home.id, name: 'expectedGoals', label: 'Expected goals', value: '2.03' },
+        { teamId: base.away.id, name: 'expectedGoals', label: 'Expected goals', value: '1.08' },
+      ],
+    },
+  );
+  const story = document.querySelector('.overview-story')?.textContent ?? '';
+  expect(story).toContain(`${base.away.name} scored 1.08 fewer goals than expected.`);
 });
 
 it('includes red cards as compact incidents rather than commentary paragraphs', () => {
@@ -263,7 +305,7 @@ it('surfaces triple-hyphen VAR reviews without treating them as goals', () => {
       },
     ],
   });
-  expect(container.querySelector('.match-events .event.goal')).toBeNull();
+  expect(container.querySelector('.overview-timeline .ov-timeline-event.goal')).toBeNull();
   expect(screen.getByRole('img', { name: 'VAR review · Referee decision cancelled' })).toBeTruthy();
   expect(screen.getByText('Igor Thiago')).toBeTruthy();
 });
@@ -344,4 +386,267 @@ it.each([
   show({ ...base, status, homeScore: 0, awayScore: 0 }, data);
   expect(screen.getByText(goallessCopy)).toBeTruthy();
   expect(screen.queryByText('Score unavailable.')).toBeNull();
+});
+
+it('puts the headline stats snapshot before key moments', () => {
+  show(base, {
+    ...data,
+    statistics: [
+      { teamId: base.home.id, name: 'expectedGoals', label: 'Expected goals', value: '1.20' },
+      { teamId: base.away.id, name: 'expectedGoals', label: 'Expected goals', value: '0.80' },
+      { teamId: base.home.id, name: 'totalShots', label: 'Shots', value: '8' },
+      { teamId: base.away.id, name: 'totalShots', label: 'Shots', value: '5' },
+    ],
+    events: [
+      {
+        id: 'goal',
+        teamId: base.home.id,
+        minute: "20'",
+        period: 1,
+        seconds: 1200,
+        kind: 'goal',
+        text: 'Goal.',
+        participants: ['Scorer'],
+      },
+    ],
+  });
+  const stats = screen.getByRole('region', { name: 'Key stats snapshot' });
+  const moments = screen.getByRole('region', { name: 'Key moments' });
+  expect(stats.compareDocumentPosition(moments) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+it('keeps the halftime score but removes redundant full-time score furniture from the timeline', () => {
+  show(
+    { ...base, status: 'fulltime', homeScore: 2, awayScore: 0 },
+    {
+      ...data,
+      events: [
+        {
+          id: 'first',
+          teamId: base.home.id,
+          minute: "42'",
+          period: 1,
+          seconds: 2520,
+          kind: 'goal',
+          text: 'First goal.',
+          participants: ['First Scorer'],
+        },
+        {
+          id: 'second',
+          teamId: base.home.id,
+          minute: "88'",
+          period: 2,
+          seconds: 5280,
+          kind: 'goal',
+          text: 'Second goal.',
+          participants: ['Second Scorer'],
+        },
+      ],
+    },
+  );
+  const timeline = document.querySelector('.overview-timeline');
+  expect(timeline?.textContent).toContain('HT');
+  expect(timeline?.textContent).toContain('1–0');
+  expect(screen.queryByText(/^FT/)).toBeNull();
+  expect(screen.queryByText(/^Score ·/)).toBeNull();
+});
+
+it('collapses substitutions into one compact row with every change available inside', () => {
+  const minute = "73'";
+  show(base, {
+    ...data,
+    events: [1, 2, 3].map((n) => ({
+      id: `sub-${n}`,
+      teamId: base.home.id,
+      minute,
+      period: 2,
+      seconds: 4380 + n,
+      kind: 'substitution',
+      text: `Substitution ${n}.`,
+      participants: [`On ${n}`, `Off ${n}`],
+    })),
+  });
+  expect(screen.getByText('Substitutions')).toBeTruthy();
+  expect(document.querySelector('.ov-substitution-teams')?.textContent).toContain('3');
+  expect(document.querySelectorAll('.moment-subs')).toHaveLength(1);
+  expect(document.querySelectorAll('.moment-subs .event')).toHaveLength(3);
+  expect(document.querySelector('.moment-subs details')?.hasAttribute('open')).toBe(false);
+  expect(screen.getByText('On 1')).toBeTruthy();
+  expect(screen.getByText('On 3')).toBeTruthy();
+});
+
+it('orders substitution counts home first then away regardless of which team subbed first', () => {
+  show(base, {
+    ...data,
+    events: [
+      {
+        id: 'away-1',
+        teamId: base.away.id,
+        minute: "58'",
+        period: 2,
+        seconds: 3480,
+        kind: 'substitution',
+        text: 'Away sub.',
+        participants: ['Away On', 'Away Off'],
+      },
+      {
+        id: 'home-1',
+        teamId: base.home.id,
+        minute: "70'",
+        period: 2,
+        seconds: 4200,
+        kind: 'substitution',
+        text: 'Home sub.',
+        participants: ['Home On', 'Home Off'],
+      },
+      {
+        id: 'away-2',
+        teamId: base.away.id,
+        minute: "75'",
+        period: 2,
+        seconds: 4500,
+        kind: 'substitution',
+        text: 'Away sub 2.',
+        participants: ['Away On 2', 'Away Off 2'],
+      },
+    ],
+  });
+  expect(document.querySelector('.ov-substitution-teams')?.textContent).toBe('ARS 1·CHE 2');
+});
+
+it('explains the pressure weighting, relative scale, direction, baseline and team colours', () => {
+  show(base, {
+    ...data,
+    events: [
+      {
+        id: 'corner',
+        teamId: base.home.id,
+        minute: "10'",
+        period: 1,
+        seconds: 600,
+        kind: 'corner',
+        text: 'Corner.',
+      },
+    ],
+  });
+  const card = screen.getByRole('region', { name: 'Attacking pressure' });
+  expect(card.querySelector('.pressure-explain')).toBeNull();
+  expect(card.textContent).toContain("Peak: 8'–15'");
+  expect(card.querySelector('.pressure-strip')?.getAttribute('aria-label')).toContain(
+    "busiest 7.5 minute stretch is 8'–15' (1 weighted events)",
+  );
+  expect(card.querySelector('.pressure-strip')?.getAttribute('title')).toContain('scaled to the busiest');
+  expect(
+    [...card.querySelectorAll('.pressure-bin')].some((bin) =>
+      bin.getAttribute('title')?.includes(`${base.home.name} 1`),
+    ),
+  ).toBe(true);
+});
+
+it('keeps first-half stoppage pressure before the halftime baseline instead of merging it into the second half', () => {
+  show(base, {
+    ...data,
+    events: [
+      {
+        id: 'late-first',
+        teamId: base.home.id,
+        minute: "45+2'",
+        period: 1,
+        seconds: 2820,
+        kind: 'corner',
+        text: 'Home corner.',
+      },
+      {
+        id: 'early-second',
+        teamId: base.away.id,
+        minute: "46'",
+        period: 2,
+        seconds: 2760,
+        kind: 'corner',
+        text: 'Away corner.',
+      },
+    ],
+  });
+  const bins = [...document.querySelectorAll('.pressure-bin')];
+  expect(bins).toHaveLength(12);
+  expect(bins[5].querySelector('.pressure-home')?.getAttribute('style')).toContain('20px');
+  expect(bins[5].querySelector('.pressure-away')?.getAttribute('style') ?? '').not.toContain('20px');
+  expect(bins[6].querySelector('.pressure-away')?.getAttribute('style')).toContain('20px');
+});
+
+it('deduplicates broadcast channels case-insensitively after name normalization', () => {
+  show(
+    { ...base, competition: 'Premier League' },
+    { ...data, broadcasts: ['USA Network', 'Universo', 'USA Net', 'usa network'] },
+  );
+  expect(screen.getByText('USA Network · Universo')).toBeTruthy();
+});
+
+it('renders goal markers and zero baseline on the attacking pressure chart', () => {
+  const { container } = show(
+    { ...base, status: 'fulltime', homeScore: 1, awayScore: 0 },
+    {
+      ...data,
+      events: [
+        {
+          id: 'g1',
+          teamId: base.home.id,
+          minute: "42'",
+          period: 1,
+          seconds: 2520,
+          kind: 'goal',
+          text: 'Goal!',
+          participants: ['Brandon Thomas-Asante'],
+        },
+      ],
+    },
+  );
+  expect(container.querySelector('.pressure-zero-line')).toBeTruthy();
+  expect(container.querySelectorAll('.pressure-goal.is-home')).toHaveLength(1);
+  expect(screen.getByText("90+'")).toBeTruthy();
+});
+
+it('omits the finishing comparison when match scores are unavailable', () => {
+  show(
+    { ...base, status: 'live', homeScore: null, awayScore: null },
+    {
+      ...data,
+      statistics: [
+        { teamId: base.home.id, name: 'expectedGoals', label: 'Expected goals', value: '1.85' },
+        { teamId: base.away.id, name: 'expectedGoals', label: 'Expected goals', value: '0.40' },
+      ],
+    },
+  );
+  const story = document.querySelector('.overview-story')?.textContent;
+  expect(story).toBe(`${base.home.name} created the better openings`);
+});
+
+it('combines xG and finishing into one clause when the same team led both and omits trailing HT dividers at full-time', () => {
+  const { container } = show(
+    { ...base, status: 'fulltime', homeScore: 2, awayScore: 0 },
+    {
+      ...data,
+      statistics: [
+        { teamId: base.home.id, name: 'expectedGoals', label: 'Expected goals', value: '1.08' },
+        { teamId: base.away.id, name: 'expectedGoals', label: 'Expected goals', value: '0.40' },
+      ],
+      events: [
+        {
+          id: 'g1',
+          teamId: base.home.id,
+          minute: "40'",
+          period: 1,
+          seconds: 2400,
+          kind: 'goal',
+          text: 'Goal!',
+          participants: ['Scorer'],
+        },
+      ],
+    },
+  );
+  const story = document.querySelector('.overview-story')?.textContent;
+  expect(story).toBe(`${base.home.name} created the better openings and scored 0.92 more goals than expected.`);
+  expect(container.querySelector('.ov-timeline-phase')).toBeNull();
+  const goalMarker = container.querySelector<HTMLElement>('.pressure-goal');
+  expect(goalMarker?.style.left).toBe(`${((5 + 0.5) / 12) * 100}%`);
 });

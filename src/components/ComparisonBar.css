@@ -1,0 +1,62 @@
+@layer base, scoreboard;
+
+@layer base {
+  .comparison-bar {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    width: 100%;
+    height: 5px;
+  }
+  .comparison-bar .comparison-side {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+    height: 5px;
+    overflow: hidden;
+  }
+  .comparison-bar .comparison-side.is-home {
+    justify-content: flex-end;
+  }
+  .comparison-bar .comparison-side.is-away {
+    justify-content: flex-start;
+  }
+  .comparison-bar i {
+    display: block;
+    height: 5px;
+    min-width: 0;
+  }
+}
+
+@layer scoreboard {
+  .comparison-bar {
+    margin-top: 2px;
+  }
+  .comparison-bar .comparison-side {
+    border-radius: 999px;
+    background: var(--surface-hover);
+  }
+  .comparison-bar .comparison-side.is-home {
+    border-radius: 999px 0 0 999px;
+  }
+  .comparison-bar .comparison-side.is-away {
+    border-radius: 0 999px 999px 0;
+  }
+  .comparison-bar .bar-home {
+    background: var(--accent);
+    border-radius: 999px 0 0 999px;
+    opacity: 0.88;
+  }
+  .comparison-bar .bar-away {
+    background: var(--ov-away, #60a5fa);
+    border-radius: 0 999px 999px 0;
+    opacity: 0.88;
+  }
+  .shell.theme-light .comparison-bar .bar-away {
+    background: var(--ov-away, #0369a1);
+  }
+  .comparison-bar.is-neutral .bar-home,
+  .comparison-bar.is-neutral .bar-away {
+    opacity: 0.58;
+  }
+}

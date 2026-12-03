@@ -2,7 +2,6 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 import { MatchEvents } from './MatchEvents';
-import { teamCode } from '../teams';
 import { mockMatches } from '../test-fixtures/fixtures';
 import type { MatchSummary } from '../useMatchSummary';
 
@@ -95,6 +94,24 @@ it('makes card reasons and both substitution directions visible without commenta
   expect(screen.getByText(/Outgoing player/)).toBeTruthy();
   expect(screen.getByText(/\(Injury\)/)).toBeTruthy();
 });
+it('keeps yellow cards compact while reserving major emphasis for red cards', () => {
+  render(
+    <MatchEvents
+      match={match}
+      events={[
+        { ...events[2], id: 'yellow', kind: 'yellow-card', participants: ['Booked player'] },
+        { ...events[2], id: 'red', kind: 'red-card', participants: ['Sent-off player'] },
+      ]}
+      commentary
+    />,
+  );
+  const rows = screen.getAllByRole('listitem');
+  const yellow = rows.find((row) => row.classList.contains('yellow'));
+  const red = rows.find((row) => row.classList.contains('red'));
+  expect(yellow?.classList.contains('is-routine')).toBe(true);
+  expect(red?.classList.contains('is-routine')).toBe(false);
+});
+
 it('orders stoppage-time events by the displayed minute when provider clocks disagree', () => {
   const stoppage: MatchSummary['events'] = [
     {
@@ -142,7 +159,7 @@ it('orders stoppage-time events by the displayed minute when provider clocks dis
   expect(text()).toEqual(['Second half ends', 'Blocked in 90+4', 'Foul in 90+3', 'Offside in 90+1']);
 });
 
-it("shows added time as 90+7' and labels the event team by crest rather than code", () => {
+it("shows added time as 90+7' and uses a compact text team identifier", () => {
   const { container } = render(
     <MatchEvents
       match={match}
@@ -155,14 +172,17 @@ it("shows added time as 90+7' and labels the event team by crest rather than cod
           kind: 'foul',
           text: `Levi Colwill (${match.away.name}) wins a free kick.`,
           teamId: match.home.id,
+          participants: ['Someone', 'Levi Colwill'],
         },
       ]}
       commentary
     />,
   );
   expect(screen.getByText("90+7'")).toBeTruthy();
-  expect(screen.getByText(`Foul by ${teamCode(match.home)}`)).toBeTruthy();
+  expect(screen.getByText('Foul by Someone on Levi Colwill')).toBeTruthy();
   expect(container.querySelector('.event-team')?.getAttribute('aria-label')).toBe(match.home.name);
+  expect(container.querySelector('.event-team')?.textContent).toBe('ARS');
+  expect(container.querySelector('.event-team .badge')).toBeNull();
 });
 it('uses the committing side for a foul even when the provider tagged the fouled side', () => {
   const text = `Foul by Someone (${match.home.name}).`;
@@ -199,7 +219,7 @@ it('draws a different icon for different kinds of event', () => {
         commentary
       />,
     );
-    const svg = container.querySelector('.event-kind svg');
+    const svg = container.querySelector('.event-icon svg');
     const markup = svg?.innerHTML ?? '';
     unmount();
     return markup;
@@ -299,10 +319,11 @@ it('deduplicates synthetic FT rows when regular-time end already exists and keep
     <MatchEvents match={{ ...match, status: 'fulltime' }} events={cached} commentary newestFirst />,
   );
   expect(screen.getAllByRole('listitem').map((row) => row.querySelector('p')?.textContent)).toEqual([
-    'Second Half ends, Home 2, Away 0.',
+    undefined,
     'Blocked in 90+3',
     'Red card in 90+1',
   ]);
+  expect(screen.queryByText(/Home 2, Away 0/)).toBeNull();
   expect(screen.getAllByText('Full-time')).toHaveLength(1);
   unmount();
 
@@ -315,8 +336,331 @@ it('deduplicates synthetic FT rows when regular-time end already exists and keep
     />,
   );
   expect(screen.getAllByRole('listitem').map((row) => row.querySelector('p')?.textContent)).toEqual([
-    'Match ends, Home 2, Away 0.',
+    undefined,
     'Blocked in 90+3',
     'Red card in 90+1',
   ]);
+  expect(screen.queryByText(/Home 2, Away 0/)).toBeNull();
+});
+
+it('deduplicates a canonical substitution while preserving both participants and the source event', () => {
+  const substitution = {
+    id: 'sub-canonical',
+    minute: "62'",
+    period: 2,
+    seconds: 3720,
+    kind: 'substitution',
+    text: 'Substitution, Coventry City. Sidiki Cherif replaces Jack Rudoni.',
+    teamId: match.home.id,
+    participants: ['Sidiki Cherif', 'Jack Rudoni'],
+  };
+  const original = structuredClone(substitution);
+  render(<MatchEvents match={match} events={[substitution]} commentary />);
+  expect(screen.getByText('Substitution — Sidiki Cherif replaces Jack Rudoni')).toBeTruthy();
+  expect(screen.queryByText(substitution.text)).toBeNull();
+  expect(screen.getByRole('listitem').querySelector('p')).toBeNull();
+  expect(substitution).toEqual(original);
+});
+
+it('inserts a missing space after a period before a capitalized sentence in commentary text', () => {
+  render(
+    <MatchEvents
+      match={match}
+      events={[
+        {
+          id: 'goal-var',
+          minute: "42'",
+          period: 1,
+          seconds: 2520,
+          kind: 'goal',
+          text: 'Right footed shot to the bottom left corner.Goal confirmed following VAR Review.',
+          teamId: match.home.id,
+          participants: ['Brandon Thomas-Asante'],
+        },
+      ]}
+      commentary
+    />,
+  );
+  expect(
+    screen.getByText('Right footed shot to the bottom left corner. Goal confirmed following VAR Review.'),
+  ).toBeTruthy();
+});
+
+it('keeps a substitution reason and leaves non-canonical provider descriptions intact', () => {
+  render(
+    <MatchEvents
+      match={match}
+      events={[
+        {
+          id: 'sub-reason',
+          minute: "63'",
+          period: 2,
+          seconds: 3780,
+          kind: 'substitution',
+          text: 'Substitution, Arsenal. Jurriën Timber replaces Ben White because of an injury.',
+          teamId: match.home.id,
+          participants: ['Jurriën Timber', 'Ben White'],
+        },
+        {
+          id: 'sub-unusual',
+          minute: "64'",
+          period: 2,
+          seconds: 3840,
+          kind: 'substitution',
+          text: 'Substitution, Arsenal. Tactical reshuffle announced by the fourth official.',
+          teamId: match.home.id,
+        },
+      ]}
+      commentary
+      newestFirst={false}
+    />,
+  );
+  expect(screen.getByText('Because of an injury.')).toBeTruthy();
+  expect(screen.getByText('Substitution, Arsenal. Tactical reshuffle announced by the fourth official.')).toBeTruthy();
+});
+
+it('keeps corner, shot, assist and location context while removing only repeated templates', () => {
+  render(
+    <MatchEvents
+      match={match}
+      events={[
+        {
+          id: 'corner',
+          minute: "13'",
+          period: 1,
+          seconds: 780,
+          kind: 'corner-awarded',
+          text: 'Corner, Ipswich Town. Conceded by Gustavo Hamer.',
+          teamId: match.away.id,
+        },
+        {
+          id: 'shot',
+          minute: "12'",
+          period: 1,
+          seconds: 720,
+          kind: 'shot-off-target',
+          text: 'Attempt missed. Zian Flemming (Ipswich Town) header from the centre of the box misses to the right following a corner.',
+          teamId: match.away.id,
+          participants: ['Zian Flemming'],
+        },
+        {
+          id: 'saved',
+          minute: "15'",
+          period: 1,
+          seconds: 900,
+          kind: 'shot-on-target',
+          text: 'Attempt saved. Haji Wright (Arsenal) left footed shot from outside the box is saved in the bottom left corner by Alex Palmer (Chelsea). Assisted by Tatsuhiro Sakamoto with a cross.',
+          teamId: match.home.id,
+          participants: ['Haji Wright', 'Tatsuhiro Sakamoto'],
+        },
+      ]}
+      commentary
+      newestFirst={false}
+    />,
+  );
+  expect(screen.getByText('Conceded by Gustavo Hamer.')).toBeTruthy();
+  expect(screen.getByText('Header from the centre of the box misses to the right following a corner.')).toBeTruthy();
+  expect(screen.getByText(/Left footed shot from outside the box is saved in the bottom left corner/)).toBeTruthy();
+  expect(screen.getByText(/Assisted by Tatsuhiro Sakamoto with a cross\./)).toBeTruthy();
+  expect(screen.queryByText(/^Attempt missed\./)).toBeNull();
+});
+
+it('removes only the redundant score from half-time and full-time boundary rows', () => {
+  render(
+    <MatchEvents
+      match={{ ...match, status: 'fulltime' }}
+      events={[
+        {
+          id: 'ht',
+          minute: "45'+2'",
+          period: 1,
+          seconds: 2820,
+          kind: 'halftime',
+          text: 'First Half ends, Arsenal 1, Chelsea 0.',
+          teamId: null,
+        },
+        {
+          id: 'ft',
+          minute: "90'+5'",
+          period: 2,
+          seconds: 5700,
+          kind: 'end-regular-time',
+          text: 'Second Half ends, Arsenal 2, Chelsea 0.',
+          teamId: null,
+        },
+      ]}
+      commentary
+    />,
+  );
+  expect(screen.getByText('Half-time')).toBeTruthy();
+  expect(screen.getByText('Full-time')).toBeTruthy();
+  expect(screen.queryByText(/Arsenal [12], Chelsea 0/)).toBeNull();
+  expect(screen.queryByText(/First Half ends|Second Half ends/)).toBeNull();
+});
+
+it('places half-time after first-half stoppage-time events even when half-time is stamped 45′', () => {
+  const { container } = render(
+    <MatchEvents
+      match={{ ...match, status: 'fulltime' }}
+      events={[
+        {
+          id: 'ht',
+          minute: "45'",
+          period: 1,
+          seconds: 2700,
+          kind: 'half-time',
+          text: 'First Half ends.',
+          teamId: null,
+        },
+        {
+          id: 'stoppage-card',
+          minute: "45'+3'",
+          period: 1,
+          seconds: 2880,
+          kind: 'yellow-card',
+          text: 'Late booking.',
+          teamId: match.home.id,
+          participants: ['Declan Rice'],
+        },
+      ]}
+      commentary
+      newestFirst={false}
+    />,
+  );
+  const kinds = [...container.querySelectorAll('.commentary .event-kind')].map((el) => el.textContent);
+  expect(kinds).toEqual(['Yellow card — Declan Rice', 'Half-time']);
+});
+
+it('keeps a running goal score when the goal feed does not reconcile with the scoreboard', () => {
+  render(
+    <MatchEvents
+      match={{ ...match, homeScore: 2, awayScore: 0 }}
+      events={[
+        {
+          id: 'goal-unreconciled',
+          minute: "42'",
+          period: 1,
+          seconds: 2520,
+          kind: 'goal',
+          text: 'Goal! Arsenal 1, Chelsea 0. Brandon Thomas-Asante (Arsenal) right footed shot from the centre of the box to the bottom right corner.',
+          teamId: match.home.id,
+          participants: ['Brandon Thomas-Asante'],
+        },
+      ]}
+      commentary
+    />,
+  );
+  expect(screen.getByText(/Arsenal 1, Chelsea 0\./)).toBeTruthy();
+});
+
+it('shows both foul participants and retains the free-kick location context', () => {
+  render(
+    <MatchEvents
+      match={match}
+      events={[
+        {
+          id: 'foul-context',
+          minute: "5'",
+          period: 1,
+          seconds: 300,
+          kind: 'foul',
+          text: 'Maxim De Cuyper (Chelsea) wins a free kick in the attacking half.',
+          teamId: match.home.id,
+          participants: ['Gustavo Hamer', 'Maxim De Cuyper'],
+        },
+        {
+          id: 'foul-canonical',
+          minute: "8'",
+          period: 1,
+          seconds: 480,
+          kind: 'foul',
+          text: 'Foul by Chema Andrés (Arsenal).',
+          teamId: match.home.id,
+          participants: ['Chema Andrés', 'Vitaly Janelt'],
+        },
+      ]}
+      commentary
+      newestFirst={false}
+    />,
+  );
+  expect(screen.getByText('Foul by Gustavo Hamer on Maxim De Cuyper')).toBeTruthy();
+  expect(screen.getByText('Maxim De Cuyper (Chelsea) wins a free kick in the attacking half.')).toBeTruthy();
+  expect(screen.getByText('Foul by Chema Andrés on Vitaly Janelt')).toBeTruthy();
+  expect(screen.queryByText('Foul by Chema Andrés (Arsenal).')).toBeNull();
+});
+
+it('preserves uncommon provider copy exactly beneath its human-readable kind', () => {
+  const text = 'Fourth official has indicated a brief hold in play while the ball is replaced.';
+  render(
+    <MatchEvents
+      match={match}
+      events={[
+        { id: 'rare', minute: "80'", period: 2, seconds: 4800, kind: 'uncommon-provider-note', text, teamId: null },
+      ]}
+      commentary
+    />,
+  );
+  expect(screen.getByText('Uncommon provider note')).toBeTruthy();
+  expect(screen.getByText(text)).toBeTruthy();
+});
+
+it('labels stoppage-time announcements as Added time instead of generic Commentary', () => {
+  const text = 'Fourth official has announced 4 minutes of added time.';
+  render(
+    <MatchEvents
+      match={match}
+      events={[{ id: 'added', minute: "90'", period: 2, seconds: 5400, kind: 'commentary', text, teamId: null }]}
+      commentary
+    />,
+  );
+  expect(screen.getByText('Added time')).toBeTruthy();
+  expect(screen.queryByText('Commentary')).toBeNull();
+  expect(screen.getByText(text)).toBeTruthy();
+});
+
+it('uses the caught-offside player, promotes handball to the title, and prefers full participant names in substitutions', () => {
+  render(
+    <MatchEvents
+      match={match}
+      events={[
+        {
+          id: 'offside',
+          minute: "81'",
+          period: 2,
+          seconds: 4860,
+          kind: 'offside',
+          text: `Offside, ${match.away.name}. Ethan Ampadu is caught offside.`,
+          teamId: match.away.id,
+          participants: ['Tarik Muharemovic', 'Ethan Ampadu'],
+        },
+        {
+          id: 'handball',
+          minute: "2'",
+          period: 1,
+          seconds: 120,
+          kind: 'foul',
+          text: `Handball by Enzo Fernández (${match.home.name}).`,
+          teamId: match.home.id,
+          participants: ['Enzo Fernández'],
+        },
+        {
+          id: 'sub',
+          minute: "82'",
+          period: 2,
+          seconds: 4920,
+          kind: 'substitution',
+          text: `Substitution, ${match.home.name}. Allan replaces Jérémy Doku.`,
+          teamId: match.home.id,
+          participants: ['Allan Elias', 'Jérémy Doku'],
+        },
+      ]}
+      commentary
+      newestFirst={false}
+    />,
+  );
+  expect(screen.getByText('Offside — Ethan Ampadu')).toBeTruthy();
+  expect(screen.queryByText('Offside — Tarik Muharemovic')).toBeNull();
+  expect(screen.getByText('Handball — Enzo Fernández')).toBeTruthy();
+  expect(screen.queryByText(`Handball by Enzo Fernández (${match.home.name}).`)).toBeNull();
+  expect(screen.getByText('Substitution — Allan Elias replaces Jérémy Doku')).toBeTruthy();
 });
