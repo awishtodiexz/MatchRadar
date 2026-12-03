@@ -1,4 +1,3 @@
-import ChevronRight from 'lucide-react/icons/chevron-right';
 import MapPin from 'lucide-react/icons/map-pin';
 import Users from 'lucide-react/icons/users';
 import Flag from 'lucide-react/icons/flag';
@@ -12,15 +11,19 @@ import CloudRain from 'lucide-react/icons/cloud-rain';
 import CloudSnow from 'lucide-react/icons/cloud-snow';
 import CloudLightning from 'lucide-react/icons/cloud-lightning';
 import CloudFog from 'lucide-react/icons/cloud-fog';
-import { useMemo, type ReactNode } from 'react';
+import Info from 'lucide-react/icons/info';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import type { Match, TemperatureUnit } from '../types';
 import type { MatchScorer, MatchSummary } from '../useMatchSummary';
 import type { MatchSection } from '../matchMemory';
-import { MatchEvents } from './MatchEvents';
-import { formatStatisticValue } from './MatchStats';
-import { eventIconKey, isGoal, isIncident, isMatchGoal, isSubstitution } from './matchEventKinds';
+import { MatchOverviewTimeline } from './MatchOverviewTimeline';
+import { ComparisonBar } from './ComparisonBar';
+import { formatStatisticValue, METRIC_HINTS } from './MatchStats';
+import { FootballIcon, minuteSeconds } from './MatchEvents';
+import { eventIconKey, eventTeamId, isGoal, isIncident, isMatchGoal } from './matchEventKinds';
 import { closedNote, formatMinute, formatTemperature, isForfeit } from '../presentation';
 import { teamCode } from '../teams';
+import './MatchOverview.css';
 
 export function goalScorers(data: MatchSummary | null): MatchScorer[] {
   const goals = data?.events.filter((event) => isMatchGoal(event)) ?? [];
@@ -43,7 +46,16 @@ export function goalScorers(data: MatchSummary | null): MatchScorer[] {
     const key = `${scorer.teamId}:${scorer.name}:${scorer.minute.replace(/[′']/g, '')}`;
     if (!unique.has(key)) unique.set(key, scorer);
   }
-  return [...unique.values()];
+  return [...unique.values()].sort((a, b) => {
+    const minuteOrder =
+      (minuteSeconds(a.minute) ?? Number.POSITIVE_INFINITY) - (minuteSeconds(b.minute) ?? Number.POSITIVE_INFINITY);
+    return (
+      minuteOrder ||
+      a.name.localeCompare(b.name) ||
+      a.teamId.localeCompare(b.teamId) ||
+      a.minute.localeCompare(b.minute)
+    );
+  });
 }
 
 export function OverviewCard({
@@ -70,11 +82,20 @@ export function OverviewCard({
   );
 }
 
+const BROADCAST_NAMES: Record<string, string> = {
+  'usa net': 'USA Network',
+  tele: 'Telemundo',
+  'nbc uni': 'NBC Universo',
+  'cbs gol': 'CBS Sports Golazo',
+  paramount: 'Paramount+',
+};
+const formatBroadcastName = (raw: string) => BROADCAST_NAMES[raw.trim().toLowerCase()] ?? raw.trim();
+
 const HEADLINE_STATS: Array<{ key: string; label: string }> = [
-  { key: 'expectedGoals', label: 'xG' },
+  { key: 'expectedGoals', label: 'Expected goals (xG)' },
+  { key: 'possessionPct', label: 'Possession' },
   { key: 'totalShots', label: 'Shots' },
   { key: 'shotsOnTarget', label: 'On target' },
-  { key: 'possessionPct', label: 'Possession' },
 ];
 const PRESSURE_WEIGHTS: Record<string, number> = {
   goal: 5,
@@ -85,10 +106,26 @@ const PRESSURE_WEIGHTS: Record<string, number> = {
   'shot-off': 1.5,
   corner: 1,
 };
-const eventMinute = (event: MatchSummary['events'][number]) => {
-  if (Number.isFinite(event.seconds)) return event.seconds / 60;
-  const matchMinute = /^(\d+)/.exec(event.minute);
-  return matchMinute ? Number(matchMinute[1]) : 0;
+type SummaryEvent = MatchSummary['events'][number];
+const PRESSURE_PERIODS = [
+  { period: 1, startsAt: 0, length: 45, bins: 6 },
+  { period: 2, startsAt: 45, length: 45, bins: 6 },
+  { period: 3, startsAt: 90, length: 15, bins: 2 },
+  { period: 4, startsAt: 105, length: 15, bins: 2 },
+];
+const pressureMinute = (event: SummaryEvent) => {
+  const displayMinute = /^(\d+)(?:\s*[′']?\s*\+\s*(\d+))?/.exec(event.minute.trim());
+  if (displayMinute) return Number(displayMinute[1]) + Number(displayMinute[2] ?? 0);
+  return Number.isFinite(event.seconds) ? event.seconds / 60 : 0;
+};
+const numericStatistic = (name: string, stat?: MatchSummary['statistics'][number]) => {
+  if (!stat) return null;
+  const cleaned = stat.value.trim().replace(/[,\s%]/g, '');
+  if (!/^-?\d*\.?\d+$/.test(cleaned)) return null;
+  const value = Number.parseFloat(cleaned);
+  return name !== 'possessionPct' && name.endsWith('Pct') && !stat.value.includes('%') && value > 0 && value <= 1
+    ? value * 100
+    : value;
 };
 
 export function MatchOverview({
@@ -104,13 +141,13 @@ export function MatchOverview({
   heroShowsScorers?: boolean;
   onOpenSection?: (section: MatchSection) => void;
 }) {
+  const overviewId = useId();
+  const [openHint, setOpenHint] = useState<string | null>(null);
   const scorers = goalScorers(data);
   const playing = ['live', 'halftime', 'fulltime', 'suspended'].includes(match.status) && !isForfeit(match);
   const hasGoals = scorers.length > 0 || (match.homeScore ?? 0) + (match.awayScore ?? 0) > 0;
   const scoresKnown = match.homeScore != null && match.awayScore != null;
   const incidents = (data?.events ?? []).filter((event) => isIncident(event.kind));
-  const substitutions = incidents.filter((event) => isSubstitution(event.kind));
-  const keyMoments = incidents.filter((event) => !isSubstitution(event.kind));
 
   const miniStats = playing
     ? HEADLINE_STATS.flatMap(({ key, label }) => {
@@ -124,40 +161,150 @@ export function MatchOverview({
   const homeXg = statNumber('expectedGoals', match.home.id);
   const awayXg = statNumber('expectedGoals', match.away.id);
   const actualGoals = (match.homeScore ?? 0) + (match.awayScore ?? 0);
-  // Finishing is evaluated per team. A combined goals-minus-xG total hides the
-  // side that over-performed: 2 goals from 1.10 xG can sit next to a team that
-  // scored exactly its chances and still read as "the goals matched".
+  // Finishing is evaluated per team by the largest deviation from expected goals
+  // so an under-finishing side (e.g. 0 from 1.08 xG) is not hidden behind an
+  // on-par opponent (e.g. 2 from 2.03 xG).
   const homeFinishing = (match.homeScore ?? 0) - homeXg;
   const awayFinishing = (match.awayScore ?? 0) - awayXg;
-  const hotter = homeFinishing >= awayFinishing ? 'home' : 'away';
-  const finishingTeam = hotter === 'home' ? match.home : match.away;
-  const finishingDelta = hotter === 'home' ? homeFinishing : awayFinishing;
-  const finishingLine =
-    Math.abs(finishingDelta) >= 0.5
-      ? `${finishingTeam.name} finished ${finishingDelta > 0 ? 'above' : 'below'} their chances (${finishingDelta > 0 ? '+' : '−'}${Math.abs(finishingDelta).toFixed(2)} xG)`
+  const standOut =
+    Math.abs(homeFinishing) > Math.abs(awayFinishing)
+      ? 'home'
+      : Math.abs(awayFinishing) > Math.abs(homeFinishing)
+        ? 'away'
+        : homeFinishing >= awayFinishing
+          ? 'home'
+          : 'away';
+  const finishingTeam = standOut === 'home' ? match.home : match.away;
+  const finishingDelta = standOut === 'home' ? homeFinishing : awayFinishing;
+  const finishingLine = !scoresKnown
+    ? null
+    : Math.abs(finishingDelta) >= 0.5
+      ? `${finishingTeam.name} scored ${Math.abs(finishingDelta).toFixed(2)} ${finishingDelta > 0 ? 'more' : 'fewer'} goals than expected.`
       : 'Neither side out-finished its chances';
+  const xgWinner = Math.abs(homeXg - awayXg) >= 0.3 ? (homeXg > awayXg ? match.home : match.away) : null;
+  const xgOpeningLine = xgWinner
+    ? `${xgWinner.name} created the better openings`
+    : 'Both teams created similar openings';
+  const sameTeamXgStory =
+    xgWinner && scoresKnown && Math.abs(finishingDelta) >= 0.5 && xgWinner.id === finishingTeam.id;
   const xgStory =
     playing && Number.isFinite(homeXg) && Number.isFinite(awayXg) && (homeXg > 0 || awayXg > 0 || actualGoals > 0)
-      ? [
-          Math.abs(homeXg - awayXg) >= 0.3
-            ? `${homeXg > awayXg ? match.home.name : match.away.name} created the better openings`
-            : 'Both teams created similar openings',
-          finishingLine,
-        ].join(' · ')
+      ? sameTeamXgStory
+        ? `${xgWinner.name} created the better openings and scored ${Math.abs(finishingDelta).toFixed(2)} ${finishingDelta > 0 ? 'more' : 'fewer'} goals than expected.`
+        : [xgOpeningLine, finishingLine].filter(Boolean).join(' · ')
       : null;
   const pressure = useMemo(() => {
-    if (!playing) return [];
-    const bins = Array.from({ length: 12 }, () => ({ home: 0, away: 0 }));
-    for (const event of data?.events ?? []) {
+    const source = data?.events ?? [];
+    const extraTime = source.some((event) => event.period >= 3 && event.period <= 4);
+    const periods = extraTime ? PRESSURE_PERIODS : PRESSURE_PERIODS.slice(0, 2);
+    const totalBins = periods.reduce((total, period) => total + period.bins, 0);
+    if (!playing)
+      return {
+        bins: [],
+        goals: [] as Array<{ id: string; side: 'home' | 'away'; position: number; ownGoal: boolean; title: string }>,
+        extraTime,
+        peak: 0,
+        peakWindow: '',
+        totalBins,
+      };
+    const bins = Array.from({ length: totalBins }, () => ({ home: 0, away: 0 }));
+    const periodProgress = (event: SummaryEvent) => {
+      const periodIndex = periods.findIndex((period) => period.period === event.period);
+      if (periodIndex === -1) return null;
+      const period = periods[periodIndex];
+      const base = periods.slice(0, periodIndex).reduce((total, entry) => total + entry.bins, 0);
+      const progress = Math.max(0, Math.min(1, (pressureMinute(event) - period.startsAt) / period.length));
+      return { period, base, progress };
+    };
+    const slotFor = (event: SummaryEvent) => {
+      const loc = periodProgress(event);
+      if (!loc) return null;
+      return loc.base + Math.min(loc.period.bins - 1, Math.floor(loc.progress * loc.period.bins));
+    };
+    const rawGoals: Array<{
+      id: string;
+      side: 'home' | 'away';
+      index: number | null;
+      fallbackPosition: number;
+      ownGoal: boolean;
+      title: string;
+    }> = [];
+    for (const event of source) {
       const weight = PRESSURE_WEIGHTS[eventIconKey(event.kind)] ?? 0;
-      if (!weight || !event.teamId) continue;
-      const index = Math.max(0, Math.min(11, Math.floor(eventMinute(event) / 7.5)));
-      if (event.teamId === match.home.id) bins[index].home += weight;
-      else if (event.teamId === match.away.id) bins[index].away += weight;
+      const teamId = eventTeamId(event, match.home, match.away);
+      const index = slotFor(event);
+      if (isMatchGoal(event)) {
+        const loc = periodProgress(event);
+        if (loc && (teamId === match.home.id || teamId === match.away.id)) {
+          const rawPos = ((loc.base + loc.progress * loc.period.bins) / totalBins) * 100;
+          const fallbackPosition = Math.max(3, Math.min(97, rawPos));
+          const side = teamId === match.home.id ? 'home' : 'away';
+          const scorer = event.participants?.[0];
+          const min = formatMinute(event.minute);
+          rawGoals.push({
+            id: event.id,
+            side,
+            index,
+            fallbackPosition,
+            ownGoal: event.kind === 'own-goal',
+            title: [min, scorer, teamCode(side === 'home' ? match.home : match.away)].filter(Boolean).join(' · '),
+          });
+        }
+      }
+      if (!weight || index === null) continue;
+      if (teamId === match.home.id) bins[index].home += weight;
+      else if (teamId === match.away.id) bins[index].away += weight;
     }
+    const goalsBySlot = new Map<string, number>();
+    for (const g of rawGoals) {
+      if (g.index !== null) {
+        const key = `${g.index}:${g.side}`;
+        goalsBySlot.set(key, (goalsBySlot.get(key) ?? 0) + 1);
+      }
+    }
+    const seenBySlot = new Map<string, number>();
+    const goals = rawGoals.map((g) => {
+      let position = g.fallbackPosition;
+      if (g.index !== null) {
+        const key = `${g.index}:${g.side}`;
+        const count = goalsBySlot.get(key) ?? 1;
+        const order = seenBySlot.get(key) ?? 0;
+        seenBySlot.set(key, order + 1);
+        const center = ((g.index + 0.5) / totalBins) * 100;
+        const offset = count > 1 ? (order - (count - 1) / 2) * 2.2 : 0;
+        position = Math.max(3, Math.min(97, center + offset));
+      }
+      return { id: g.id, side: g.side, position, ownGoal: g.ownGoal, title: g.title };
+    });
     const peak = Math.max(...bins.flatMap((bin) => [bin.home, bin.away]));
-    return peak ? bins.map((bin, index) => ({ index, home: bin.home / peak, away: bin.away / peak })) : [];
-  }, [data?.events, match.away.id, match.home.id, playing]);
+    let peakIndex = 0;
+    let peakCombined = -1;
+    bins.forEach((bin, index) => {
+      const top = Math.max(bin.home, bin.away);
+      const combined = bin.home + bin.away;
+      if (top === peak && combined > peakCombined) {
+        peakIndex = index;
+        peakCombined = combined;
+      }
+    });
+    const peakWindow = `${Math.round(peakIndex * 7.5)}'–${Math.round((peakIndex + 1) * 7.5)}'`;
+    return {
+      bins: peak
+        ? bins.map((bin, index) => ({
+            index,
+            home: bin.home / peak,
+            away: bin.away / peak,
+            homeValue: bin.home,
+            awayValue: bin.away,
+          }))
+        : [],
+      goals,
+      extraTime,
+      peak,
+      peakWindow,
+      totalBins,
+    };
+  }, [data?.events, match.away, match.home, playing]);
 
   const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
   const competition = text(match.competition);
@@ -169,7 +316,18 @@ export function MatchOverview({
       : season
         ? `Season ${season}`
         : text(match.leg);
-  const broadcasts = (data?.broadcasts ?? []).map(text).filter(Boolean);
+  const broadcasts = (() => {
+    const seen = new Set<string>();
+    const list: string[] = [];
+    for (const name of (data?.broadcasts ?? []).map(text).filter(Boolean).map(formatBroadcastName)) {
+      const key = name.toLowerCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        list.push(name);
+      }
+    }
+    return list;
+  })();
   const tempDisplay =
     typeof data?.weather?.temperatureF === 'number' && Number.isFinite(data.weather.temperatureF)
       ? formatTemperature(data.weather.temperatureF, temperatureUnit)
@@ -247,18 +405,77 @@ export function MatchOverview({
               : null;
   return (
     <article className="overview-report" aria-label="Match overview">
+      {!!miniStats.length && (
+        <OverviewCard
+          title="Match stats"
+          label="Key stats snapshot"
+          className="ov-stats"
+          note={
+            onOpenSection ? (
+              <button type="button" className="text-button ov-action-link" onClick={() => onOpenSection('Stats')}>
+                All stats →
+              </button>
+            ) : undefined
+          }
+        >
+          {xgStory && <p className="overview-story">{xgStory}</p>}
+          <div className="mini-stats">
+            {miniStats.map(({ key, label, home, away }) => {
+              const homeValue = numericStatistic(key, home);
+              const awayValue = numericStatistic(key, away);
+              const comparable = homeValue !== null && awayValue !== null;
+              const homeLeads = comparable && homeValue > awayValue;
+              const awayLeads = comparable && awayValue > homeValue;
+              const hint = METRIC_HINTS[key];
+              return (
+                <div className="mini-stat-row" key={key}>
+                  <strong
+                    className={'is-home' + (homeLeads ? ' is-leading' : '') + (homeValue === 0 ? ' is-zero' : '')}
+                  >
+                    <span className="sr-only">{match.home.name}</span>
+                    {formatStatisticValue(key, home, away)}
+                  </strong>
+                  <span className="mini-stat-label">
+                    <span>{label}</span>
+                    {hint && (
+                      <button
+                        type="button"
+                        className="stat-info"
+                        aria-label={`Explain ${label}`}
+                        aria-expanded={openHint === key}
+                        aria-controls={`${overviewId}-${key}-explanation`}
+                        onClick={() => setOpenHint((current) => (current === key ? null : key))}
+                      >
+                        <Info size={12} aria-hidden="true" />
+                      </button>
+                    )}
+                  </span>
+                  <strong
+                    className={'is-away' + (awayLeads ? ' is-leading' : '') + (awayValue === 0 ? ' is-zero' : '')}
+                  >
+                    <span className="sr-only">{match.away.name}</span>
+                    {formatStatisticValue(key, away, home)}
+                  </strong>
+                  <ComparisonBar
+                    home={homeValue}
+                    away={awayValue}
+                    rate={key === 'possessionPct' || key.endsWith('Pct')}
+                    className="mini-stat-bars"
+                  />
+                  {hint && openHint === key && (
+                    <p className="stat-explanation" role="note" id={`${overviewId}-${key}-explanation`}>
+                      {hint}
+                    </p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </OverviewCard>
+      )}
       {!!incidents.length && (
         <OverviewCard title="Key moments" label="Key moments" className="ov-moments">
-          {!!keyMoments.length && <MatchEvents match={match} events={keyMoments} />}
-          {!!substitutions.length && (
-            <details className="moment-subs">
-              <summary>
-                <ChevronRight className="disclosure-chevron" size={14} aria-hidden="true" />
-                Substitutions <small>{substitutions.length}</small>
-              </summary>
-              <MatchEvents match={match} events={substitutions} groupByPeriod={false} />
-            </details>
-          )}
+          <MatchOverviewTimeline match={match} events={data?.events ?? []} />
         </OverviewCard>
       )}
       {playing && !heroShowsScorers && !incidents.some((event) => isGoal(event.kind)) && (
@@ -306,59 +523,92 @@ export function MatchOverview({
           )}
         </OverviewCard>
       )}
-      {!!pressure.length && (
+      {!!pressure.bins.length && (
         <OverviewCard
           title="Attacking pressure"
           label="Attacking pressure"
           className="pressure-card"
           note={
             <span className="pressure-key">
-              <span>
+              <span className="is-home" title={match.home.name}>
                 <i className="pressure-key-home" aria-hidden="true" />
                 {teamCode(match.home)}
               </span>
-              <span>
+              <span className="is-away" title={match.away.name}>
                 <i className="pressure-key-away" aria-hidden="true" />
                 {teamCode(match.away)}
               </span>
             </span>
           }
         >
-          <div className="pressure-strip" aria-hidden="true">
-            {pressure.map((bin) => (
-              <span className="pressure-bin" key={bin.index}>
-                <i className="pressure-home" style={{ height: `${bin.home * 22}px` }} />
-                <i className="pressure-away" style={{ height: `${bin.away * 22}px` }} />
+          <p className="pressure-caption">
+            Event-weighted shots, chances &amp; corners per 7.5 min (incl. stoppage) · Peak:{' '}
+            <strong>{pressure.peakWindow}</strong>
+          </p>
+          <div
+            className="pressure-strip"
+            role="img"
+            aria-label={`Event-weighted attacking pressure for ${match.home.name} and ${match.away.name}; busiest 7.5 minute stretch is ${pressure.peakWindow} (${Number(
+              pressure.peak.toFixed(1),
+            )} weighted events)`}
+            title={`Peak stretch ${pressure.peakWindow} (${Number(pressure.peak.toFixed(1))} weighted events) · scaled to the busiest 7.5-minute window`}
+            style={{ gridTemplateColumns: `repeat(${pressure.totalBins}, minmax(0, 1fr))` }}
+          >
+            <span className="pressure-zero-line" aria-hidden="true" />
+            <span className="pressure-period-line" style={{ left: `${(6 / pressure.totalBins) * 100}%` }} />
+            {pressure.extraTime && (
+              <span
+                className="pressure-period-line is-regulation"
+                style={{ left: `${(12 / pressure.totalBins) * 100}%` }}
+              />
+            )}
+            {pressure.goals.map((goal) => (
+              <span
+                key={goal.id}
+                className={`pressure-goal is-${goal.side}`}
+                style={{ left: `${goal.position}%` }}
+                title={goal.title}
+                aria-hidden="true"
+              >
+                <FootballIcon size={9} ownGoal={goal.ownGoal} />
+              </span>
+            ))}
+            {pressure.bins.map((bin) => (
+              <span
+                className="pressure-bin"
+                key={bin.index}
+                title={`${bin.index * 7.5}'–${(bin.index + 1) * 7.5}' · ${match.home.name} ${Number(
+                  bin.homeValue.toFixed(1),
+                )} · ${match.away.name} ${Number(bin.awayValue.toFixed(1))} weighted events`}
+              >
+                <i className="pressure-home" style={{ height: `${bin.home * 20}px` }} />
+                <i className="pressure-away" style={{ height: `${bin.away * 20}px` }} />
               </span>
             ))}
           </div>
-          <div className="pressure-legend" aria-hidden="true">
-            <span>0'</span>
-            <span>HT</span>
-            <span>90'</span>
-          </div>
-        </OverviewCard>
-      )}
-      {!!miniStats.length && (
-        <OverviewCard
-          title="Match stats"
-          label="Key stats snapshot"
-          note={
-            onOpenSection ? (
-              <button type="button" className="text-button ov-action-link" onClick={() => onOpenSection('Stats')}>
-                All stats →
-              </button>
-            ) : undefined
-          }
-        >
-          {xgStory && <p className="overview-story">{xgStory}</p>}
-          <div className="mini-stats">
-            {miniStats.map(({ key, label, home, away }) => (
-              <div className="mini-stat-row" key={key}>
-                <strong>{formatStatisticValue(key, home)}</strong>
-                <span>{label}</span>
-                <strong>{formatStatisticValue(key, away)}</strong>
-              </div>
+          <div className="pressure-axis" aria-hidden="true">
+            {[
+              { label: "0'", position: 0 },
+              { label: "15'", position: (2 / pressure.totalBins) * 100 },
+              { label: "30'", position: (4 / pressure.totalBins) * 100 },
+              { label: 'HT', position: (6 / pressure.totalBins) * 100 },
+              { label: "60'", position: (8 / pressure.totalBins) * 100 },
+              { label: "75'", position: (10 / pressure.totalBins) * 100 },
+              { label: pressure.extraTime ? "90'" : "90+'", position: (12 / pressure.totalBins) * 100 },
+              ...(pressure.extraTime
+                ? [
+                    { label: "105'", position: (14 / pressure.totalBins) * 100 },
+                    { label: "120+'", position: 100 },
+                  ]
+                : []),
+            ].map((marker) => (
+              <span
+                key={marker.label}
+                className={marker.position === 0 ? 'is-start' : marker.position === 100 ? 'is-end' : undefined}
+                style={{ left: `${marker.position}%` }}
+              >
+                {marker.label}
+              </span>
             ))}
           </div>
         </OverviewCard>

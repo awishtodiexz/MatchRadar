@@ -61,7 +61,7 @@ it('shows appearances uniformly on every row when every leader resolves them, in
   const { container } = show(summary({ leaders: fullLeaders }));
   const meta = [...container.querySelectorAll('.leader-player small')].map((node) => node.textContent);
   // Row order: Goals, Assists, Shots, Passes; each row home then away.
-  expect(meta).toEqual(['#9 · 10 apps', '#20 · 8 apps', '9 apps', '8 apps', '10 apps', '8 apps', '9 apps', '8 apps']);
+  expect(meta).toEqual(['10 apps', '8 apps', '9 apps', '8 apps', '10 apps', '8 apps', '9 apps', '8 apps']);
 });
 
 it('omits appearances on every row when one shots leader cannot resolve them', () => {
@@ -70,14 +70,13 @@ it('omits appearances on every row when one shots leader cannot resolve them', (
   );
   const { container } = show(summary({ leaders }));
   expect(container.textContent).not.toMatch(/apps/);
-  expect(container.querySelectorAll('.leader-player small')).toHaveLength(8);
-  expect(container.querySelector('.leader-player.home small')?.textContent).toBe('#9');
+  expect(container.querySelectorAll('.leader-player small')).toHaveLength(0);
 });
 
-it('keeps a height-preserving blank line where a player has no meta', () => {
+it('omits shirt numbers and empty meta lines when a player has no appearances', () => {
   const { container } = show(summary({ leaders: [lead('h', 'Shots', 'A', '38'), lead('a', 'Shots', 'B', '41')] }));
-  expect(container.querySelectorAll('.leader-player small[aria-hidden="true"]')).toHaveLength(2);
-  expect(container.textContent).not.toMatch(/apps/);
+  expect(container.querySelectorAll('.leader-player small')).toHaveLength(0);
+  expect(container.textContent).not.toMatch(/apps|#\d+/);
 });
 
 it('does not highlight a tie', () => {
@@ -108,10 +107,8 @@ it('parses thousands separators so 1,024 beats 900', () => {
   expect(leading[0].className).toContain('home');
   expect(leading[0].textContent).toBe('1,024');
   const [home, away] = container.querySelectorAll<HTMLElement>('.leader-bar i');
-  expect(home.style.flexGrow).toBe('1024');
-  expect(away.style.flexGrow).toBe('900');
-  expect(home.classList.contains('lead')).toBe(true);
-  expect(away.classList.contains('lead')).toBe(false);
+  expect(home.style.width).toBe('53.22%');
+  expect(away.style.width).toBe('46.78%');
 });
 
 it('stays neutral and draws no bar for non-numeric figures', () => {
@@ -120,12 +117,11 @@ it('stays neutral and draws no bar for non-numeric figures', () => {
   expect(container.querySelectorAll('.leader-bar')).toHaveLength(0);
 });
 
-it('renders the tug-of-war bar with flex grow from the figures', () => {
+it('renders the shared proportional comparison bar from the figures', () => {
   const { container } = show(summary({ leaders: [lead('h', 'Shots', 'A', '38'), lead('a', 'Shots', 'B', '41')] }));
   const [home, away] = container.querySelectorAll<HTMLElement>('.leader-bar i');
-  expect(home.style.flexGrow).toBe('38');
-  expect(away.style.flexGrow).toBe('41');
-  expect(away.classList.contains('lead')).toBe(true);
+  expect(home.style.width).toBe('48.1%');
+  expect(away.style.width).toBe('51.9%');
 });
 
 it('shows form tooltips with opponent, score and date', () => {
@@ -136,7 +132,7 @@ it('shows form tooltips with opponent, score and date', () => {
   };
   const { container } = show(summary({ form }));
   const tip = container.querySelector('.form-tip');
-  expect(tip?.textContent).toMatch(/vs Arsenal · 2–1/);
+  expect(tip?.textContent).toMatch(/2–1 vs Arsenal/);
   expect(tip?.textContent).toMatch(/Nov/);
   expect(screen.getByRole('button', { name: /Win against Arsenal, 2–1, Nov/ })).toBeTruthy();
 });
@@ -146,7 +142,7 @@ it('flips the form tooltip perspective for away games and omits an unparseable d
     h: [{ opponent: 'Arsenal', opponentId: 'ars', result: 'L', score: '2-1', atHome: false, date: 'not a date' }],
   };
   const { container } = show(summary({ form }));
-  expect(container.querySelector('.form-tip')?.textContent).toBe('@ Arsenal · 1–2Away');
+  expect(container.querySelector('.form-tip')?.textContent).toBe('1–2 at ArsenalAway');
 });
 
 it('does not duplicate team codes in leader labels when crest fallback text is needed', () => {
@@ -234,8 +230,8 @@ it.each(['1-0', '0-1'])('renders a home-loss form score %s from the team perspec
     h: [{ opponent: 'Arsenal', opponentId: 'ars', result: 'L', score, atHome: true, date: null }],
   };
   const { container } = show(summary({ form }));
-  expect(container.querySelector('.form-tip')?.textContent).toContain('vs Arsenal · 0–1');
-  expect(container.querySelector('.form-name small')?.textContent).toContain('Last: vs Arsenal 0–1');
+  expect(container.querySelector('.form-tip')?.textContent).toContain('0–1 vs Arsenal');
+  expect(container.querySelector('.form-name small')?.textContent).toContain('Last: 0–1 vs Arsenal');
 });
 
 it.each(['2-1', '1-2'])('renders an away-win form score %s from the team perspective', (score) => {
@@ -243,8 +239,8 @@ it.each(['2-1', '1-2'])('renders an away-win form score %s from the team perspec
     h: [{ opponent: 'Arsenal', opponentId: 'ars', result: 'W', score, atHome: false, date: null }],
   };
   const { container } = show(summary({ form }));
-  expect(container.querySelector('.form-tip')?.textContent).toContain('@ Arsenal · 2–1');
-  expect(container.querySelector('.form-name small')?.textContent).toContain('Last: @ Arsenal 2–1');
+  expect(container.querySelector('.form-tip')?.textContent).toContain('2–1 at Arsenal');
+  expect(container.querySelector('.form-name small')?.textContent).toContain('Last: 2–1 at Arsenal');
 });
 
 it('orders newest-first form arrays chronologically so the newest match is on the right', () => {
@@ -266,5 +262,18 @@ it('orders newest-first form arrays chronologically so the newest match is on th
   const pills = [...container.querySelectorAll('.form-pill')];
   expect(pills.map((pill) => pill.childNodes[0].textContent)).toEqual(['L', 'D', 'W']);
   expect(pills[2].classList.contains('is-latest')).toBe(true);
-  expect(container.querySelector('.form-name small')?.textContent).toContain('Last: vs Newest FC 3–0');
+  expect(container.querySelector('.form-name small')?.textContent).toContain('Last: 3–0 vs Newest FC');
+});
+
+it('abbreviates hyphenated leader names cleanly and labels completed-match form as Pre-match form', () => {
+  show(
+    summary({
+      form: { h: [{ opponent: 'Leeds United', opponentId: '357', result: 'L', score: '3-0', atHome: false }] },
+      leaders: [lead('h', 'Shots', 'Brandon Thomas-Asante', '6', { jersey: '23' })],
+    }),
+    { ...match, status: 'fulltime' },
+  );
+  expect(screen.getByRole('heading', { name: 'Pre-match form' })).toBeTruthy();
+  const leader = screen.getByText('B. Thomas-Asante');
+  expect(leader.getAttribute('title')).toBe('Brandon Thomas-Asante');
 });

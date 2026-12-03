@@ -20,6 +20,24 @@ export const defaults: Settings = {
   starts: true,
   goals: false,
 };
+const namedClub = (name: string, fallback: Match['home']) => clubs.find((club) => club.name === name) ?? fallback;
+const fixtureClubs = [
+  namedClub('Arsenal', { id: '359', name: 'Arsenal', short: 'ARS' }),
+  namedClub('Chelsea', { id: '363', name: 'Chelsea', short: 'CHE' }),
+  namedClub('Liverpool', { id: '364', name: 'Liverpool', short: 'LIV' }),
+  namedClub('Manchester City', { id: '382', name: 'Manchester City', short: 'MCI' }),
+  namedClub('Manchester United', { id: '360', name: 'Manchester United', short: 'MUN' }),
+  namedClub('Tottenham Hotspur', { id: '367', name: 'Tottenham Hotspur', short: 'TOT' }),
+  namedClub('Everton', { id: '368', name: 'Everton', short: 'EVE' }),
+  namedClub('Aston Villa', { id: '362', name: 'Aston Villa', short: 'AVL' }),
+  namedClub('Newcastle United', { id: '361', name: 'Newcastle United', short: 'NEW' }),
+  namedClub('Brighton & Hove Albion', { id: '331', name: 'Brighton & Hove Albion', short: 'BHA' }),
+  { id: '380', name: 'Wolverhampton Wanderers', short: 'WOL' },
+  { id: '371', name: 'West Ham United', short: 'WHU' },
+  namedClub('Crystal Palace', { id: '384', name: 'Crystal Palace', short: 'CRY' }),
+  namedClub('Fulham', { id: '370', name: 'Fulham', short: 'FUL' }),
+  namedClub('Brentford', { id: '337', name: 'Brentford', short: 'BRE' }),
+];
 const time = (hours: number) => new Date(Date.now() + hours * 3600000).toISOString();
 const tomorrow = () => {
   const date = new Date();
@@ -31,8 +49,8 @@ const pl = (m: Omit<Match, 'league'>): Match => ({ ...m, league: 'premierLeague'
 const plMatches: Array<Omit<Match, 'league'>> = [
   {
     id: 'demo-1',
-    home: clubs[0],
-    away: clubs[1],
+    home: fixtureClubs[0],
+    away: fixtureClubs[1],
     homeScore: 2,
     awayScore: 1,
     kickoff: time(-1),
@@ -42,8 +60,8 @@ const plMatches: Array<Omit<Match, 'league'>> = [
   },
   {
     id: 'demo-2',
-    home: clubs[2],
-    away: clubs[8],
+    home: fixtureClubs[2],
+    away: fixtureClubs[8],
     homeScore: 0,
     awayScore: 0,
     kickoff: time(-1),
@@ -53,8 +71,8 @@ const plMatches: Array<Omit<Match, 'league'>> = [
   },
   {
     id: 'demo-3',
-    home: clubs[3],
-    away: clubs[4],
+    home: fixtureClubs[3],
+    away: fixtureClubs[4],
     kickoff: time(0.25),
     status: 'scheduled',
     detail: 'Scheduled',
@@ -62,8 +80,8 @@ const plMatches: Array<Omit<Match, 'league'>> = [
   },
   {
     id: 'demo-4',
-    home: clubs[5],
-    away: clubs[7],
+    home: fixtureClubs[5],
+    away: fixtureClubs[7],
     kickoff: tomorrow(),
     status: 'scheduled',
     detail: 'Scheduled',
@@ -71,8 +89,8 @@ const plMatches: Array<Omit<Match, 'league'>> = [
   },
   {
     id: 'demo-5',
-    home: clubs[9],
-    away: clubs[6],
+    home: fixtureClubs[9],
+    away: fixtureClubs[6],
     homeScore: 1,
     awayScore: 1,
     kickoff: time(-4),
@@ -82,8 +100,8 @@ const plMatches: Array<Omit<Match, 'league'>> = [
   },
   {
     id: 'demo-6',
-    home: clubs[10],
-    away: clubs[11],
+    home: fixtureClubs[10],
+    away: fixtureClubs[11],
     kickoff: time(48),
     status: 'postponed',
     detail: 'Postponed',
@@ -91,8 +109,8 @@ const plMatches: Array<Omit<Match, 'league'>> = [
   },
   {
     id: 'demo-7',
-    home: clubs[12],
-    away: clubs[13],
+    home: fixtureClubs[12],
+    away: fixtureClubs[13],
     homeScore: 0,
     awayScore: 0,
     kickoff: time(-1),
@@ -102,8 +120,8 @@ const plMatches: Array<Omit<Match, 'league'>> = [
   },
   {
     id: 'demo-8',
-    home: clubs[14],
-    away: clubs[11],
+    home: fixtureClubs[14],
+    away: fixtureClubs[11],
     homeScore: 4,
     awayScore: 3,
     kickoff: time(-28),
@@ -113,8 +131,8 @@ const plMatches: Array<Omit<Match, 'league'>> = [
   },
   {
     id: 'demo-9',
-    home: clubs[13],
-    away: clubs[8],
+    home: fixtureClubs[13],
+    away: fixtureClubs[8],
     homeScore: 0,
     awayScore: 0,
     kickoff: time(-52),
@@ -124,8 +142,8 @@ const plMatches: Array<Omit<Match, 'league'>> = [
   },
   {
     id: 'demo-10',
-    home: clubs[6],
-    away: clubs[10],
+    home: fixtureClubs[6],
+    away: fixtureClubs[10],
     kickoff: time(54),
     status: 'cancelled',
     detail: 'Cancelled',
@@ -133,8 +151,8 @@ const plMatches: Array<Omit<Match, 'league'>> = [
   },
   {
     id: 'demo-11',
-    home: clubs[5],
-    away: clubs[6],
+    home: fixtureClubs[5],
+    away: fixtureClubs[6],
     homeScore: 0,
     awayScore: 0,
     kickoff: time(-2),
@@ -144,8 +162,8 @@ const plMatches: Array<Omit<Match, 'league'>> = [
   },
   {
     id: 'demo-12',
-    home: clubs[11],
-    away: clubs[12],
+    home: fixtureClubs[11],
+    away: fixtureClubs[12],
     kickoff: time(72),
     status: 'unknown',
     detail: 'Status unavailable',
@@ -169,7 +187,7 @@ export const uclArsenalMatch: Match = {
   id: 'ucl-demo-2',
   league: 'championsLeague',
   competition: 'Champions League',
-  home: clubs[0],
+  home: fixtureClubs[0],
   away: { id: '133', name: 'Bayern Munich', short: 'FCB' },
   kickoff: time(5),
   status: 'scheduled',

@@ -46,7 +46,7 @@ export function liveEmptyState({
     };
   return {
     title: both ? 'No matches are live right now' : `No ${competition} matches are live right now`,
-    message: 'Check Upcoming for the next matches.',
+    message: '',
     canShowAll: false,
   };
 }

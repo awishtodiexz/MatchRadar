@@ -22,6 +22,7 @@ export interface StandingsRow {
   points: number;
   note?: string | null;
   zone?: 'ucl' | 'uel' | 'uecl' | 'playoff' | 'relegation' | string | null;
+  form?: Array<'W' | 'D' | 'L'>;
 }
 export interface LeagueTable {
   league: Competition;

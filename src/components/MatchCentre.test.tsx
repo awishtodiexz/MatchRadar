@@ -41,7 +41,8 @@ it.each([
   ['bigChanceCreated', '0', '1', '0%', '100%'],
   ['bigChanceCreated', '1', '0', '100%', '0%'],
   ['shotsOnTarget', '5', '5', '50%', '50%'],
-  ['offsides', '3', '0', '100%', '0%'],
+  ['offsides', '3', '0', '60%', '0%'],
+  ['yellowCards', '0', '2', '0%', '40%'],
   ['passPct', '81.5%', '89.6%', '81.5%', '89.6%'],
   ['passPct', '0%', '10%', '0%', '10%'],
   ['passPct', '0.815', '0.896', '81.5%', '89.6%'],
@@ -61,7 +62,7 @@ it.each([
   );
   expect(container.querySelector<HTMLElement>('.bar-home')?.style.width).toBe(homeWidth);
   expect(container.querySelector<HTMLElement>('.bar-away')?.style.width).toBe(awayWidth);
-  const negative = ['errorsLeadingToGoal', 'foulsCommitted', 'offsides'].includes(name);
+  const negative = ['errorsLeadingToGoal', 'foulsCommitted', 'offsides', 'yellowCards'].includes(name);
   expect(container.querySelector('.stat-row')?.className).toBe(
     Number.parseFloat(home) > Number.parseFloat(away)
       ? negative
@@ -244,10 +245,10 @@ it('shows real venue, attendance, form and team leaders on Overview', () => {
   render(<MatchCentreView match={mockSnapshot.matches[0]} summary={state} />);
   expect(screen.getByText('Elland Road')).toBeTruthy();
   expect(screen.getByText('36,924')).toBeTruthy();
-  expect(screen.getByRole('heading', { name: /Form/ })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: /Pre-match form/ })).toBeTruthy();
   expect(screen.getByLabelText(/Win against Chelsea/)).toBeTruthy();
   expect(screen.getByText('Team leaders')).toBeTruthy();
-  expect(screen.getByText(/Bukayo Saka/)).toBeTruthy();
+  expect(screen.getByText('B. Saka').getAttribute('title')).toBe('Bukayo Saka');
   state.data = old;
 });
 
@@ -369,7 +370,7 @@ it('includes all compact goals and substitutions in Overview but excludes routin
   const { container } = render(<MatchCentreView match={mockSnapshot.matches[0]} summary={state} />);
   expect(container.querySelectorAll('.match-events .event')).toHaveLength(22);
   expect(container.querySelectorAll('.overview-scorers li')).toHaveLength(0);
-  expect(screen.getByText('Second half')).toBeTruthy();
+  expect(container.querySelector('.ov-timeline-phase')?.textContent).toBe('HT');
   expect(screen.getByText('Player on 0')).toBeTruthy();
   expect(screen.getByRole('region', { name: 'Match information' })).toBeTruthy();
   expect(screen.queryByText('Routine goal kick')).toBeNull();
@@ -519,7 +520,7 @@ it('explains why a complete starting XI has no formation pitch', () => {
   };
   render(<MatchCentreView match={mockSnapshot.matches[0]} summary={state} />);
   fireEvent.click(screen.getByRole('tab', { name: 'Lineups' }));
-  expect(screen.getByText('Formation unavailable for this lineup.')).toBeTruthy();
+  expect(screen.getByText('Formation pitch unavailable for this lineup.')).toBeTruthy();
   state.data = old;
 });
 it('does not describe announced pre-match lineups as unavailable until kick-off', () => {
@@ -586,10 +587,12 @@ it('renders mirrored tracks with a neutral zero and independent percentage width
   const completion = bar(/Pass completion/);
   expect(completion.querySelector<HTMLElement>('.bar-home')?.style.width).toBe('84.8%');
   expect(completion.querySelector<HTMLElement>('.bar-away')?.style.width).toBe('83.4%');
-  expect(completion.className).toBe('stat-bar');
+  expect(completion.classList.contains('stat-bar')).toBe(true);
+  expect(completion.classList.contains('is-neutral')).toBe(false);
   const fouls = bar(/Fouls/);
   expect(fouls.querySelector<HTMLElement>('.bar-home')?.style.width).toBe('37.5%');
-  expect(fouls.className).toBe('stat-bar is-neutral');
+  expect(fouls.classList.contains('stat-bar')).toBe(true);
+  expect(fouls.classList.contains('is-neutral')).toBe(true);
   const shutout = bar(/Corners/);
   expect(shutout.querySelector<HTMLElement>('.bar-home')?.style.width).toBe('0%');
   expect(shutout.querySelector<HTMLElement>('.bar-away')?.style.width).toBe('100%');
@@ -730,7 +733,7 @@ it('badges pitch players with goals, cards and the minute they were subbed off',
   expect(player(3).querySelector('.card-yellow')).toBeTruthy();
   expect(player(3).querySelector('.card-red')).toBeNull();
   expect(player(4).querySelector('.card-red')).toBeTruthy();
-  expect(player(9).querySelector('.badge-off')?.textContent).toBe("74'");
+  expect(player(9).querySelector('.badge-off')?.getAttribute('title')).toContain("74'");
   expect(player(9).getAttribute('aria-label')).toContain("Replaced by Bench (74')");
   expect(player(5).querySelector('.badge-og')?.textContent).toBe('OG');
   expect(player(1).querySelector('.pitch-badge')).toBeNull();
@@ -759,7 +762,7 @@ it('defaults to newest first on a completed match and restores the sort on anoth
   openTab('Commentary');
   expect(screen.getByRole('button', { name: 'Oldest first' })).toBeTruthy();
 });
-it("writes added time as 90+11' in commentary and gives every event its team crest", () => {
+it("writes added time as 90+11' in commentary and uses compact text team identifiers", () => {
   state.data = {
     ...state.data,
     events: [
@@ -792,6 +795,7 @@ it("writes added time as 90+11' in commentary and gives every event its team cre
   expect(screen.getByRole('img', { name: 'Chelsea' })).toBeTruthy();
   expect(container.querySelectorAll('.event-team')[0].textContent).toBe('ARS');
   expect(container.querySelectorAll('.event-team')[1].textContent).toBe('CHE');
+  expect(container.querySelector('.commentary .event-team .badge')).toBeNull();
 });
 it('words the saved-details freshness line relatively with the absolute time as a tooltip', () => {
   const now = new Date(Date.now() - 9 * 60 * 1000).toISOString();

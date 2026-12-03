@@ -123,6 +123,27 @@ it('labels kickoff positions, shows dual formations, collapses the full roster a
   expect(screen.getByRole('group', { name: 'Brentford starting XI at kickoff' })).toBeTruthy();
 });
 
+it('keeps one compact legend and clear roster labels across both teams', () => {
+  const { container } = renderLineups();
+  const legend = () => container.querySelector('.lineup-legend')?.textContent;
+  expect(legend()).toContain('Goal');
+  expect(legend()).toContain('Own goal');
+  expect(legend()).toContain('Assist');
+  expect(legend()).toContain('Card');
+  expect(legend()).toContain('Subbed off');
+  expect(legend()).toContain('GK');
+  expect(screen.getByRole('button', { name: /Bart Verbruggen · Goalkeeper/ })).toBeTruthy();
+  expect(screen.getByText('Starting XI details')).toBeTruthy();
+  expect(container.querySelector('.bench-list li.is-unused')?.textContent).not.toContain('Unused');
+  expect(container.querySelector('.lineup-tab.is-home')).toBeTruthy();
+  expect(container.querySelector('.lineup-tab.is-away')).toBeTruthy();
+  expect(container.querySelector('.legend-sub-off')).toBeTruthy();
+  const homeLegend = legend();
+  fireEvent.click(screen.getByRole('tab', { name: /Brentford/ }));
+  expect(legend()).toBe(homeLegend);
+  expect(screen.getByRole('button', { name: /Caoimhín Kelleher · Goalkeeper/ })).toBeTruthy();
+});
+
 it('mirrors goals and cards in the full roster and separates used from unused substitutes', () => {
   const events: MatchSummary['events'] = [
     {
@@ -151,10 +172,9 @@ it('mirrors goals and cards in the full roster and separates used from unused su
     substitutions: [{ teamId: match.home.id, playerIn: 'Mats Wieffer', playerOut: 'Chema Andrés', minute: "60'" }],
   });
   expect(screen.getByRole('button', { name: /Kostoulas.*Goal 23'/ })).toBeTruthy();
-  expect(screen.getByText("Goal 23'")).toBeTruthy();
-  expect(screen.getByText("Yellow card 45+2'")).toBeTruthy();
+  expect(screen.getByRole('button', { name: /Lewis Dunk.*Yellow card 45\+2'/ })).toBeTruthy();
   expect(screen.getByRole('heading', { name: 'Used substitutes · 1' })).toBeTruthy();
-  expect(screen.getByRole('heading', { name: 'Unused bench · 8' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Unused substitutes · 8' })).toBeTruthy();
   expect(container.querySelector('.bench-list li')?.textContent).toContain('for Chema Andrés');
   expect(container.querySelector('.bench-list li .sub-marker.on')?.textContent).toBe("↑ 60'");
   expect(screen.getByRole('button', { name: /Lewis Dunk.*Assist 23'/ }).querySelector('.badge-assist')).toBeTruthy();

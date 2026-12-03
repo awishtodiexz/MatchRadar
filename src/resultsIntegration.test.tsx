@@ -63,8 +63,8 @@ it('shows recent results in All and Results with consistent counts and loads det
   await waitFor(() => expect(allTab.textContent).toBe('All2'));
   expect(resultsTab.textContent).toBe('Results1');
   expect([...document.querySelectorAll('[data-match-id]')].map((card) => card.getAttribute('data-match-id'))).toEqual([
-    completed.id,
     upcoming.id,
+    completed.id,
   ]);
   expect(bridge.invoke.mock.calls.some((c) => c[0] === 'get_match_details')).toBe(false);
   fireEvent.click(screen.getByRole('button', { name: 'Results' }));
@@ -159,6 +159,7 @@ it('shows a completed provider summary through Results, including events, statis
   fireEvent.click(card);
   await screen.findByText('Emirates Stadium');
   fireEvent.click(screen.getByRole('tab', { name: 'Commentary' }));
+  fireEvent.click(screen.getByRole('button', { name: /^All \(/ }));
   expect(screen.getByText(/Ao Tanaka.*yellow card/)).toBeTruthy();
   expect(screen.getByText(/James Justin.*right footed shot/)).toBeTruthy();
   expect(screen.getByText(/Timber replaces Ben White/)).toBeTruthy();
@@ -224,7 +225,7 @@ it('marks a complete results list without claiming a day count', async () => {
   render(<App />);
   fireEvent.click(await screen.findByRole('button', { name: 'Results' }));
   await screen.findByRole('button', { name: /Match details:.*Brighton & Hove Albion.*Everton/ });
-  expect(document.querySelector('.list-end')?.textContent).toMatch(/Recent results/);
+  expect(document.querySelector('.list-end')?.textContent).toMatch(/End of recent results/);
 });
 
 it('says results were found recently instead of naming a window the backend exceeds', async () => {

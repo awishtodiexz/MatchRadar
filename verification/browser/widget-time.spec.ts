@@ -20,7 +20,7 @@ test('12-hour kickoff times stay on one line at 320px', async ({ page }) => {
   await page.route('https://**/*', (route) => route.abort());
   await installBridge(page, { snapshot: { ...mockSnapshot, matches: [match] } });
   await page.goto('/');
-  const time = page.locator('.fixture-time > span').first();
+  const time = page.locator('.kickoff-head > span').first();
   await expect(time).toHaveText('7:45 PM');
   const geometry = await time.evaluate((el) => ({
     rects: el.getClientRects().length,

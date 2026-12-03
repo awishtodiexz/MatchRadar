@@ -1,0 +1,161 @@
+@layer base {
+  .stats-view .stats-toolbar {
+    display: flex;
+    flex-wrap: nowrap;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .stats-view .stats-toolbar::-webkit-scrollbar {
+    display: none;
+  }
+  .stats-view .stats-toolbar button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+  .stats-view .stat-label {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-width: 0;
+  }
+  .stats-view .stat-label-copy {
+    min-width: 0;
+  }
+  .stats-view .stat-info {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    margin: -3px -5px -3px 0;
+    padding: 0;
+  }
+  .stats-view .stat-explanation {
+    grid-column: 1/-1;
+  }
+}
+
+@layer scoreboard {
+  .stats-view {
+    --stats-away: #60a5fa;
+  }
+  .shell.theme-light .stats-view {
+    --stats-away: #0369a1;
+  }
+  .stats-view .stats-toolbar {
+    margin: 8px 0 7px;
+    padding-bottom: 0;
+  }
+  .stats-view .stats-toolbar button {
+    min-height: 25px;
+    padding: 2px 7px;
+    font-size: 10.5px;
+    line-height: 1.15;
+  }
+  .stats-view .stats-count {
+    font-size: 0.88em;
+    font-weight: 500;
+  }
+  .stats-view .stat-teams {
+    top: var(--tabs-height);
+    padding-top: 4px;
+    padding-bottom: 5px;
+    background: rgb(var(--panel-rgb));
+    border-bottom-color: var(--border);
+  }
+  .stats-view .stat-teams .stat-team-home {
+    color: var(--accent);
+  }
+  .stats-view .stat-teams .stat-team-away {
+    color: var(--stats-away);
+  }
+  .stats-view .stat-teams .stat-category {
+    color: var(--faint);
+    font-size: 10px;
+    font-weight: 650;
+  }
+  .stats-view .stat-row {
+    padding: 6px 0 5px;
+    gap: 3px 8px;
+  }
+  .stats-view .stat-comparison .stat-row > span.stat-value {
+    color: var(--text);
+    font-size: 14.5px;
+    font-weight: 600;
+  }
+  .stats-view .stat-comparison .stat-row.home-higher > span.stat-value-home {
+    color: var(--accent);
+  }
+  .stats-view .stat-comparison .stat-row.away-higher > span.stat-value-away {
+    color: var(--stats-away);
+  }
+  .stats-view .stat-comparison .stat-row > span.stat-value.is-missing,
+  .stats-view .stat-comparison .stat-row > span.stat-value.is-zero {
+    color: var(--muted);
+    font-weight: 500;
+  }
+  .stats-view .stat-row .stat-label {
+    overflow: visible;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.2;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+  .stats-view .stat-info {
+    border-radius: 50%;
+    color: var(--faint);
+  }
+  .stats-view .stat-info:hover,
+  .stats-view .stat-info[aria-expanded='true'] {
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+  .stats-view .stat-row .stat-bar {
+    height: 5px;
+    gap: 2px;
+    margin-top: 2px;
+  }
+  .stats-view .stat-bar > span {
+    background: var(--surface-hover);
+  }
+  .stats-view .stat-bar > span:first-child {
+    border-right-color: var(--border);
+  }
+  .stats-view .stat-comparison .stat-bar .bar-home {
+    background: var(--accent);
+    opacity: 0.76;
+  }
+  .stats-view .stat-comparison .stat-bar .bar-away {
+    background: var(--stats-away);
+    opacity: 0.76;
+  }
+  .stats-view .stat-comparison .stat-bar.is-neutral .bar-home,
+  .stats-view .stat-comparison .stat-bar.is-neutral .bar-away {
+    opacity: 0.76;
+  }
+  .stats-view .stat-explanation {
+    margin: 2px 0 1px;
+    padding: 5px 0 0;
+    border-top: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.35;
+    text-align: left;
+  }
+}
+
+@media (max-width: 350px) {
+  @layer scoreboard {
+    .stats-view .stats-toolbar button {
+      padding-right: 6px;
+      padding-left: 6px;
+      font-size: 10px;
+    }
+  }
+}

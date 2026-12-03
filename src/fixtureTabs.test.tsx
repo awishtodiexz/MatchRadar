@@ -44,7 +44,7 @@ describe('fixture list tabs and grouping', () => {
     const live = screen.getByRole('button', { name: 'Live' });
     // demo-1, demo-2, demo-7 and the suspended demo-11 are in progress.
     expect(within(live).getByText('4')).toBeTruthy();
-    expect(live.getAttribute('title')).toBe('4 matches');
+    expect(live.getAttribute('title')).toMatch(/^4 matches · /);
   });
 
   it('dims tabs with no matches', async () => {
@@ -85,9 +85,11 @@ describe('fixture list tabs and grouping', () => {
 
 describe('display helpers', () => {
   const now = new Date('2026-11-13T10:00:00Z');
-  it('shortCountdown uses one unit', () => {
+  it('shortCountdown preserves hours and minutes under a day', () => {
     expect(shortCountdown('2026-11-21T14:30:00Z', now)).toBe('8d');
-    expect(shortCountdown('2026-11-13T15:30:00Z', now)).toBe('5h');
+    expect(shortCountdown('2026-11-13T15:30:00Z', now)).toBe('5h 30m');
+    expect(shortCountdown('2026-11-13T14:44:00Z', now)).toBe('4h 44m');
+    expect(shortCountdown('2026-11-13T15:00:00Z', now)).toBe('5h');
     expect(shortCountdown('2026-11-13T10:40:00Z', now)).toBe('40m');
     expect(shortCountdown('2026-11-13T10:02:00Z', now)).toBe('Soon');
     expect(shortCountdown('not a date', now)).toBeNull();

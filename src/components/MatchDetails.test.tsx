@@ -19,13 +19,19 @@ afterEach(() => {
   vi.mocked(timezoneLabel).mockReturnValue('Local');
 });
 
-it('keeps the hero visible on Lineups and collapses to mini-score only on scroll', () => {
+const makeScrollable = (body: Element) => {
+  Object.defineProperty(body, 'scrollHeight', { value: 800, configurable: true });
+  Object.defineProperty(body, 'clientHeight', { value: 300, configurable: true });
+};
+
+it('keeps the hero in the page and shows the mini-score only while it is scrolled away', () => {
   const match = mockMatches[4];
   const { container } = render(<MatchDetails match={match} settings={defaults} back={() => {}} />);
   fireEvent.click(screen.getByRole('tab', { name: 'Lineups' }));
   expect(document.querySelector('.detail-hero')?.hasAttribute('hidden')).toBe(false);
   const body = container.querySelector('.detail-body')!;
-  // At the top of the page the full hero stays; only scrolling past it swaps in
+  makeScrollable(body);
+  // At the top of the page the full hero stays; only a real scroll swaps in
   // the compact score line, so this must not collapse unconditionally.
   Object.defineProperty(body, 'scrollTop', { value: 0, writable: true });
   fireEvent.scroll(body);
@@ -34,6 +40,10 @@ it('keeps the hero visible on Lineups and collapses to mini-score only on scroll
   fireEvent.scroll(body);
   expect(document.querySelector('.mini-score')?.getAttribute('aria-label')).toContain(match.home.name);
   expect(document.querySelector('.mini-score small')?.textContent).toBe('FT');
+  expect(document.querySelector('.detail-hero')).not.toBeNull();
+  Object.defineProperty(body, 'scrollTop', { value: 0, writable: true });
+  fireEvent.scroll(body);
+  expect(document.querySelector('.mini-score')).toBeNull();
 });
 
 it('does not duplicate team codes in the compact scoreboard when crest fallback text is needed', () => {
@@ -45,6 +55,7 @@ it('does not duplicate team codes in the compact scoreboard when crest fallback 
   };
   const { container } = render(<MatchDetails match={match} settings={defaults} back={() => {}} />);
   const body = container.querySelector('.detail-body')!;
+  makeScrollable(body);
   Object.defineProperty(body, 'scrollTop', { value: 260, writable: true });
   fireEvent.scroll(body);
   expect(document.querySelector('.mini-score')?.textContent).toBe('BHA1 – 1FTEVE');

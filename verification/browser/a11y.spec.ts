@@ -140,3 +140,31 @@ test('the settings scroller leaves room for the focus ring', async ({ page }) =>
   // The ring is 2px outline + 2px offset; a flush scrollport edge clips it.
   await expect(page.locator('.settings-body')).toHaveCSS('scroll-padding-bottom', '6px');
 });
+
+test('the standings table and expanded club breakdown stay accessible and interactive in both themes', async ({
+  page,
+}) => {
+  for (const theme of ['dark', 'light'] as const) {
+    await setTheme(page, theme);
+    await page.getByRole('button', { name: 'Table', exact: true }).click();
+    await expect(page.locator('.league-table')).toBeVisible();
+    expect(await violations(page)).toEqual([]);
+
+    const arsenalRow = page.getByRole('button', { name: 'Arsenal breakdown' });
+    await arsenalRow.click();
+    await expect(arsenalRow).toHaveAttribute('aria-expanded', 'true');
+    const detail = page.locator('.league-table-detail');
+    await expect(detail).toBeVisible();
+    await expect(detail).toContainText('GF/GA');
+    expect(await violations(page)).toEqual([]);
+
+    const matchButton = detail.locator('.lt-match-link');
+    await expect(matchButton).toBeVisible();
+    await matchButton.click();
+    await expect(page.locator('.detail-hero')).toBeVisible();
+    await page.getByRole('button', { name: 'Back to matches', exact: true }).click();
+    await expect(arsenalRow).toHaveAttribute('aria-expanded', 'true');
+    await arsenalRow.click();
+    await expect(arsenalRow).toHaveAttribute('aria-expanded', 'false');
+  }
+});

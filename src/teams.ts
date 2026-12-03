@@ -11,19 +11,22 @@ export const clubs: Team[] = [
   ['362', 'Aston Villa', 'AVL'],
   ['361', 'Newcastle United', 'NEW'],
   ['331', 'Brighton & Hove Albion', 'BHA'],
-  ['380', 'Wolverhampton Wanderers', 'WOL'],
-  ['371', 'West Ham United', 'WHU'],
   ['384', 'Crystal Palace', 'CRY'],
   ['370', 'Fulham', 'FUL'],
   ['337', 'Brentford', 'BRE'],
   ['393', 'Nottingham Forest', 'NFO'],
   ['357', 'Leeds United', 'LEE'],
   ['366', 'Sunderland', 'SUN'],
-  ['379', 'Burnley', 'BUR'],
   ['349', 'Bournemouth', 'BOU'],
   ['388', 'Coventry City', 'COV'],
   ['306', 'Hull City', 'HUL'],
   ['373', 'Ipswich Town', 'IPS'],
+].map(([id, name, short]) => ({ id, name, short }));
+
+export const legacyPremierLeagueClubs: Team[] = [
+  ['380', 'Wolverhampton Wanderers', 'WOL'],
+  ['371', 'West Ham United', 'WHU'],
+  ['379', 'Burnley', 'BUR'],
 ].map(([id, name, short]) => ({ id, name, short }));
 
 export const championsLeagueClubs: Team[] = [
@@ -73,7 +76,7 @@ export const championsLeagueClubs: Team[] = [
   ['2722', 'Young Boys', 'YB'],
   ['521', 'Slovan Bratislava', 'SLO'],
   ['432', 'Galatasaray', 'GAL'],
-  ['436', 'Fenerbahce', 'FEN'],
+  ['436', 'Fenerbahçe', 'FEN'],
   ['435', 'Olympiacos', 'OLY'],
   ['887', 'AEK Athens', 'AEK'],
   ['2980', 'Bodø/Glimt', 'BOD'],
@@ -144,19 +147,57 @@ export const teamCode = (team: Team) => clubCodes.get(team.id) ?? team.short;
 
 const tableNameOverrides = new Map<string, string>([
   ['331', 'Brighton'],
+  ['349', 'Bournemouth'],
+  ['357', 'Leeds'],
+  ['360', 'Man Utd'],
+  ['361', 'Newcastle'],
   ['367', 'Tottenham'],
-  ['393', "Nott'm Forest"],
-  ['360', 'Man United'],
-  ['382', 'Man City'],
+  ['371', 'West Ham'],
   ['380', 'Wolves'],
-  ['160', 'PSG'],
+  ['382', 'Man City'],
+  ['393', "Nott'm Forest"],
+  ['110', 'Inter'],
   ['124', 'Dortmund'],
+  ['125', 'Frankfurt'],
   ['131', 'Leverkusen'],
+  ['148', 'PSV'],
+  ['160', 'PSG'],
+  ['436', 'Fenerbahçe'],
+  ['493', 'Shakhtar'],
+  ['909', 'Copenhagen'],
   ['1068', 'Atlético'],
   ['2250', 'Sporting'],
-  ['148', 'PSV'],
-  ['2790', 'Salzburg'],
-  ['909', 'Copenhagen'],
   ['2290', 'Crvena Zvezda'],
+  ['2790', 'Salzburg'],
+  ['2980', 'Bodø/Glimt'],
 ]);
-export const tableTeamName = (team: Team) => tableNameOverrides.get(team.id) ?? team.name;
+const tableNameByLabel = new Map<string, string>([
+  ['afc bournemouth', 'Bournemouth'],
+  ['leeds united', 'Leeds'],
+  ['tottenham hotspur', 'Tottenham'],
+  ['newcastle united', 'Newcastle'],
+  ['manchester united', 'Man Utd'],
+  ['internazionale', 'Inter'],
+  ['inter milan', 'Inter'],
+  ['atlético madrid', 'Atlético'],
+  ['atletico madrid', 'Atlético'],
+  ['fenerbahce', 'Fenerbahçe'],
+  ['fenerbahçe', 'Fenerbahçe'],
+  ['bodo/glimt', 'Bodø/Glimt'],
+  ['fk bodo/glimt', 'Bodø/Glimt'],
+  ['bodø/glimt', 'Bodø/Glimt'],
+]);
+export const tableTeamName = (team: Team) =>
+  tableNameOverrides.get(team.id) ?? tableNameByLabel.get(team.name.trim().toLowerCase()) ?? team.name;
+
+export const searchText = (text: string) =>
+  text
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .replace(/ø/g, 'o')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+
+export const clubMatchesSearch = (club: Team, needle: string) =>
+  [club.name, tableTeamName(club), teamCode(club), club.short].some((value) => searchText(value).includes(needle));

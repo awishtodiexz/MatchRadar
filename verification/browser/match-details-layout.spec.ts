@@ -111,9 +111,10 @@ for (const [width, theme] of [
     await page.goto('/');
     await page.getByRole('button', { name: /Match details:.*Brighton & Hove Albion.*Brentford/ }).click();
     await expect(page.locator('.overview-intro')).toHaveCount(0);
-    await expect(page.locator('.moment-subs')).not.toHaveAttribute('open');
-    await expect(page.locator('.moment-subs .summary-icon[aria-label="Substitution"]')).toHaveCount(10);
-    await expect(page.locator('.incident-score').last()).toHaveText('2–0');
+    await expect(page.locator('.overview-timeline')).toBeVisible();
+    await expect(page.locator('.moment-subs')).toHaveCount(1);
+    await expect(page.locator('.moment-subs .event')).toHaveCount(10);
+    await expect(page.locator('.ov-score-chip').last()).toHaveText('2–0');
     await page.screenshot({ path: info.outputPath('overview-incidents.png') });
     await page.getByRole('heading', { name: 'Match information' }).scrollIntoViewIfNeeded();
     await expect(page.getByText('American Express Stadium', { exact: true })).toBeVisible();

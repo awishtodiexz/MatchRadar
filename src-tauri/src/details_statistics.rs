@@ -132,7 +132,7 @@ pub(super) fn merge(details: &mut Details, team: &str, value: &Value) -> bool {
                 continue;
             };
             let shown = if name.ends_with("Pct") {
-                let pct = if name == "possessionPct" {
+                let pct = if name == "possessionPct" || number > 1.0 {
                     number
                 } else {
                     number * 100.0

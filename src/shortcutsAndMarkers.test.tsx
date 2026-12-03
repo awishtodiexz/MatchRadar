@@ -80,7 +80,9 @@ describe('end of list marker', () => {
   it('claims a complete list only when the view is fresh and windowed', async () => {
     await load(structuredClone(mockSnapshot));
     const { container, unmount } = render(<App />);
-    expect(container.querySelector('.list-end')?.textContent).toMatch(/Next 14 days/);
+    expect(container.querySelector('.list-end')?.textContent).toMatch(
+      /End of recent results and fixtures for the next 14 days/,
+    );
     fireEvent.keyDown(document.body, { key: '2' });
     expect(container.querySelector('.list-end')).toBeNull();
     unmount();

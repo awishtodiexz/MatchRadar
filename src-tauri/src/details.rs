@@ -319,8 +319,8 @@ fn broadcasts(v: &Value) -> Vec<String> {
         .iter()
         .chain(array(&v["broadcasts"]).iter());
     for item in items.take(40) {
-        let Some(name) = clean_text(&item["media"]["shortName"], 60)
-            .or_else(|| clean_text(&item["media"]["name"], 60))
+        let Some(name) = clean_text(&item["media"]["name"], 60)
+            .or_else(|| clean_text(&item["media"]["shortName"], 60))
             .or_else(|| clean_text(&item["names"][0], 60))
             .or_else(|| clean_text(&item["media"]["names"][0], 60))
         else {
@@ -565,12 +565,26 @@ fn array(v: &Value) -> &[Value] {
     v.as_array().map(Vec::as_slice).unwrap_or(&[])
 }
 fn event_participants(play: &Value, body: &str) -> Vec<String> {
-    let names: Vec<_> = array(&play["participants"])
+    let mut names: Vec<_> = array(&play["participants"])
         .iter()
         .take(2)
         .map(|person| text(&person["athlete"], "displayName"))
         .filter(|name| !name.is_empty())
         .collect();
+    if names.len() == 2 && body.to_ascii_lowercase().contains("is caught offside") {
+        let lower = body.to_ascii_lowercase();
+        let first_caught = lower.contains(&format!(
+            "{} is caught offside",
+            names[0].to_ascii_lowercase()
+        ));
+        let second_caught = lower.contains(&format!(
+            "{} is caught offside",
+            names[1].to_ascii_lowercase()
+        ));
+        if !first_caught && second_caught {
+            names.swap(0, 1);
+        }
+    }
     if !names.is_empty() {
         return names;
     }
@@ -1359,6 +1373,7 @@ pub fn normalize(v: &Value, id: &str, league: Competition) -> Result<Details, St
         })
         .filter(|n| (1..=1_000_000).contains(n))
         .map(|n| n as u32);
+    let current_event_id = strip_controls(v["header"]["id"].as_str().unwrap_or(""), 128);
     let mut form = HashMap::new();
     for team in array(&v["lastFiveGames"]).iter().take(2) {
         let team_id = strip_controls(team["team"]["id"].as_str().unwrap_or(""), 128);
@@ -1367,6 +1382,13 @@ pub fn normalize(v: &Value, id: &str, league: Competition) -> Result<Details, St
         }
         let games = array(&team["events"])
             .iter()
+            .filter(|game| {
+                if current_event_id.is_empty() {
+                    return true;
+                }
+                let gid = strip_controls(game["id"].as_str().unwrap_or(""), 128);
+                gid.is_empty() || gid != current_event_id
+            })
             .take(5)
             .filter_map(|game| {
                 let opponent = text(&game["opponent"], "displayName");

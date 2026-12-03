@@ -786,10 +786,16 @@ async fn poll(app: tauri::AppHandle) {
                 if applied.score_attempted {
                     if applied.score_failed {
                         score_failures[index] = score_failures[index].saturating_add(1);
+                        let league_matches: Vec<_> = s
+                            .matches
+                            .iter()
+                            .filter(|m| m.league == league)
+                            .cloned()
+                            .collect();
                         let cooldown = scheduling::score_delay(
                             score_failures[index],
                             applied.score_retry_after,
-                            scheduling::base_poll_seconds(&s.matches, confirmed_at)
+                            scheduling::base_poll_seconds(&league_matches, confirmed_at)
                                 == scheduling::LIVE_CADENCE_SECONDS,
                         );
                         score_retry[index] =
@@ -862,11 +868,11 @@ async fn poll(app: tauri::AppHandle) {
                 if m.status != "scheduled" {
                     return false;
                 }
-                let subscribed = s
-                    .settings
-                    .match_alerts
-                    .get(&m.id)
-                    .is_some_and(|preference| preference.enabled);
+                let preference = s.settings.match_alerts.get(&m.id);
+                if preference.is_some_and(|p| !p.enabled) {
+                    return false;
+                }
+                let subscribed = preference.is_some_and(|p| p.enabled);
                 let followed = s.settings.favorites.contains(&m.home.id)
                     || s.settings.favorites.contains(&m.away.id);
                 if !(subscribed || (followed && s.settings.reminders)) {

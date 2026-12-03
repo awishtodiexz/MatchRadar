@@ -13,6 +13,7 @@ import { awaitingKickoffUpdate } from '../countdown';
 export function TickerView({
   match,
   followedOnly,
+  checking,
   feedError,
   onExpand,
   onOpen,
@@ -20,6 +21,7 @@ export function TickerView({
 }: {
   match: Match | null;
   followedOnly?: boolean;
+  checking?: boolean;
   feedError?: string | null;
   onExpand: () => void;
   onOpen?: () => void;
@@ -38,9 +40,11 @@ export function TickerView({
       <section className="ticker" aria-label="Match ticker" data-tauri-drag-region>
         <p className="ticker-empty" role={feedError ? 'alert' : undefined}>
           {feedError ??
-            (followedOnly
-              ? 'No recent, live or upcoming matches for followed clubs'
-              : 'No recent, live or upcoming matches')}
+            (checking
+              ? 'Checking matches…'
+              : followedOnly
+                ? 'No recent, live or upcoming matches for followed clubs'
+                : 'No recent, live or upcoming matches')}
         </p>
         <button className="ticker-card ticker-card-empty" onClick={onExpand} title="Expand MatchRadar">
           Open MatchRadar
@@ -58,6 +62,7 @@ export function TickerView({
       <>
         <strong className="ticker-score">{timeLabel(match.kickoff)}</strong>
         <span className="ticker-meta">
+          {match.scoreStale ? 'Saved · ' : ''}
           {awaitingKickoffUpdate(match.kickoff) ? 'Awaiting update' : relativeDay(match.kickoff)}
         </span>
       </>
@@ -78,32 +83,29 @@ export function TickerView({
           <ScoreLine home={match.homeScore} away={match.awayScore} />
         </strong>
         {shootout ? (
-          <span className="ticker-meta">PEN {shootout.tally}</span>
+          <span className="ticker-meta">
+            {match.scoreStale ? 'Saved · ' : ''}PEN {shootout.tally}
+          </span>
         ) : (
-          <span className="ticker-meta">{resultLabel(match)}</span>
+          <span className="ticker-meta">
+            {match.scoreStale ? 'Saved · ' : ''}
+            {resultLabel(match)}
+          </span>
         )}
       </>
     ) : (
       <>
         <strong className="ticker-score">{match.homeScore != null || match.awayScore != null ? score : '–'}</strong>
-        <span className="ticker-meta">{(match.detail || match.status).toUpperCase()}</span>
+        <span className="ticker-meta">
+          {match.scoreStale ? 'Saved · ' : ''}
+          {(match.detail || match.status).toUpperCase()}
+        </span>
       </>
     );
   const showCount = (navigation?.total ?? 0) > 1 && navigation?.index !== undefined;
   return (
     <section className="ticker" aria-label="Match ticker" data-tauri-drag-region>
       <div className="ticker-stage">
-        {navigation && (
-          <button
-            className="ticker-step"
-            aria-label="Previous ticker match"
-            title="Previous match"
-            disabled={!navigation.canCycle}
-            onClick={navigation.onPrevious}
-          >
-            <ChevronLeft size={14} />
-          </button>
-        )}
         <button
           className="ticker-card"
           onClick={onOpen ?? onExpand}
@@ -139,6 +141,21 @@ export function TickerView({
         </button>
         {navigation && (
           <div className="ticker-nav-end">
+            <span className="ticker-competition">{match.competition}</span>
+            <button
+              className="ticker-step"
+              aria-label="Previous ticker match"
+              title="Previous match"
+              disabled={!navigation.canCycle}
+              onClick={navigation.onPrevious}
+            >
+              <ChevronLeft size={14} />
+            </button>
+            {showCount && (
+              <span className="ticker-pos" aria-label={`Match ${navigation.index! + 1} of ${navigation.total}`}>
+                {navigation.index! + 1}/{navigation.total}
+              </span>
+            )}
             <button
               className="ticker-step"
               aria-label="Next ticker match"
@@ -157,12 +174,8 @@ export function TickerView({
                 onClick={navigation.onTogglePin}
               >
                 {navigation.pinned ? <Lock size={11} /> : <Unlock size={11} />}
+                <span>Lock</span>
               </button>
-            )}
-            {showCount && (
-              <span className="ticker-pos" aria-label={`Match ${navigation.index! + 1} of ${navigation.total}`}>
-                {navigation.index! + 1}/{navigation.total}
-              </span>
             )}
           </div>
         )}

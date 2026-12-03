@@ -88,92 +88,79 @@ export function useMatchSummary(id: string, active: boolean, finished = false) {
   const [state, setState] = useState<SummaryState>({ id, data: null, loading: true, error: null });
   const [retry, setRetry] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
-  const currentId = useRef(id);
-  const mounted = useRef(true);
-  const refreshingRef = useRef(false);
-  useEffect(() => {
-    currentId.current = id;
-  }, [id]);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  const forceRead = useRef<() => void>(() => {});
   useEffect(() => {
     let disposed = false;
+    let generation = 0;
     let inFlight = false;
+    let manual = false;
+    let settledFinal = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const visible = () => isAppVisible();
+    let spinner: ReturnType<typeof setTimeout> | undefined;
     const native = isTauri();
+    setRefreshing(false);
     setState((old) => ({
       id,
       data: old.id === id ? old.data : null,
       loading: native,
       error: !native ? 'Match details are available in the desktop app.' : null,
     }));
-    const read = async () => {
-      if (disposed || inFlight || !visible()) return;
+    const read = async (force = false) => {
+      if (!native || disposed || !isAppVisible() || (force ? manual : inFlight)) return;
+      clearTimeout(timer);
+      const request = ++generation;
+      const current = () => !disposed && request === generation;
+      const started = Date.now();
       inFlight = true;
-      let needsFinal = finished;
+      if (force) {
+        manual = true;
+        setRefreshing(true);
+      }
       try {
-        const data = await invoke<MatchSummary>('get_match_details', { id });
+        const data = await invoke<MatchSummary>('get_match_details', force ? { id, force } : { id });
+        if (!current()) return;
         if (data.matchId !== id) throw new Error('Summary identity mismatch');
-        needsFinal = finished && (data.matchState !== 'post' || data.stale || !!data.error);
-        if (!disposed) setState({ id, data, loading: false, error: data.error });
+        settledFinal = finished && data.matchState === 'post' && !data.stale && !data.error;
+        setState({ id, data, loading: false, error: data.error });
       } catch {
-        if (!disposed)
+        if (current()) {
+          settledFinal = false;
           setState((old) => ({
             ...old,
             data: old.data ? { ...old.data, stale: true } : null,
             loading: false,
-            error: 'Match details unavailable. Saved information is retained when available.',
+            error: old.data ? 'Latest match details unavailable.' : 'Match details unavailable.',
           }));
+        }
       } finally {
-        inFlight = false;
-        if (!disposed && (active || needsFinal) && visible()) timer = setTimeout(() => void read(), 60000);
+        if (current()) {
+          inFlight = false;
+          if (force)
+            spinner = setTimeout(
+              () => {
+                manual = false;
+                setRefreshing(false);
+              },
+              Math.max(0, 600 - (Date.now() - started)),
+            );
+          if ((active || (finished && !settledFinal)) && isAppVisible()) timer = setTimeout(() => void read(), 60000);
+        }
       }
     };
     const visibility = () => {
       clearTimeout(timer);
-      if (visible() && native) void read();
+      if (isAppVisible() && !settledFinal) void read();
     };
-    if (native) void read();
+    forceRead.current = () => void read(true);
+    void read();
     const unsubscribe = subscribeVisibility(visibility);
     return () => {
       disposed = true;
       clearTimeout(timer);
+      clearTimeout(spinner);
       unsubscribe();
     };
   }, [id, active, finished, retry]);
-  // Manual refresh bypasses the 15-minute provider cache (Rust enforces a 30s floor).
-  // Results for a match the user has navigated away from are dropped.
-  const refresh = () => {
-    if (!isTauri() || refreshingRef.current) return;
-    const target = id;
-    const alive = () => mounted.current && currentId.current === target;
-    refreshingRef.current = true;
-    setRefreshing(true);
-    const request = (async () => {
-      try {
-        const data = await invoke<MatchSummary>('get_match_details', { id: target, force: true });
-        if (data.matchId !== target) throw new Error('Summary identity mismatch');
-        if (alive()) setState({ id: target, data, loading: false, error: data.error });
-      } catch {
-        if (alive())
-          setState((old) => ({
-            ...old,
-            data: old.data ? { ...old.data, stale: true } : null,
-            loading: false,
-            error: 'Match details unavailable. Saved information is retained when available.',
-          }));
-      }
-    })();
-    void Promise.all([request, new Promise((resolve) => setTimeout(resolve, 600))]).finally(() => {
-      refreshingRef.current = false;
-      if (mounted.current) setRefreshing(false);
-    });
-  };
   const visible = state.id === id ? state : { id, data: null, loading: true, error: null };
-  return { ...visible, retry: () => setRetry((n) => n + 1), refresh, refreshing };
+  return { ...visible, retry: () => setRetry((n) => n + 1), refresh: () => forceRead.current(), refreshing };
 }

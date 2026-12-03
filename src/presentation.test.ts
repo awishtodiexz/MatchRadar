@@ -131,3 +131,10 @@ describe('relativeDay', () => {
     expect(relativeDay(new Date(2026, 8, 26, 18, 0, 0).toISOString(), now)).toBe('Yesterday');
   });
 });
+
+describe('timeLabel 24h midnight', () => {
+  it('formats midnight as 00:00 rather than 24:00 in 24-hour mode', () => {
+    const midnight = new Date(2026, 8, 27, 0, 0, 0).toISOString();
+    expect(timeLabel(midnight, '24h')).toBe('00:00');
+  });
+});

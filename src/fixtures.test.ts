@@ -19,16 +19,20 @@ describe('local fixture dates', () => {
       'LIVE NOW · SOME SAVED',
     );
   });
-  it('keeps a suspended game with in-progress matches, as the backend does, without calling it live', () => {
+  it('separates suspended games from live ones instead of calling them live', () => {
     const suspended = { ...fixture('suspended', 27, 20), status: 'suspended' as const, detail: 'Suspended' };
     const groups = groupFixtures([fixture('later', 30, 12), suspended], [], new Date(2026, 9, 28));
-    expect(groups[0]).toMatchObject({ key: 'live', label: 'LIVE NOW' });
+    expect(groups[0]).toMatchObject({ key: 'suspended', label: 'SUSPENDED' });
+    expect(groupFixtures([{ ...suspended, scoreStale: true }], [], new Date(2026, 9, 28))[0].label).toBe(
+      'SUSPENDED · SAVED SCORES',
+    );
     expect(groups[0].matches.map((m) => m.id)).toEqual(['suspended']);
-    // A game being played still leads an earlier-kickoff suspended one.
+    // A game being played still leads an earlier-kickoff suspended one, in its own live group.
     const live = { ...fixture('live', 28, 12), status: 'live' as const };
-    expect(groupFixtures([suspended, live], [], new Date(2026, 9, 28))[0].matches.map((m) => m.id)).toEqual([
-      'live',
-      'suspended',
+    const mixed = groupFixtures([suspended, live], [], new Date(2026, 9, 28));
+    expect(mixed.map((group) => [group.key, group.label, group.matches.map((m) => m.id)])).toEqual([
+      ['live', 'LIVE NOW', ['live']],
+      ['suspended', 'SUSPENDED', ['suspended']],
     ]);
     expect(isLive(suspended)).toBe(false);
     expect(isInProgress(suspended)).toBe(true);
@@ -51,7 +55,7 @@ describe('local fixture dates', () => {
       new Date(2026, 9, 28),
     );
     expect(groups[0].label).toBe('LIVE NOW');
-    expect(groups[1].label).toMatch(/^Tomorrow · /);
+    expect(groups[1].label).toMatch(/^Tomorrow, /);
     expect(groups[1].matches.map((m) => m.id)).toEqual(['early', 'followed']);
   });
   it('handles local midnight and month boundaries', () => {
@@ -60,12 +64,12 @@ describe('local fixture dates', () => {
       [],
       new Date(2026, 9, 31, 23, 59),
     );
-    expect(groups.map((g) => g.label)).toEqual(['Today · Saturday, Oct 31', 'Tomorrow · Sunday, Nov 1']);
+    expect(groups.map((g) => g.label)).toEqual(['Today, Oct 31', 'Tomorrow, Nov 1']);
   });
   it('keeps a fixture with a damaged kickoff visible instead of throwing', () => {
     const broken: Match = { ...fixture('broken', 29, 12), kickoff: 'not-a-date' };
     const groups = groupFixtures([broken, fixture('good', 29, 15)], [], new Date(2026, 9, 28, 12));
-    expect(groups.map((g) => g.label)).toEqual(['Tomorrow · Thursday, Oct 29', 'DATE UNAVAILABLE']);
+    expect(groups.map((g) => g.label)).toEqual(['Tomorrow, Oct 29', 'DATE UNAVAILABLE']);
     expect(groups[1].matches.map((m) => m.id)).toEqual(['broken']);
   });
   it('orders results newest first, including within a day, with unknown dates last', () => {
@@ -81,6 +85,40 @@ describe('local fixture dates', () => {
       ['old'],
       ['unknown'],
     ]);
+  });
+  it('keeps later upcoming fixtures ahead of previous results in the combined ledger', () => {
+    const completed = { ...fixture('completed', 27, 20), status: 'fulltime' as const };
+    const groups = groupFixtures([completed, fixture('future', 30, 18)], [], new Date(2026, 9, 28, 12));
+    expect(groups[0].matches.map((match) => match.id)).toEqual(['future']);
+    expect(groups[0].label).not.toMatch(/^Results/);
+    expect(groups[1].matches.map((match) => match.id)).toEqual(['completed']);
+    expect(groups[1].label).toMatch(/^Results/);
+  });
+  it('clusters identical upcoming kickoffs once and preserves their feed order', () => {
+    const first = new Date(2026, 9, 29, 21, 30).toISOString();
+    const second = new Date(2026, 9, 29, 22, 15).toISOString();
+    const groups = groupFixtures(
+      [
+        { ...fixture('zz-late-one', 29, 22), kickoff: second },
+        { ...fixture('zz-early-one', 29, 21), kickoff: first },
+        { ...fixture('aa-late-two', 29, 22), kickoff: second },
+        { ...fixture('aa-early-two', 29, 21), kickoff: first },
+      ],
+      [],
+      new Date(2026, 9, 29, 9),
+    );
+    expect(groups).toHaveLength(1);
+    expect(groups[0].matches.map((match) => match.id)).toEqual([
+      'zz-early-one',
+      'aa-early-two',
+      'zz-late-one',
+      'aa-late-two',
+    ]);
+    expect(groups[0].kickoffClusters.map((cluster) => cluster.matches.map((match) => match.id))).toEqual([
+      ['zz-early-one', 'aa-early-two'],
+      ['zz-late-one', 'aa-late-two'],
+    ]);
+    expect(groups[0].kickoffClusters.map((cluster) => cluster.kickoff)).toEqual([first, second]);
   });
   it('treats playing, halftime and suspended matches as in progress', () => {
     for (const status of ['live', 'halftime', 'suspended'] as const) {

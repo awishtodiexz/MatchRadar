@@ -1,5 +1,5 @@
 use crate::{
-    model::{Competition, Team},
+    model::{Competition, Match, Team},
     provider,
 };
 use chrono::Utc;
@@ -31,6 +31,8 @@ pub struct StandingsRow {
     pub points: u32,
     pub note: Option<String>,
     pub zone: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub form: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -144,6 +146,72 @@ fn stat_i32(stats: &[Value], name: &str) -> Option<i32> {
     }
 }
 
+fn parse_form_stat(stats: &[Value]) -> Vec<String> {
+    let raw = stats
+        .iter()
+        .find(|item| item["name"].as_str() == Some("form"))
+        .and_then(|item| {
+            item["displayValue"]
+                .as_str()
+                .or_else(|| item["value"].as_str())
+        });
+    let Some(text) = raw else {
+        return Vec::new();
+    };
+    let parsed: Vec<String> = text
+        .chars()
+        .filter_map(|c| match c.to_ascii_uppercase() {
+            'W' => Some("W".to_string()),
+            'D' => Some("D".to_string()),
+            'L' => Some("L".to_string()),
+            _ => None,
+        })
+        .collect();
+    if parsed.len() > 5 {
+        parsed[parsed.len() - 5..].to_vec()
+    } else {
+        parsed
+    }
+}
+
+pub fn apply_form_from_matches(rows: &mut [StandingsRow], matches: &[Match]) {
+    let mut completed: Vec<&Match> = matches
+        .iter()
+        .filter(|m| m.status == "fulltime" && m.home_score.is_some() && m.away_score.is_some())
+        .collect();
+    completed.sort_by(|a, b| b.kickoff.cmp(&a.kickoff).then_with(|| b.id.cmp(&a.id)));
+    for row in rows.iter_mut() {
+        let desired = (row.played as usize).min(5);
+        if desired == 0 || row.form.len() >= desired {
+            continue;
+        }
+        let mut computed: Vec<String> = completed
+            .iter()
+            .filter(|m| m.home.id == row.team.id || m.away.id == row.team.id)
+            .take(5)
+            .map(|m| {
+                let home = m.home.id == row.team.id;
+                let (scored, conceded) = if home {
+                    (m.home_score.unwrap_or(0), m.away_score.unwrap_or(0))
+                } else {
+                    (m.away_score.unwrap_or(0), m.home_score.unwrap_or(0))
+                };
+                if scored > conceded {
+                    "W".to_string()
+                } else if scored < conceded {
+                    "L".to_string()
+                } else {
+                    "D".to_string()
+                }
+            })
+            .collect();
+        computed.reverse();
+        if computed.len() > row.form.len() {
+            row.form = computed;
+        }
+    }
+}
+
 fn parse_entry(entry: &Value, fallback_rank: u32) -> Option<StandingsRow> {
     let team_obj = &entry["team"];
     let id = bounded(team_obj["id"].as_str(), 64)
@@ -174,6 +242,7 @@ fn parse_entry(entry: &Value, fallback_rank: u32) -> Option<StandingsRow> {
     let points = stat_u32(stats, "points").unwrap_or(0);
     let note = bounded(entry["note"]["description"].as_str(), 120);
     let zone = classify_zone(note.as_deref());
+    let form = parse_form_stat(stats);
     Some(StandingsRow {
         team: Team {
             id,
@@ -192,6 +261,7 @@ fn parse_entry(entry: &Value, fallback_rank: u32) -> Option<StandingsRow> {
         points,
         note,
         zone,
+        form,
     })
 }
 
@@ -299,7 +369,18 @@ async fn fetch(league: Competition) -> Result<LeagueTable, String> {
     }
     let body = String::from_utf8(bytes)
         .map_err(|e| format!("{} standings response was not UTF-8: {e}", league.name()))?;
-    parse_standings(league, &body, Utc::now().to_rfc3339())
+    let mut table = parse_standings(league, &body, Utc::now().to_rfc3339())?;
+    let needs_form = table
+        .rows
+        .iter()
+        .any(|row| row.played > 0 && row.form.len() < (row.played as usize).min(5));
+    if needs_form {
+        let history = provider::standings_history(&client, league, Utc::now().date_naive()).await;
+        if let Some(matches) = history.matches {
+            apply_form_from_matches(&mut table.rows, &matches);
+        }
+    }
+    Ok(table)
 }
 
 impl Cache {
