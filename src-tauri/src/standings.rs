@@ -101,7 +101,9 @@ fn safe_logo(value: Option<&str>, team_id: &str) -> Option<String> {
 
 fn classify_zone(note: Option<&str>) -> Option<String> {
     let lower = note?.to_ascii_lowercase();
-    if lower.contains("relegation") {
+    if lower.trim() == "eliminated" {
+        Some("eliminated".into())
+    } else if lower.contains("relegation") {
         Some("relegation".into())
     } else if lower.contains("champions league") || lower.contains("round of 16") {
         Some("ucl".into())
@@ -549,6 +551,7 @@ mod tests {
             ("Europa League (Knockout Round Playoffs)", "uel"),
             ("Knockout Round Playoffs", "playoff"),
             ("Relegation - Championship", "relegation"),
+            ("Eliminated", "eliminated"),
         ] {
             assert_eq!(classify_zone(Some(note)).as_deref(), Some(zone), "{note}");
         }

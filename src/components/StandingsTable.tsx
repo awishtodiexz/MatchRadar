@@ -20,6 +20,7 @@ const ZONE_LABELS: Record<Competition, Record<string, string>> = {
   },
   championsLeague: {
     ucl: 'Round of 16',
+    eliminated: 'Eliminated (25–36)',
     playoff: 'Knockout play-offs',
     uel: 'Europa League',
     uecl: 'Conference League',
@@ -63,7 +64,7 @@ export function StandingsTable({
       const clubMatches = relevant.filter((m) => m.home.id === row.team.id || m.away.id === row.team.id);
       const liveMatch = clubMatches.find(isInProgress);
       if (liveMatch) {
-        byTeam.set(row.team.id, { label: 'Live', match: liveMatch });
+        byTeam.set(row.team.id, { label: liveMatch.status === 'suspended' ? 'Suspended' : 'Live', match: liveMatch });
         continue;
       }
       const nextMatch = clubMatches
@@ -185,7 +186,7 @@ export function StandingsTable({
                 role="columnheader"
                 title="Last 5 competition matches (oldest to newest · rightmost is most recent)"
               >
-                Form
+                Form →
               </span>
               <span role="columnheader" title="Points">
                 Pts

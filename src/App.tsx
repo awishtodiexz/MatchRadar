@@ -781,6 +781,14 @@ export default function App() {
   const liveConnection = livePolling && viewStatus.updatedAt && !limitedUntil && !effectiveError;
   const statusAge = effectiveTimestamp ? now.getTime() - Date.parse(effectiveTimestamp) : Number.POSITIVE_INFINITY;
   const staleDuringLive = livePolling && Number.isFinite(statusAge) && statusAge > 150_000;
+  const connectionState =
+    feedUnavailable || limitedUntil || effectiveError || sectionSource?.stale || staleDuringLive
+      ? 'is-stale'
+      : liveConnection
+        ? 'is-live'
+        : statusAge >= 0 && statusAge < 300_000
+          ? 'is-fresh'
+          : '';
   const statusAbsolute = effectiveTimestamp
     ? `${dateLabel(effectiveTimestamp)} ${timeLabel(effectiveTimestamp)}`
     : undefined;
@@ -1507,13 +1515,7 @@ export default function App() {
               .filter(Boolean)
               .join(' · ')}
           >
-            <span
-              className={
-                'connection' +
-                (liveConnection && !staleDuringLive ? ' is-live' : staleDuringLive || effectiveError ? ' is-stale' : '')
-              }
-              aria-hidden="true"
-            />
+            <span className={`connection ${connectionState}`} aria-hidden="true" />
             <div className="status-copy">
               <span>{statusLabel}</span>{' '}
               {statusTime && <time dateTime={effectiveTimestamp ?? undefined}>{statusTime}</time>}

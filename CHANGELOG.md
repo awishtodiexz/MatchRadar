@@ -2,6 +2,20 @@
 
 All notable changes to MatchRadar are documented here. This project follows semantic versioning.
 
+## [1.1.1] - 2026-12-03
+
+### Fixed
+
+- Correct attacking pressure, commentary filters, ruled-out goals, statistics bars and match form.
+- Improve alert controls, standings, freshness indicators and ticker recovery.
+- Preserve cached results timestamps when refresh fails.
+
+
+### Security
+
+- Remove local Windows user-directory paths from installer builds and check the packaged executable before publishing.
+- Update the development dependencies `cross-spawn` and `ws` to patched versions.
+
 ## [1.1.0] - 2026-12-03
 
 ### Added

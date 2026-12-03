@@ -192,7 +192,7 @@ test('commentary formats provider events and keeps wrapped filters, sort and col
   const before = await geometry(page);
   expect(before.overflow).toBe(0);
   expect(new Set(before.chips.map((chip) => Math.round(chip?.y ?? 0))).size).toBe(1);
-  expect(Math.abs((before.sort?.y ?? 0) - (before.chips[0]?.y ?? 99))).toBeLessThan(2);
+  expect((before.sort?.y ?? 0) - (before.chips[0]?.y ?? 99)).toBeGreaterThanOrEqual(27);
   expect(new Set(before.rows.map((row) => row.time?.x)).size).toBe(1);
   expect(new Set(before.rows.map((row) => row.icon?.x)).size).toBe(1);
   expect(new Set(before.rows.map((row) => row.body?.x)).size).toBe(1);
@@ -202,7 +202,7 @@ test('commentary formats provider events and keeps wrapped filters, sort and col
   await expect(page.locator('.commentary .event')).toHaveCount(2);
   const filtered = await geometry(page);
   expect(new Set(filtered.chips.map((chip) => Math.round(chip?.y ?? 0))).size).toBe(1);
-  expect(Math.abs((filtered.sort?.y ?? 0) - (filtered.chips[0]?.y ?? 99))).toBeLessThan(2);
+  expect((filtered.sort?.y ?? 0) - (filtered.chips[0]?.y ?? 99)).toBeGreaterThanOrEqual(27);
   await page.getByRole('button', { name: /^All/ }).click();
   await page.getByRole('button', { name: 'Newest first' }).click();
   await expect(page.locator('.commentary .event time').first()).toHaveText('—');
@@ -217,11 +217,27 @@ test('commentary uses the wider supported layout without clipping controls at 60
   expect(wide.overflow).toBe(0);
   expect(wide.chipScroll).toBeLessThanOrEqual(1);
   expect(new Set(wide.chips.map((chip) => Math.round(chip?.y ?? 0))).size).toBe(1);
-  expect(Math.abs((wide.sort?.y ?? 0) - (wide.chips[0]?.y ?? 99))).toBeLessThan(2);
+  expect((wide.sort?.y ?? 0) - (wide.chips[0]?.y ?? 99)).toBeGreaterThanOrEqual(27);
   await expect(
     page.getByText(
       'Right footed shot from the centre of the box to the bottom right corner. Assisted by Jack Rudoni with a through ball.',
     ),
   ).toBeVisible();
   await page.screenshot({ path: info.outputPath('commentary-600x900.png'), animations: 'disabled' });
+});
+
+test('commentary totals use displayed incidents and ruled-out goals stay outside Goals', async ({ page }) => {
+  const events = [
+    ...summary.events,
+    ev('same-foul', "27'", 1, 1620, 'foul', 'Foul by Jack Clarke.', ipswich.id, ['Jack Clarke']),
+    ev('ruled-out', "78'", 2, 4680, 'goal', 'The goal was disallowed after review.', ipswich.id, ['Ipswich striker']),
+  ];
+  await installBridge(page, { snapshot: { ...mockSnapshot, matches: [match] }, summary: { ...summary, events } });
+  await page.goto('/');
+  await page.getByRole('button', { name: /Match details:.*Coventry City/ }).click();
+  await page.getByRole('tab', { name: 'Commentary' }).click();
+  const displayed = await page.locator('.commentary .event').count();
+  await expect.soft(page.locator('.commentary-filter-chips button').first()).toHaveText(`All (${displayed})`);
+  await page.getByRole('button', { name: /^Goals/ }).click();
+  await expect(page.locator('.commentary .event')).toHaveCount(2);
 });

@@ -126,3 +126,13 @@ it('rolls back the expanded size when ticker exit fails after resizing', async (
   expect(bridge.setSize).toHaveBeenLastCalledWith(new LogicalSize(390, 112));
   expect(localStorage.getItem('matchradar.ticker')).toBe('true');
 });
+
+it('recovers the expanded layout when restoring a saved ticker fails', async () => {
+  localStorage.setItem('matchradar.ticker', 'true');
+  bridge.setSize.mockRejectedValueOnce(new Error('resize failed'));
+  const { result } = renderHook(useTickerMode);
+  await waitFor(() => expect(bridge.setState).toHaveBeenCalled());
+  expect(result.current.ticker).toBe(false);
+  expect(bridge.setMinSize).toHaveBeenLastCalledWith(new LogicalSize(320, 460));
+  expect(localStorage.getItem('matchradar.ticker')).toBe('false');
+});

@@ -3,7 +3,7 @@ import './ComparisonBar.css';
 export function comparisonBarPercentages(
   home: number | null,
   away: number | null,
-  options?: { rate?: boolean; minScale?: number },
+  options?: { rate?: boolean },
 ): { homePct: number; awayPct: number } {
   const h = home !== null && Number.isFinite(home) && home > 0 ? home : 0;
   const a = away !== null && Number.isFinite(away) && away > 0 ? away : 0;
@@ -14,9 +14,7 @@ export function comparisonBarPercentages(
       awayPct: Math.min(100, Math.max(0, a)),
     };
   }
-  const rawTotal = h + a;
-  const denom = Math.max(rawTotal, options?.minScale ?? 0);
-  if (denom <= 0) return { homePct: 0, awayPct: 0 };
+  const denom = h + a;
   return {
     homePct: Math.min(100, (h / denom) * 100),
     awayPct: Math.min(100, (a / denom) * 100),
@@ -27,18 +25,16 @@ export function ComparisonBar({
   home,
   away,
   rate = false,
-  minScale = 0,
   neutral = false,
   className = '',
 }: {
   home: number | null;
   away: number | null;
   rate?: boolean;
-  minScale?: number;
   neutral?: boolean;
   className?: string;
 }) {
-  const { homePct, awayPct } = comparisonBarPercentages(home, away, { rate, minScale });
+  const { homePct, awayPct } = comparisonBarPercentages(home, away, { rate });
   return (
     <div
       className={'comparison-bar stat-bar' + (neutral ? ' is-neutral' : '') + (className ? ` ${className}` : '')}

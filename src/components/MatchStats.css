@@ -4,13 +4,13 @@
     flex-wrap: nowrap;
     gap: 4px;
     overflow-x: auto;
-    scrollbar-width: none;
+    scrollbar-width: thin;
+    scroll-padding-inline: 12px;
+    scroll-snap-type: x proximity;
     -webkit-overflow-scrolling: touch;
   }
-  .stats-view .stats-toolbar::-webkit-scrollbar {
-    display: none;
-  }
   .stats-view .stats-toolbar button {
+    scroll-snap-align: start;
     flex: 0 0 auto;
     white-space: nowrap;
   }

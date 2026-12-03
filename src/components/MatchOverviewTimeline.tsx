@@ -108,7 +108,7 @@ function IncidentRow({ match, event, score }: { match: Match; event: Event; scor
       <div className="ov-event-copy">
         <div className="ov-event-primary">
           <strong>{primary}</strong>
-          {isRoutineYellow && event.reason && <small className="ov-inline-reason">{event.reason}</small>}
+          {isRoutineYellow && event.reason && <small className="ov-inline-reason">· {event.reason}</small>}
           {/penalty.*scored/i.test(event.kind) && <small className="ov-event-tag">pen</small>}
           {score && <b className="ov-score-chip">{score}</b>}
         </div>

@@ -80,6 +80,30 @@ for (const width of [320, 392, 580])
       return moments ? Boolean(stats.compareDocumentPosition(moments) & Node.DOCUMENT_POSITION_FOLLOWING) : false;
     });
     expect(statsBeforeMoments).toBe(true);
+    const pressure = page.locator('.pressure-strip');
+    const clearance = await pressure.evaluate((strip) => {
+      const axis = strip.querySelector('.pressure-zero-line')!.getBoundingClientRect();
+      const bounds = (selector: string) =>
+        Array.from(strip.querySelectorAll(selector), (el) => el.getBoundingClientRect());
+      const home = bounds('.pressure-home');
+      const away = bounds('.pressure-away');
+      return {
+        home: axis.top - Math.max(...home.map((bar) => bar.bottom)),
+        away: Math.min(...away.map((bar) => bar.top)) - axis.bottom,
+        homeGoals:
+          Math.min(...home.map((bar) => bar.top)) -
+          Math.max(...bounds('.pressure-goal.is-home').map((goal) => goal.bottom)),
+        awayGoals:
+          Math.min(...bounds('.pressure-goal.is-away').map((goal) => goal.top)) -
+          Math.max(...away.map((bar) => bar.bottom)),
+      };
+    });
+    for (const gap of Object.values(clearance)) {
+      expect(Number.isFinite(gap)).toBe(true);
+      expect(gap).toBeGreaterThan(0);
+    }
+    await pressure.scrollIntoViewIfNeeded();
+    await page.screenshot({ path: info.outputPath('pressure.png') });
     await expect(page.locator('.pressure-card .pressure-explain')).toHaveCount(0);
     await page.locator('summary').filter({ hasText: 'Substitutions' }).click();
     await expect(page.getByText("Jake O'Brien", { exact: true })).toBeVisible();
@@ -195,3 +219,23 @@ for (const [width, theme] of [
     expect(await page.locator('.detail-body').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     await page.screenshot({ path: info.outputPath('unavailable-overview.png') });
   });
+
+test('a completed match only shows form played before its kickoff', async ({ page }) => {
+  const earlier = {
+    opponent: 'Earlier club',
+    opponentId: 'early',
+    date: '2026-10-01T12:00:00Z',
+    result: 'W',
+    score: '2-1',
+    atHome: true,
+  };
+  const later = { ...earlier, opponent: 'Later club', opponentId: 'late', date: '2026-12-01T12:00:00Z' };
+  await installBridge(page, {
+    snapshot: { ...mockSnapshot, matches: [match] },
+    summary: { ...summary, form: { [match.home.id]: [earlier, later] } },
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: /Match details:.*Everton/ }).click();
+  await expect(page.locator('.form-row')).toContainText('Earlier club');
+  await expect(page.locator('.form-row .form-pills button')).toHaveCount(1);
+});

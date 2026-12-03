@@ -259,7 +259,7 @@ export function MatchEvents({
   newestFirst?: boolean;
   lastPeriod?: number;
 }) {
-  const ordered = commentary ? groupSameIncidentEvents(chronological(events)) : chronological(events);
+  const ordered = chronological(events);
   const maxPeriod = lastPeriod ?? ordered.reduce((max, event) => Math.max(max, event.period), 0);
   const isAddedTimeNote = (event: Event) =>
     (!event.kind || /^commentary$/i.test(event.kind)) && /\b(?:added|stoppage|injury)\s+time\b/i.test(event.text);

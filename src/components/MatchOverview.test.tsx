@@ -259,8 +259,8 @@ it('collapses long broadcast lists to three names with a count and the full list
     { ...base, competition: 'Premier League' },
     { ...data, broadcasts: ['Sky Sports', 'TNT Sports', 'Peacock', 'ESPN+'] },
   );
-  const row = screen.getByText('Sky Sports · TNT Sports · Peacock').closest('dd');
-  expect(row?.getAttribute('title')).toBe('Sky Sports · TNT Sports · Peacock · ESPN+');
+  const row = screen.getByText('Sky Sports · TNT Sports · Peacock (US)').closest('dd');
+  expect(row?.getAttribute('title')).toBe('Sky Sports · TNT Sports · Peacock (US) · ESPN+');
   expect(screen.getByText('+1 more')).toBeTruthy();
 });
 

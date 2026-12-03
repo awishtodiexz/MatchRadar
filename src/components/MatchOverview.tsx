@@ -88,6 +88,7 @@ const BROADCAST_NAMES: Record<string, string> = {
   'nbc uni': 'NBC Universo',
   'cbs gol': 'CBS Sports Golazo',
   paramount: 'Paramount+',
+  peacock: 'Peacock (US)',
 };
 const formatBroadcastName = (raw: string) => BROADCAST_NAMES[raw.trim().toLowerCase()] ?? raw.trim();
 

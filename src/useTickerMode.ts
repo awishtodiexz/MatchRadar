@@ -19,7 +19,14 @@ function readTicker() {
 function readRestoreSize() {
   try {
     const value = JSON.parse(localStorage.getItem(SIZE_KEY) ?? 'null');
-    if (value && value.width >= 320 && value.height >= 460 && value.width <= 2000 && value.height <= 2000)
+    if (
+      Number.isFinite(value?.width) &&
+      Number.isFinite(value?.height) &&
+      value.width >= 320 &&
+      value.height >= 460 &&
+      value.width <= 2000 &&
+      value.height <= 2000
+    )
       return { width: value.width, height: value.height };
   } catch {
     // Storage is optional.
@@ -60,6 +67,12 @@ export function useTickerMode() {
         await win.setMinSize(new LogicalSize(320, 112));
         await win.setSize(new LogicalSize(Math.max(320, Math.min(size.width, 420)), 112));
       } catch {
+        const { width, height } = restoreSize.current;
+        await win.setMinSize(new LogicalSize(320, 460)).catch(() => {});
+        await win.setSize(new LogicalSize(width, height)).catch(() => {});
+        mode.current = false;
+        persistTicker(false);
+        setTicker(false);
         useApp.setState({ error: 'Could not resize the widget.' });
       }
     })();

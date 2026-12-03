@@ -5,6 +5,7 @@ import ClipboardCopy from 'lucide-react/icons/clipboard-copy';
 import MoreHorizontal from 'lucide-react/icons/more-horizontal';
 import Minimize2 from 'lucide-react/icons/minimize-2';
 import PanelRightOpen from 'lucide-react/icons/panel-right-open';
+import X from 'lucide-react/icons/x';
 import Star from 'lucide-react/icons/star';
 import { memo, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { MouseEvent as ReactMouseEvent } from 'react';
@@ -47,7 +48,7 @@ function defaultAlertDescription(settings: Settings, match: Match) {
     ? 'Off · neither club followed'
     : defaultTypes.length === 0
       ? 'Off · alerts disabled in Settings'
-      : `Active (${defaultTypes.join(', ')}) via ${followed.map((team) => team.name).join(' & ')}`;
+      : `Active (${defaultTypes.join(', ')}) via ${followed.map((team) => team.name).join(' & ')}${settings.goals ? '' : ' · No goal alerts'}`;
 }
 
 const MatchTeams = memo(function MatchTeams({
@@ -614,6 +615,17 @@ export function MatchAlertsButton({
             <h3 id={menuId} ref={heading} tabIndex={-1}>
               Match alerts
             </h3>
+            <button
+              type="button"
+              className="icon-button"
+              aria-label="Close match alerts"
+              onClick={() => {
+                setOpen(false);
+                trigger.current?.focus();
+              }}
+            >
+              <X size={15} />
+            </button>
           </div>
           <p className="field-note">
             {match.home.name} vs {match.away.name}

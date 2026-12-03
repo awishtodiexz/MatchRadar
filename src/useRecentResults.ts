@@ -54,14 +54,13 @@ export function useRecentResults(enabled: boolean, view: CompetitionView = 'prem
         .catch(() => {
           if (!disposed) {
             const error = 'Could not load recent results. Cached results remain available.';
-            setData((old) => ({
-              ...old,
-              error,
-              leagues: {
-                ...old.leagues,
-                ...Object.fromEntries(leagues.map((league) => [league, { ...old.leagues?.[league], error }])),
-              },
-            }));
+            setData((old) => {
+              const statuses = { ...old.leagues };
+              if (!Object.keys(statuses).length && old.updatedAt)
+                statuses['eng.1'] = { updatedAt: old.updatedAt, error: old.error };
+              for (const league of leagues) statuses[league] = { ...statuses[league], error };
+              return { ...old, error, leagues: statuses };
+            });
             setRequestedView(view);
           }
         })

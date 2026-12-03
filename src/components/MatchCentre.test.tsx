@@ -41,8 +41,8 @@ it.each([
   ['bigChanceCreated', '0', '1', '0%', '100%'],
   ['bigChanceCreated', '1', '0', '100%', '0%'],
   ['shotsOnTarget', '5', '5', '50%', '50%'],
-  ['offsides', '3', '0', '60%', '0%'],
-  ['yellowCards', '0', '2', '0%', '40%'],
+  ['offsides', '3', '0', '100%', '0%'],
+  ['yellowCards', '0', '2', '0%', '100%'],
   ['passPct', '81.5%', '89.6%', '81.5%', '89.6%'],
   ['passPct', '0%', '10%', '0%', '10%'],
   ['passPct', '0.815', '0.896', '81.5%', '89.6%'],
@@ -273,7 +273,7 @@ it('filters the timeline to key events without losing the full list', () => {
   fireEvent.click(screen.getByRole('tab', { name: 'Commentary' }));
   expect(screen.getByText('Foul by a defender.')).toBeTruthy();
   expect(screen.getByRole('button', { name: 'All (2)' }).getAttribute('aria-pressed')).toBe('true');
-  fireEvent.click(screen.getByRole('button', { name: 'Key moments' }));
+  fireEvent.click(screen.getByRole('button', { name: /^Key moments/ }));
   expect(screen.getByText('1 of 2 events')).toBeTruthy();
   expect(screen.queryByText('Foul by a defender.')).toBeNull();
   expect(screen.getByText('Verified provider goal')).toBeTruthy();
@@ -455,7 +455,7 @@ it('omits empty commentary filters and keeps the full list visible', () => {
   expect(screen.getByText('Foul by a defender.')).toBeTruthy();
   state.data = old;
 });
-it('keeps half-time, full-time and VAR reviews in the commentary key-event filter', () => {
+it('shows VAR reviews and omits routine whistles in the commentary key-event filter', () => {
   const old = state.data;
   state.data = {
     ...old,
@@ -485,10 +485,10 @@ it('keeps half-time, full-time and VAR reviews in the commentary key-event filte
   };
   render(<MatchCentreView match={mockSnapshot.matches[0]} summary={state} />);
   fireEvent.click(screen.getByRole('tab', { name: 'Commentary' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Key moments' }));
-  expect(screen.getByText('Half-time')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: /^Key moments/ }));
+  expect(screen.queryByText('Half-time')).toBeNull();
   expect(screen.getByText('VAR review — Igor Thiago')).toBeTruthy();
-  expect(screen.getByText('End of regular time')).toBeTruthy();
+  expect(screen.queryByText('End of regular time')).toBeNull();
   expect(screen.queryByText('Half-time.')).toBeNull();
   expect(screen.queryByText('VAR review.')).toBeNull();
   state.data = old;
@@ -741,7 +741,9 @@ it('badges pitch players with goals, cards and the minute they were subbed off',
 it('offers available commentary filters and a sort toggle', () => {
   render(<MatchCentreView match={mockSnapshot.matches[0]} summary={state} />);
   openTab('Commentary');
-  expect(screen.getByRole('group', { name: 'Commentary event type' }).textContent).toBe('All (1)Key momentsGoals');
+  expect(screen.getByRole('group', { name: 'Commentary event type' }).textContent).toBe(
+    'All (1)Key moments (1)Goals (1)',
+  );
   expect(screen.getByRole('button', { name: 'Newest first' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Newest first' }));
   expect(screen.getByRole('button', { name: 'Oldest first' })).toBeTruthy();

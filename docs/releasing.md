@@ -6,7 +6,7 @@ Releases are built and published by hand from a Windows machine with `scripts/re
 
 - Node.js 22, stable Rust (MSVC) and Visual Studio Build Tools with the "Desktop development with C++" workload, as for `scripts/build-local.ps1`.
 - The GitHub CLI (`gh`), signed in with permission to create releases.
-- The version bumped in `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json` (`node scripts/check-version.mjs` must pass), committed on `main` and pushed.
+- Matching versions in the package, Cargo, and Tauri manifests and lockfiles. Commit the version bump and changelog on `main`, then push it.
 
 ## Procedure
 
@@ -27,6 +27,10 @@ Releases are built and published by hand from a Windows machine with `scripts/re
 | Tag is new                | The tag does not exist yet; it is created at HEAD. Existing tags are never replaced.           |
 | Installer newer than HEAD | The installer was written after the HEAD commit time.                                          |
 | Authenticode              | `Get-AuthenticodeSignature` reports `Valid` or `NotSigned`. Any other state blocks publishing. |
+
+## Package privacy
+
+The Windows package script remaps paths for the source checkout, Cargo dependencies, and the user directory. It checks the built executable for Windows user-directory paths before the local build can mark the installer ready to publish.
 
 ## Signing status
 

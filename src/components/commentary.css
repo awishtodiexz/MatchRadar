@@ -1,8 +1,8 @@
 @layer base {
   .match-centre .commentary-controls .timeline-toolbar {
     display: flex;
-    flex-direction: row;
-    align-items: flex-start;
+    flex-direction: column;
+    align-items: stretch;
     gap: 6px;
   }
   .match-centre .commentary-filter-chips {
@@ -13,13 +13,13 @@
     align-items: center;
     gap: 4px;
     overflow-x: auto;
-    scrollbar-width: none;
+    scrollbar-width: thin;
+    scroll-padding-inline: 12px;
+    scroll-snap-type: x proximity;
     -webkit-overflow-scrolling: touch;
   }
-  .match-centre .commentary-filter-chips::-webkit-scrollbar {
-    display: none;
-  }
   .match-centre .commentary-filter-chips button {
+    scroll-snap-align: start;
     flex: 0 0 auto;
     white-space: nowrap;
   }
@@ -30,8 +30,9 @@
   .match-centre .commentary-toolbar-meta {
     display: flex;
     flex: 0 0 auto;
-    flex-direction: column;
-    align-items: flex-end;
+    flex-direction: row-reverse;
+    justify-content: space-between;
+    align-items: center;
     gap: 4px;
   }
   .match-centre .commentary .event-icon {
@@ -132,7 +133,7 @@
   .match-centre .commentary-controls .sort-toggle {
     min-height: 27px;
     padding: 2px 7px;
-    border: 1px solid transparent;
+    border: 1px solid var(--border);
     border-radius: var(--radius-sm);
     background: transparent;
     color: var(--muted);
@@ -177,9 +178,24 @@
   .match-centre .commentary .event.goal .event-kind {
     color: var(--accent);
   }
-  .match-centre .commentary .event.yellow .event-icon,
+  .match-centre .commentary .event.goal {
+    border-radius: var(--radius-panel);
+  }
+  .match-centre .commentary .event.goal + .event.goal {
+    margin-top: 8px;
+  }
+  .match-centre .commentary .event.goal.away {
+    --accent: var(--ov-away);
+    --accent-soft: var(--ov-away-soft);
+    --accent-border: var(--ov-away-border);
+    background: var(--ov-away-soft);
+  }
+  .match-centre .commentary .event.goal time {
+    color: var(--accent);
+  }
+  .match-centre .commentary .event.yellow time,
   .match-centre .commentary .event.yellow .event-kind {
-    color: var(--warning);
+    color: var(--text);
   }
   .match-centre .commentary .event.own-goal .event-icon,
   .match-centre .commentary .event.own-goal .event-kind,

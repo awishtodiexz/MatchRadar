@@ -95,7 +95,7 @@ async function open(
     .click();
 }
 
-test('commentary keeps stoppage time in order and key filters keep period markers', async ({ page }, info) => {
+test('commentary keeps stoppage time in order and key moments omit period markers', async ({ page }, info) => {
   await page.setViewportSize({ width: 320, height: 700 });
   await open(page, finished, summary);
   await page.getByRole('tab', { name: 'Commentary', exact: true }).click();
@@ -120,12 +120,7 @@ test('commentary keeps stoppage time in order and key filters keep period marker
   await expect(page.locator('.commentary .event-kind').filter({ hasText: 'Full-time' })).toHaveText('Full-time');
   await page.getByRole('button', { name: 'Key moments' }).click();
   await expect(page.getByText('Foul in 90+3.', { exact: true })).toHaveCount(0);
-  // The half-time and full-time markers state themselves in the label, so the
-  // redundant body that repeated them is dropped instead of printing the same words twice.
-  await expect(page.locator('.commentary .event-kind').filter({ hasText: 'Half-time' })).toHaveText('Half-time');
-  await expect(page.getByText('Half-time.', { exact: true })).toHaveCount(0);
-  await expect(page.locator('.commentary .event-kind').filter({ hasText: 'Full-time' })).toHaveText('Full-time');
-  await expect(page.getByText('Second half ends.', { exact: true })).toHaveCount(0);
+  await expect(page.locator('.commentary .event-kind').filter({ hasText: /Half-time|Full-time/ })).toHaveCount(0);
   await expect(page.getByText('VAR Decision: Card upgraded Reviewed Player.', { exact: true })).toBeVisible();
   await expect(page.getByRole('option', { name: 'Cards' })).toHaveCount(0);
   await page.getByRole('button', { name: 'All' }).click();

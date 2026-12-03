@@ -82,7 +82,7 @@ try {
             cargo test --locked --manifest-path src-tauri/Cargo.toml
         }
     }
-    Invoke-Step 'Tauri installer' { & $npm run tauri build }
+    Invoke-Step 'Tauri installer' { & (Join-Path $PSScriptRoot 'package-windows.ps1') }
 
     $installer = Get-ChildItem 'src-tauri\target\release\bundle\nsis\*.exe' `
         -ErrorAction SilentlyContinue |

@@ -245,18 +245,6 @@ const statNumber = (name: string, stat?: Stat) => {
     : value;
 };
 
-const LOW_COUNT_EVENT_METRICS = new Set([
-  'offsides',
-  'yellowCards',
-  'secondYellow',
-  'redCards',
-  'hitWoodwork',
-  'ownGoals',
-  'penaltyKickGoals',
-  'penaltyKickShots',
-]);
-const barMinScale = (name: string, rate: boolean) => (!rate && LOW_COUNT_EVENT_METRICS.has(name) ? 5 : 0);
-
 export const formatStatisticValue = (name: string, stat?: Stat, peer?: Stat) => {
   if (!stat) return '—';
   if (isPercentage(name, stat)) {
@@ -336,7 +324,7 @@ export function MatchStats({
   ];
   return (
     <div className="stats-view">
-      <div className="stats-toolbar" role="group" aria-label="Statistic category">
+      <div className="stats-toolbar chip-strip" role="group" aria-label="Statistic category">
         {filterOptions.map((option) => (
           <button
             key={option.value}
@@ -437,7 +425,6 @@ export function MatchStats({
                       home={leftValue}
                       away={rightValue}
                       rate={rateMetric}
-                      minScale={barMinScale(pair.name, rateMetric)}
                       neutral={polarity !== 'higher'}
                     />
                   )}

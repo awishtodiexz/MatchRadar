@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
+import { isDisallowedGoal } from './components/matchEventKinds';
 import { isAppVisible, subscribeVisibility } from './windowVisibility';
 export interface MatchScorer {
   teamId: string;
@@ -121,7 +122,10 @@ export function useMatchSummary(id: string, active: boolean, finished = false) {
         if (!current()) return;
         if (data.matchId !== id) throw new Error('Summary identity mismatch');
         settledFinal = finished && data.matchState === 'post' && !data.stale && !data.error;
-        setState({ id, data, loading: false, error: data.error });
+        const events = data.events.map((event) =>
+          isDisallowedGoal(event) ? { ...event, kind: 'goal-disallowed' } : event,
+        );
+        setState({ id, data: { ...data, events }, loading: false, error: data.error });
       } catch {
         if (current()) {
           settledFinal = false;

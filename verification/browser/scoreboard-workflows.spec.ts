@@ -61,3 +61,12 @@ test('a silent live feed ages into saved scores and recovers on the next confirm
   await expect(page.locator('.ticker-score')).toContainText('3');
   await expect(page.locator('.ticker-meta')).not.toContainText('SAVED');
 });
+
+test('standings identify a suspended fixture in the club breakdown', async ({ page }) => {
+  const match = { ...mockSnapshot.matches[0], status: 'suspended' as const, detail: 'Suspended' };
+  await installBridge(page, { snapshot: { ...mockSnapshot, matches: [match] } });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Table', exact: true }).click();
+  await page.getByRole('button', { name: 'Arsenal breakdown' }).click();
+  await expect(page.locator('.lt-match-tag')).toHaveText('Suspended');
+});

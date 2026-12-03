@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
 import { eventIconKey, eventLabel, eventTeamId, isIncident, keyEvent, varLabel } from './matchEventKinds';
 
-it('keeps ESPN half-time, full-time and triple-hyphen VAR kinds in the key-event filter', () => {
+it('keeps routine period boundaries out of key moments', () => {
   for (const kind of ['kickoff', 'half-time', 'halftime', 'end-regular-time', 'full-time', 'start-2nd-half'])
-    expect(keyEvent(kind)).toBe(true);
+    expect(keyEvent(kind)).toBe(false);
   expect(keyEvent('foul')).toBe(false);
   expect(keyEvent('shot-off-target')).toBe(false);
   expect(isIncident('var---referee-decision-cancelled')).toBe(true);

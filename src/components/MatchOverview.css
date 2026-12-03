@@ -9,7 +9,7 @@
   .overview-report .overview-timeline .ov-timeline-event {
     display: grid;
     border: 0;
-    grid-template-columns: 36px 18px minmax(0, 1fr) auto;
+    grid-template-columns: 46px 18px minmax(0, 1fr) auto;
     align-items: start;
     gap: 7px;
     min-width: 0;
@@ -53,9 +53,9 @@
   }
   .overview-report .ov-event-team {
     grid-column: 4;
-    min-width: 32px;
-    padding-top: 1px;
-    text-align: right;
+    justify-self: end;
+    padding-inline: 4px;
+    text-align: center;
     white-space: nowrap;
     line-height: 17px;
   }
@@ -174,13 +174,14 @@
 
   .overview-report .pressure-strip {
     position: relative;
-    height: 68px;
+    display: grid;
+    height: 80px;
   }
   .overview-report .pressure-zero-line {
     position: absolute;
     left: 0;
     right: 0;
-    top: 34px;
+    top: 50%;
     height: 1px;
     z-index: 2;
     pointer-events: none;
@@ -204,7 +205,7 @@
   .overview-report .pressure-bin {
     position: relative;
     display: grid;
-    grid-template-rows: 34px 34px;
+    grid-template-rows: 1fr 1fr;
     min-width: 0;
   }
   .overview-report .pressure-bin i {
@@ -215,7 +216,7 @@
   .overview-report .pressure-home {
     grid-row: 1;
     align-self: end;
-    margin-bottom: 1px;
+    margin-bottom: 2px;
   }
   .overview-report .pressure-away {
     grid-row: 2;
@@ -292,7 +293,14 @@
     color: var(--muted);
     font-size: 10.5px;
   }
+  .overview-report .ov-event-team.is-home {
+    background: var(--accent-soft);
+  }
+  .overview-report .ov-event-team.is-away {
+    background: var(--ov-away-soft);
+  }
   .overview-report .ov-event-team {
+    border-radius: 4px;
     font-family: var(--font-ui);
     font-size: 10.5px;
     font-weight: 750;
@@ -537,16 +545,7 @@
     background: var(--ov-away);
   }
   .overview-report .pressure-strip {
-    display: grid;
-    align-items: stretch;
-    gap: 0;
-    height: 68px;
     margin-top: 8px;
-    padding: 0;
-    border-bottom: 0;
-  }
-  .overview-report .pressure-strip::before {
-    content: none;
   }
   .overview-report .pressure-zero-line {
     background: var(--border-strong);
@@ -558,9 +557,6 @@
   }
   .overview-report .pressure-bin {
     z-index: 1;
-  }
-  .overview-report .pressure-bin::after {
-    content: none;
   }
   .overview-report .pressure-bin i {
     border-radius: 2px;
@@ -588,7 +584,7 @@
 
   @media (max-width: 350px) {
     .overview-report .overview-timeline .ov-timeline-event {
-      grid-template-columns: 33px 17px minmax(0, 1fr) auto;
+      grid-template-columns: 42px 17px minmax(0, 1fr) auto;
       gap: 5px;
     }
     .overview-report .ov-event-team {

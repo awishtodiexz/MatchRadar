@@ -26,7 +26,7 @@ it('requests only when Results opens, retaining data after an error', async () =
   await waitFor(() => expect(result.current.data.updatedAt).toBeTruthy());
   act(() => result.current.retry());
   await waitFor(() => expect(result.current.data.error).toBeTruthy());
-  expect(result.current.data.updatedAt).toBe('2026-10-29T00:00:00Z');
+  expect(resultsStatus(result.current.data).updatedAt).toBe('2026-10-29T00:00:00Z');
 });
 it('shows loading while a manual retry is pending', async () => {
   bridge.invoke.mockResolvedValueOnce({ matches: [], updatedAt: 'first', error: null });

@@ -4,6 +4,8 @@ const DISALLOWED_GOAL_TEXT =
 export const isGoal = (kind: string) =>
   /^(goal(?:---.+)?|own-goal|penalty-scored|penalty---scored)$/i.test(kind) &&
   !/disallowed|cancelled|overturned/i.test(kind);
+export const isDisallowedGoal = (event: { kind: string; text?: string }) =>
+  isGoal(event.kind) && DISALLOWED_GOAL_TEXT.test(event.text ?? '');
 export const isMatchGoal = (event: { kind: string; period: number; text?: string }) =>
   event.period < 5 && isGoal(event.kind) && !DISALLOWED_GOAL_TEXT.test(event.text ?? '');
 export const goalAssist = (event: Parameters<typeof isMatchGoal>[0] & { participants?: string[] }) =>
@@ -13,12 +15,11 @@ export const isSubstitution = (kind: string) => kind === 'substitution';
 export const isIncident = (kind: string) =>
   isGoal(kind) ||
   isCard(kind) ||
+  kind === 'goal-disallowed' ||
   isSubstitution(kind) ||
   /^penalty-(?:--)?(?:missed|saved)$/i.test(kind) ||
   isVarReview(kind);
-export const keyEvent = (kind: string) =>
-  (isIncident(kind) && !isSubstitution(kind)) ||
-  /^(kickoff|half-?time|full-?time|start-2nd-half|end-regular-time|end-extra-time|end-match)$/i.test(kind);
+export const keyEvent = (kind: string) => isIncident(kind) && !isSubstitution(kind);
 
 const LABELS: Record<string, string> = {
   'penalty---scored': 'Penalty scored',

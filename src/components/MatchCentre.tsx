@@ -8,7 +8,7 @@ import type { useMatchSummary } from '../useMatchSummary';
 import { MatchStats } from './MatchStats';
 import { MatchLineups } from './MatchLineups';
 import { MatchPreview } from './MatchPreview';
-import { dedupeMatchEndEvents, MatchEvents } from './MatchEvents';
+import { dedupeMatchEndEvents, groupSameIncidentEvents, MatchEvents } from './MatchEvents';
 import { MatchOverview } from './MatchOverview';
 import { isCard, isGoal, isSubstitution, isVarReview, keyEvent } from './matchEventKinds';
 import { createMatchMemory, MATCH_SECTIONS } from '../matchMemory';
@@ -74,7 +74,7 @@ export function MatchCentreView({
   const { section: tab, lineupTeamId, inspectedPlayer, statisticGroup } = view;
   const tabs = MATCH_SECTIONS;
   const sectionId = useId();
-  const events = dedupeMatchEndEvents(data?.events ?? []);
+  const events = tab === 'Commentary' ? groupSameIncidentEvents(dedupeMatchEndEvents(data?.events ?? [])) : [];
   const lastPeriod = events.reduce((max, event) => Math.max(max, event.period), 0);
   const chips =
     tab === 'Commentary'
@@ -122,7 +122,7 @@ export function MatchCentreView({
               ? (data?.statistics.length ?? 0) > 0
               : name === 'Lineups'
                 ? (data?.players.length ?? 0) > 0
-                : events.length > 0);
+                : (data?.events.length ?? 0) > 0);
           const upcoming = match.status === 'scheduled' && !available;
           const hint =
             name === 'Lineups' ? 'Available about 1 hour before kick-off' : 'Available once the match starts';
@@ -225,7 +225,7 @@ export function MatchCentreView({
             <>
               <div className="commentary-controls">
                 <div className="timeline-toolbar">
-                  <div className="commentary-filter-chips" role="group" aria-label="Commentary event type">
+                  <div className="commentary-filter-chips chip-strip" role="group" aria-label="Commentary event type">
                     {chips
                       .filter((chip) => chip.events.length > 0)
                       .map((chip) => (
@@ -237,7 +237,7 @@ export function MatchCentreView({
                           title={`${chip.events.length} ${chip.events.length === 1 ? 'event' : 'events'}`}
                           onClick={() => setView((current) => ({ ...current, eventType: chip.value }))}
                         >
-                          {chip.value === 'all' ? `${chip.label} (${chip.events.length})` : chip.label}
+                          {chip.label} ({chip.events.length})
                         </button>
                       ))}
                   </div>

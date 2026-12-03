@@ -194,6 +194,17 @@ test('key statistics fit 392x756 with quiet stable team colors and accessible ex
     'Goalkeeping',
     'Discipline',
   ]);
+  const strip = page.locator('.stats-toolbar');
+  await expect
+    .poll(() => strip.evaluate((el) => getComputedStyle(el, '::after').backgroundImage))
+    .toContain('linear-gradient');
+  await strip.evaluate((el) => {
+    el.scrollLeft = el.scrollWidth;
+  });
+  await expect.poll(() => strip.evaluate((el) => getComputedStyle(el, '::after').backgroundImage)).toBe('none');
+  await strip.evaluate((el) => {
+    el.scrollLeft = 0;
+  });
   const categoryBoxes = await page.locator('.stats-toolbar button').evaluateAll((buttons) =>
     buttons.map((button) => {
       const rect = button.getBoundingClientRect();

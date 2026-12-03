@@ -222,10 +222,9 @@ export function MatchPreview({ match, data }: { match: Match; data: MatchSummary
     if (match.status === 'scheduled') return raw;
     const opponentId = teamId === match.home.id ? match.away.id : match.home.id;
     return raw.filter((game) => {
-      if (game.opponentId !== opponentId) return true;
       const gameMs = game.date ? Date.parse(game.date) : NaN;
       if (!Number.isFinite(gameMs) || !Number.isFinite(kickoffMs)) return true;
-      return Math.abs(gameMs - kickoffMs) > 24 * 60 * 60 * 1000;
+      return gameMs < kickoffMs && (game.opponentId !== opponentId || kickoffMs - gameMs > 24 * 60 * 60 * 1000);
     });
   };
   const formTeams = teams.filter((team) => preMatchGames(team.id).length > 0);
@@ -280,7 +279,7 @@ export function MatchPreview({ match, data }: { match: Match; data: MatchSummary
       {!!formTeams.length && (
         <OverviewCard
           title={match.status === 'scheduled' ? 'Form' : 'Pre-match form'}
-          note="Oldest → Latest"
+          note="Across competitions · Oldest → Latest"
           label={match.status === 'scheduled' ? 'Form' : 'Pre-match form'}
         >
           <div className="form-list">
@@ -293,7 +292,16 @@ export function MatchPreview({ match, data }: { match: Match; data: MatchSummary
       {!!categories.length && (
         <OverviewCard
           title="Team leaders"
-          note={match.status === 'scheduled' ? 'This season' : 'This match'}
+          note={
+            match.status === 'scheduled'
+              ? [
+                  match.league === 'championsLeague' ? 'UCL' : match.competition,
+                  data?.seasonName?.match(/\b\d{4}[-–/]\d{2,4}\b/)?.[0] ?? 'This season',
+                ]
+                  .filter(Boolean)
+                  .join(' · ')
+              : 'This match'
+          }
           label="Team leaders"
         >
           <div className="leader-teams" aria-hidden="true">

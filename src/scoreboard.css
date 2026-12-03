@@ -605,6 +605,27 @@ footer {
 .status-copy time {
   color: var(--muted);
 }
+.chip-strip {
+  container: chip-strip / scroll-state;
+}
+@container chip-strip scroll-state(scrollable: right) {
+  .chip-strip::after {
+    content: '';
+    position: sticky;
+    right: 0;
+    flex: 0 0 20px;
+    align-self: stretch;
+    margin-left: -24px;
+    pointer-events: none;
+    background: linear-gradient(to right, transparent, var(--surface-solid));
+  }
+}
+.connection.is-stale {
+  background: var(--warning);
+}
+.connection.is-fresh {
+  background: var(--accent);
+}
 .connection {
   width: 6px;
   height: 6px;
@@ -1695,8 +1716,17 @@ select {
 .competition-option {
   border-radius: var(--radius-sm);
 }
+.detail-route .alert-trigger:is([data-alert-state='on'], [data-alert-state='team-active']) {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+.alert-menu {
+  box-shadow:
+    var(--shadow-menu),
+    0 0 0 100vmax rgb(15 23 42 / 20%);
+}
 .alert-options {
-  gap: 0;
+  gap: 2px;
   margin-top: 8px;
   border-top: 1px solid var(--border);
   border-bottom: 1px solid var(--border);
@@ -1718,9 +1748,9 @@ select {
   outline-offset: -2px;
 }
 .alert-option:has(button[aria-pressed='true']) {
-  border-color: var(--border);
+  border-radius: var(--radius-control);
   background: var(--accent-soft);
-  box-shadow: inset 3px 0 0 var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
 }
 .empty {
   padding: 28px var(--gutter);
@@ -2593,6 +2623,9 @@ select {
   font-variant-numeric: tabular-nums;
   cursor: pointer;
 }
+.league-table-row.is-followed {
+  background: var(--favorite-soft);
+}
 .league-table-row:hover {
   background: var(--surface-hover);
 }
@@ -2697,6 +2730,7 @@ select {
 .league-table-row.zone-uecl::before {
   background: #9f7aea;
 }
+.league-table-row.zone-eliminated::before,
 .league-table-row.zone-relegation::before {
   background: var(--danger);
 }
@@ -2764,8 +2798,8 @@ select {
   opacity: 1;
 }
 .lt-follow.is-following {
-  border-color: var(--favorite-border);
-  background: var(--favorite-soft);
+  border-color: transparent;
+  background: transparent;
   color: var(--favorite);
 }
 .lt-num {
@@ -2853,6 +2887,7 @@ select {
 .legend-item.zone-uecl i {
   background: #9f7aea;
 }
+.legend-item.zone-eliminated i,
 .legend-item.zone-relegation i {
   background: var(--danger);
 }
@@ -3268,51 +3303,6 @@ select {
   font-family: var(--font-ui);
   font-size: 11px;
   line-height: 1.35;
-}
-.pressure-strip {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 3px;
-  height: 49px;
-  margin-top: 7px;
-  padding: 1px 2px 0;
-  border-bottom: 1px solid var(--border);
-}
-.pressure-bin {
-  position: relative;
-  display: grid;
-  grid-template-rows: 22px 4px 22px;
-  flex: 1;
-  align-self: stretch;
-  min-width: 0;
-}
-.pressure-bin::after {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 50%;
-  border-top: 1px solid var(--border);
-}
-.pressure-bin i {
-  position: relative;
-  z-index: 1;
-  display: block;
-  width: 56%;
-  margin-inline: auto;
-  min-height: 0;
-  border-radius: 2px;
-}
-.pressure-home {
-  grid-row: 1;
-  align-self: end;
-  background: var(--accent);
-}
-.pressure-away {
-  grid-row: 3;
-  align-self: start;
-  background: var(--muted);
 }
 .pressure-legend {
   display: flex;

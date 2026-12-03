@@ -16,6 +16,8 @@ src-tauri/gen/
 .env
 .env.*
 !.env.example
+*.pfx
+*.p12
 
 # Generated test and screenshot artifacts
 coverage/

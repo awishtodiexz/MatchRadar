@@ -2,10 +2,10 @@
 
 ## Supported versions
 
-MatchRadar 1.0.x receives security fixes.
+Security fixes target the [latest stable release](https://github.com/awishtodiexz/MatchRadar/releases/latest).
 
-## Reporting a vulnerability
+## Report a vulnerability
 
-Please use GitHub's private vulnerability reporting for this repository. Do not open a public issue for a security problem.
+[Send a private vulnerability report](https://github.com/awishtodiexz/MatchRadar/security/advisories/new) with your MatchRadar version, Windows version, reproduction steps, and the impact you observed.
 
-Include the MatchRadar version, Windows version, and reproduction steps. Reports are reviewed as soon as possible.
+Review screenshots and diagnostics for personal information before attaching them. If a credential was exposed, revoke it and describe where it appeared without including its value.
