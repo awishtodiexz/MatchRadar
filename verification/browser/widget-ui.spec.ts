@@ -251,7 +251,13 @@ test('single-key shortcuts can be turned off without disabling normal controls o
   const shortcuts = page.getByRole('checkbox', { name: 'Single-key shortcuts' });
   const navigation = page.getByRole('group', { name: 'Single-key navigation shortcuts' });
   await expect(navigation.locator('kbd')).toHaveText(['1–5', '/', 'R', '[', ']']);
-  await expect(page.getByRole('group', { name: 'Widget controls' }).locator('kbd')).toHaveText(['Esc', 'Ctrl+Shift+M']);
+  await expect(page.getByRole('group', { name: 'Widget controls' }).locator('kbd')).toHaveText([
+    'Esc',
+    'Ctrl+=',
+    'Ctrl+−',
+    'Ctrl+0',
+    'Ctrl+Shift+M',
+  ]);
   await shortcuts.press('Space');
   await expect(shortcuts).not.toBeChecked();
   await page.keyboard.press('Escape');
@@ -359,9 +365,9 @@ test('a failed first load offers an error state and retry', async ({ page }) => 
   });
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Unable to load matches' })).toBeVisible();
-  await expect(page.getByRole('alert')).toContainText('Could not load the widget state.');
+  await expect(page.getByRole('alert')).toContainText('Could not load your matches.');
   await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
-  await expect(page.locator('footer')).toContainText('Offline');
+  await expect(page.locator('footer')).toContainText('Matches unavailable');
   await expect(page.locator('.error-banner')).toHaveCount(0);
 });
 

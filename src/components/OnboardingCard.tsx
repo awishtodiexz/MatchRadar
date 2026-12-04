@@ -263,7 +263,7 @@ export function OnboardingCard({
               title={active ? `${club.name} is selected` : `Follow ${club.name}`}
               onClick={() => toggle(club.id)}
             >
-              <Badge team={club} fallback={false} />
+              <Badge team={club} />
               <span>{club.name}</span>
               {active && <Check size={12} aria-hidden="true" />}
             </button>

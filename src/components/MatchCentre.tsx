@@ -13,6 +13,7 @@ import { MatchOverview } from './MatchOverview';
 import { isCard, isGoal, isSubstitution, isVarReview, keyEvent } from './matchEventKinds';
 import { createMatchMemory, MATCH_SECTIONS } from '../matchMemory';
 import type { CommentaryType, MatchMemory, MatchSection } from '../matchMemory';
+import { wheelScrollX } from '../wheelScrollX';
 import './commentary.css';
 
 type MatchSummaryState = ReturnType<typeof useMatchSummary>;
@@ -216,7 +217,6 @@ export function MatchCentreView({
               data={data}
               temperatureUnit={temperatureUnit}
               heroShowsScorers={heroShowsScorers}
-              onOpenSection={select}
             />
             <MatchPreview match={match} data={data} />
           </>
@@ -227,7 +227,12 @@ export function MatchCentreView({
             <>
               <div className="commentary-controls">
                 <div className="timeline-toolbar">
-                  <div className="commentary-filter-chips chip-strip" role="group" aria-label="Commentary event type">
+                  <div
+                    ref={wheelScrollX}
+                    className="commentary-filter-chips chip-strip"
+                    role="group"
+                    aria-label="Commentary event type"
+                  >
                     {chips
                       .filter((chip) => chip.events.length > 0)
                       .map((chip) => (

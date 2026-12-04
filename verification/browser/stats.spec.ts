@@ -251,8 +251,8 @@ test('key statistics fit 392x756 with quiet stable team colors and accessible ex
   expect(visual.shots).toHaveLength(2);
   expect(visual.shots[0]).not.toBe(visual.shots[1]);
   expect(visual.fouls[0]).toBe(visual.fouls[1]);
-  expect(visual.fouls[0]).toBe(visual.shots[1]);
-  expect(visual.awayBar).toBe('rgb(96, 165, 250)');
+  expect(visual.shots).toContain(visual.fouls[0]);
+  expect(visual.awayBar).toBe('rgb(139, 147, 161)');
   expect(Number.parseFloat(visual.valueSize ?? '99')).toBeLessThanOrEqual(15.5);
   expect(visual.count).toBe(true);
   expect(visual.dotted).toBe(false);
@@ -296,4 +296,18 @@ test('key statistics scale to the largest supported window', async ({ page }) =>
   expect(await horizontalOverflow(page)).toEqual({ document: false, detail: false });
   const bar = await page.locator('.stats-toolbar').evaluate((el) => el.scrollWidth > el.clientWidth);
   expect(bar).toBe(false);
+});
+
+test('category chips show no scrollbar and scroll sideways with the mouse wheel', async ({ page }) => {
+  await page.setViewportSize({ width: 392, height: 756 });
+  await openStats(page);
+  const strip = page.locator('.stats-toolbar');
+  expect(await strip.evaluate((el) => getComputedStyle(el).scrollbarWidth)).toBe('none');
+  const page0 = await page.locator('.detail-body').evaluate((el) => el.scrollTop);
+  await strip.hover();
+  await page.mouse.wheel(0, 240);
+  await expect.poll(() => strip.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  expect(await page.locator('.detail-body').evaluate((el) => el.scrollTop)).toBe(page0);
+  await page.getByRole('button', { name: 'Discipline', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Discipline', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });

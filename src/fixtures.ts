@@ -25,7 +25,11 @@ export function groupKickoffClusters(matches: Match[]): KickoffCluster[] {
   return clusters;
 }
 const groupDayLabel = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'short' });
-const shortMonthDay = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' });
+const relativeDayLabel = (date: Date, word: string) =>
+  groupDayLabel
+    .formatToParts(date)
+    .map((part) => (part.type === 'weekday' ? word : part.value))
+    .join('');
 
 export function groupFixtures(
   matches: Match[],
@@ -80,12 +84,11 @@ export function groupFixtures(
         : !valid
           ? 'DATE UNAVAILABLE'
           : dayKey(date) === todayKey
-            ? `Today, ${shortMonthDay.format(date)}`
+            ? relativeDayLabel(date, 'Today')
             : dayKey(date) === dayKey(tomorrow)
-              ? `Tomorrow, ${shortMonthDay.format(date)}`
+              ? relativeDayLabel(date, 'Tomorrow')
               : groupDayLabel.format(date);
-    const label = completed ? `Results · ${dateLabel}` : dateLabel;
-    if (!groups.has(key)) groups.set(key, { label, matches: [] });
+    if (!groups.has(key)) groups.set(key, { label: dateLabel, matches: [] });
     groups.get(key)!.matches.push(match);
   }
   return [...groups.entries()].map(([key, group]) => {

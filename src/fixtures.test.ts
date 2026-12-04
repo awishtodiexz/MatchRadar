@@ -90,9 +90,10 @@ describe('local fixture dates', () => {
     const completed = { ...fixture('completed', 27, 20), status: 'fulltime' as const };
     const groups = groupFixtures([completed, fixture('future', 30, 18)], [], new Date(2026, 9, 28, 12));
     expect(groups[0].matches.map((match) => match.id)).toEqual(['future']);
-    expect(groups[0].label).not.toMatch(/^Results/);
+    expect(groups[0].key).not.toMatch(/^completed-/);
     expect(groups[1].matches.map((match) => match.id)).toEqual(['completed']);
-    expect(groups[1].label).toMatch(/^Results/);
+    expect(groups[1].key).toMatch(/^completed-/);
+    expect(groups[1].label).toBe('Tuesday, Oct 27');
   });
   it('clusters identical upcoming kickoffs once and preserves their feed order', () => {
     const first = new Date(2026, 9, 29, 21, 30).toISOString();

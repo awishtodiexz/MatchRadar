@@ -74,7 +74,7 @@ it('clears the fixture cooldown as soon as an asynchronous refresh failure lands
 });
 
 it('disables Settings and its shortcut when settings did not load', () => {
-  useApp.setState({ snapshot: null, loading: false, error: 'Could not load the widget state.' });
+  useApp.setState({ snapshot: null, loading: false, error: 'Could not load your matches.' });
   render(<App />);
   const settings = screen.getByRole('button', { name: 'Settings' });
   expect(settings.hasAttribute('disabled')).toBe(true);

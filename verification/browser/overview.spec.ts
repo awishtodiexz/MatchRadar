@@ -328,7 +328,9 @@ for (const theme of ['dark', 'light'] as const)
     await page.goto('/');
     await page.getByRole('button', { name: /Match details:.*Everton.*Coventry City/ }).click();
     await expect(page.locator('.ov-timeline-event.goal.is-away').first()).toBeVisible();
-    const chip = await textContrast(page, '.ov-timeline-event.goal.is-away .ov-event-team');
+    const chipSelector = '.ov-timeline-event.goal.is-away .ov-score-chip';
+    await expect(page.locator(chipSelector).first()).toBeVisible();
+    const chip = await textContrast(page, chipSelector);
     expect(chip).not.toBeNull();
     expect(chip!.ratio).toBeGreaterThanOrEqual(4.5);
     await page.screenshot({ path: test.info().outputPath(`away-goal-row-${theme}.png`), animations: 'disabled' });

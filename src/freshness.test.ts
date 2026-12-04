@@ -52,7 +52,7 @@ describe('independent source freshness', () => {
         scoreError: 'HTTP 500',
         updatedAt: 'old scores',
       }),
-    ).toEqual({ label: 'Offline · showing saved scores', timestamp: 'old scores' });
+    ).toEqual({ label: 'Scores unavailable · saved', timestamp: 'old scores' });
   });
   it('reports an active ESPN rate limit with its retry time, then reverts when it passes', () => {
     const now = Date.parse('2026-11-12T12:00:00Z');
@@ -115,7 +115,7 @@ describe('independent source freshness', () => {
     };
     expect(competitionStatus(allFailed, 'both').partial).toBe(false);
     expect(updateStatus(allFailed, 'both')).toEqual({
-      label: 'Offline · showing saved scores',
+      label: 'Scores unavailable · saved',
       timestamp: checked,
     });
     expect(failureDetail(allFailed, 'both')).toBe(

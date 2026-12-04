@@ -56,6 +56,18 @@ describe('first-run onboarding', () => {
     await waitFor(() => expect(saved()?.onboardingCompleted).toBe(true));
   });
 
+  it('hides the fixture filters while setup is on screen', async () => {
+    await load(structuredClone(firstRunSnapshot));
+    render(<App />);
+    // One search field and one competition choice during setup, not three.
+    expect(screen.queryByRole('searchbox', { name: 'Search matches' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Following only' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+    await waitFor(() => expect(saved()?.onboardingCompleted).toBe(true));
+    expect(screen.queryByRole('region', { name: 'Pick your clubs' })).toBeNull();
+    expect(screen.getByRole('searchbox', { name: 'Search matches' })).toBeTruthy();
+  });
+
   it('persists the chosen clubs with their identity and finishes setup', async () => {
     await load(structuredClone(firstRunSnapshot));
     render(<App />);

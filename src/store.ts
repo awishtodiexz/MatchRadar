@@ -36,7 +36,7 @@ const startReconcile = (load: () => Promise<void>) => {
   return attempt;
 };
 let feed: Snapshot | null = null;
-const loadError = 'Could not load the widget state.';
+const loadError = 'Could not load your matches.';
 const refreshError = 'Could not refresh matches.';
 const recoveredError = (error: string | null) => (error === loadError || error === refreshError ? null : error);
 const dataStamp = (snapshot: Snapshot | null) =>
@@ -49,6 +49,7 @@ const rememberAppearance = (settings: Settings) => {
   try {
     localStorage.setItem('matchradar.theme', settings.theme);
     localStorage.setItem('matchradar.reducedMotion', String(settings.reducedMotion));
+    localStorage.setItem('matchradar.textSize', String(settings.textSize ?? 100));
   } catch {
     /* Storage can be unavailable. */
   }

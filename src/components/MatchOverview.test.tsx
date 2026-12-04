@@ -531,7 +531,7 @@ it('explains the pressure weighting, relative scale, direction, baseline and tea
   });
   const card = screen.getByRole('region', { name: 'Attacking pressure' });
   expect(card.querySelector('.pressure-explain')).toBeNull();
-  expect(card.textContent).toContain("Peak: 8'–15'");
+  expect(card.textContent).toContain("Busiest: 8'–15'");
   expect(card.querySelector('.pressure-strip')?.getAttribute('aria-label')).toContain(
     "busiest 7.5 minute stretch is 8'–15' (1 weighted events)",
   );

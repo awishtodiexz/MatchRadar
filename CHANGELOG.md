@@ -2,6 +2,42 @@
 
 All notable changes to MatchRadar are documented here. This project follows semantic versioning.
 
+## [Unreleased]
+
+### Added
+
+- A Text size setting in Appearance (100%, 125% or 150%), also on Ctrl+= and Ctrl+-, with Ctrl+0 to reset. Tabs that no longer fit scroll sideways instead of overlapping.
+
+### Changed
+
+- A search that finds nothing now explains which filter hid the result, and offers one click to search all clubs or the other competition instead of a dead end.
+- The header now uses distinct icons for the slim ticker (a wide bar), hide to tray (a minus) and the pin toggles to a struck-through pin when always-on-top is off, so the two collapse-style controls are no longer easy to confuse.
+- First-run setup hides the fixture filter bar while the club picker is on screen, leaving one search field and one competition choice.
+- The ticker pin shows Pin or Pinned and announces whether the current match stays on screen.
+- Live clocks and score changes use green. Selected tabs and controls use neutral ink.
+- The match list keeps scores aligned across states and announces score corrections. Compact rows leave more fixtures visible.
+- Key moments place home and away incidents on opposite sides of the minute. The pressure chart marks the unplayed part of a live match.
+- First-run setup keeps club picks across navigation and failed saves. Settings groups the club catalog by league and confirms bulk unfollowing.
+- The standings table explains qualification zones and distinguishes an empty season from a failed request.
+- "Today" and "Tomorrow" group headings use the same date format as other days.
+- The keyboard shortcut lists in Settings > App are ruled rows with their own headings instead of boxes.
+- Day, live and competition bands in the match list no longer repeat a match count; the tab counts already give it.
+- The Stats tab hides category chips that would only repeat All, and drops the "All statistics" label beside the team codes.
+- Overview no longer links to the Stats tab from its stats card; the tab sits just above it.
+- Settings drops intro lines that restated the tab name.
+
+### Fixed
+
+- Single-competition league headings in the combined view now match the styling of mixed days instead of falling back to sentence case.
+- Up-next rows in an empty Live view use normal text colour so their live controls no longer look disabled.
+- When the score feed fails, the Live tab shows a dash instead of claiming 0 live matches, and the footer says "Scores unavailable" with the age of the saved scores instead of "Offline".
+- A failed start-up now says "Could not load your matches" instead of mentioning the widget state.
+- Club search placeholders in Settings and first-run setup meet contrast requirements, and first-run club rows show initials while crests load.
+- Champions League places and play-off places in the table no longer share one colour.
+- Lineups and Commentary headings no longer skip a level, so screen readers can move through them in order.
+- The statistics count, the Match Centre mini score status and the alert override badges are no longer smaller than 11px, and the override remove button is a full 24px target.
+- The scrollbar thumb is visible again in the light theme.
+
 ## [1.1.2] - 2026-12-03
 
 ### Fixed

@@ -52,7 +52,8 @@ describe('competition selector', () => {
     selectCompetition('Champions League');
     fireEvent.click(screen.getByRole('button', { name: 'Live' }));
     expect(screen.getByText('Live status unavailable')).toBeTruthy();
-    expect(screen.getByText(/Offline · showing saved scores/)).toBeTruthy();
+    expect(screen.getByText(/Scores unavailable/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Live' }).textContent).toBe('Live—');
   });
 
   it('reports a confirmed quiet Champions League score check as no live matches', async () => {

@@ -15,7 +15,6 @@ import Info from 'lucide-react/icons/info';
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import type { Match, TemperatureUnit } from '../types';
 import type { MatchScorer, MatchSummary } from '../useMatchSummary';
-import type { MatchSection } from '../matchMemory';
 import { MatchOverviewTimeline } from './MatchOverviewTimeline';
 import { ComparisonBar } from './ComparisonBar';
 import { formatStatisticValue, METRIC_HINTS } from './MatchStats';
@@ -153,13 +152,11 @@ export function MatchOverview({
   data,
   temperatureUnit = 'celsius',
   heroShowsScorers = false,
-  onOpenSection,
 }: {
   match: Match;
   data: MatchSummary | null;
   temperatureUnit?: TemperatureUnit;
   heroShowsScorers?: boolean;
-  onOpenSection?: (section: MatchSection) => void;
 }) {
   const overviewId = useId();
   const [openHint, setOpenHint] = useState<string | null>(null);
@@ -440,18 +437,7 @@ export function MatchOverview({
   return (
     <article className="overview-report" aria-label="Match overview">
       {!!miniStats.length && (
-        <OverviewCard
-          title="Match stats"
-          label="Key stats snapshot"
-          className="ov-stats"
-          note={
-            onOpenSection ? (
-              <button type="button" className="text-button ov-action-link" onClick={() => onOpenSection('Stats')}>
-                All stats →
-              </button>
-            ) : undefined
-          }
-        >
+        <OverviewCard title="Match stats" label="Key stats snapshot" className="ov-stats">
           {xgStory && <p className="overview-story">{xgStory}</p>}
           <div className="mini-stats">
             {miniStats.map(({ key, label, home, away }) => {
@@ -576,8 +562,10 @@ export function MatchOverview({
           }
         >
           <p className="pressure-caption">
-            Event-weighted shots, chances &amp; corners per 7.5 min (incl. stoppage) · Peak:{' '}
-            <strong>{pressure.peakWindow}</strong>
+            Shots, chances and corners in each 7.5-minute spell ·{' '}
+            <span className="pressure-peak">
+              Busiest: <strong>{pressure.peakWindow}</strong>
+            </span>
             {pressure.playedTo && <> · Chart covers 0'–{pressure.playedTo}</>}
           </p>
           <div

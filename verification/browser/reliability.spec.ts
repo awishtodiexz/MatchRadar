@@ -71,7 +71,7 @@ const offlineBanner = (page: Page) => page.locator('.offline-banner');
 
 test('a failed startup read keeps an error visible and the footer refresh recovers the widget', async ({ page }) => {
   await open(page, { failures: { load: 1 } });
-  await expect(errorBanner(page)).toHaveText(/Could not load the widget state/);
+  await expect(errorBanner(page)).toHaveText(/Could not load your matches/);
   await expect(page.getByRole('button', { name: /Match details:.*Arsenal.*Chelsea/ })).toHaveCount(0);
   expect((await stats(page)).load).toBe(1);
 

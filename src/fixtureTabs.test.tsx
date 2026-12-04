@@ -65,7 +65,7 @@ describe('fixture list tabs and grouping', () => {
     expect(screen.queryByText('Other matches')).toBeNull();
     expect(document.querySelector('[data-match-id="followed"]')?.querySelector('.fav')).not.toBeNull();
     expect(document.querySelector('[data-match-id="other"]')?.querySelector('.fav')).toBeNull();
-    expect(screen.getByText('2 matches')).toBeTruthy();
+    expect(screen.queryByText('2 matches')).toBeNull();
     // 17:00 follows 13:00 even though the followed club sorts last by name.
     expect([...document.querySelectorAll('[data-match-id]')].map((row) => row.getAttribute('data-match-id'))).toEqual([
       'other',

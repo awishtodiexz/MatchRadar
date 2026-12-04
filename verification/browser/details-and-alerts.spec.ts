@@ -68,7 +68,7 @@ test('keyboard bell and details stay synchronized with team preferences', async 
   await expect(bell).toHaveAttribute('data-alert-state', 'team-active');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('tab', { name: 'Alerts' }).click();
-  await expect(page.getByText('Also applies to individual match bells.')).toBeVisible();
+  await expect(page.getByText('Match bells use this time too.')).toBeVisible();
   await page.getByText('Goals', { exact: true }).click();
   await page.getByRole('button', { name: 'Back to matches' }).click();
   await expect(bell).toHaveAttribute('data-alert-state', 'team-active');

@@ -4,7 +4,7 @@
     flex-wrap: nowrap;
     gap: 4px;
     overflow-x: auto;
-    scrollbar-width: thin;
+    scrollbar-width: none;
     scroll-padding-inline: 12px;
     scroll-snap-type: x proximity;
     -webkit-overflow-scrolling: touch;
@@ -51,10 +51,7 @@
 
 @layer scoreboard {
   .stats-view {
-    --stats-away: #60a5fa;
-  }
-  .shell.theme-light .stats-view {
-    --stats-away: #0369a1;
+    --stats-away: var(--away);
   }
   .stats-view .stats-toolbar {
     margin: 8px 0 7px;
@@ -63,11 +60,10 @@
   .stats-view .stats-toolbar button {
     min-height: 25px;
     padding: 2px 7px;
-    font-size: 10.5px;
+    font-size: var(--font-xs);
     line-height: 1.15;
   }
   .stats-view .stats-count {
-    font-size: 0.88em;
     font-weight: 500;
   }
   .stats-view .stat-teams {
@@ -83,15 +79,12 @@
       backdrop-filter: blur(14px);
     }
   }
-  .stats-view .stat-teams .stat-team-home {
-    color: var(--accent);
-  }
-  .stats-view .stat-teams .stat-team-away {
-    color: var(--stats-away);
+  .stats-view .stat-teams :is(.stat-team-home, .stat-team-away) {
+    color: var(--text);
   }
   .stats-view .stat-teams .stat-category {
     color: var(--faint);
-    font-size: 10px;
+    font-size: var(--font-xs);
     font-weight: 650;
   }
   .stats-view .stat-row {
@@ -100,14 +93,16 @@
   }
   .stats-view .stat-comparison .stat-row > span.stat-value {
     color: var(--text);
-    font-size: 14.5px;
+    font-size: var(--font-label);
     font-weight: 600;
   }
-  .stats-view .stat-comparison .stat-row.home-higher > span.stat-value-home {
-    color: var(--accent);
-  }
+  .stats-view .stat-comparison .stat-row.home-higher > span.stat-value-home,
   .stats-view .stat-comparison .stat-row.away-higher > span.stat-value-away {
-    color: var(--stats-away);
+    font-weight: 700;
+  }
+  .stats-view .stat-comparison .stat-row.home-higher > span.stat-value-away,
+  .stats-view .stat-comparison .stat-row.away-higher > span.stat-value-home {
+    color: var(--muted);
   }
   .stats-view .stat-comparison .stat-row > span.stat-value.is-missing,
   .stats-view .stat-comparison .stat-row > span.stat-value.is-zero {
@@ -117,7 +112,7 @@
   .stats-view .stat-row .stat-label {
     overflow: visible;
     color: var(--muted);
-    font-size: 11px;
+    font-size: var(--font-xs);
     line-height: 1.2;
     text-overflow: clip;
     white-space: normal;
@@ -144,7 +139,7 @@
     border-right-color: var(--border);
   }
   .stats-view .stat-comparison .stat-bar .bar-home {
-    background: var(--accent);
+    background: var(--home);
     opacity: 0.76;
   }
   .stats-view .stat-comparison .stat-bar .bar-away {
@@ -160,7 +155,7 @@
     padding: 5px 0 0;
     border-top: 1px solid var(--border);
     color: var(--muted);
-    font-size: 11px;
+    font-size: var(--font-xs);
     line-height: 1.35;
     text-align: left;
   }
@@ -171,7 +166,7 @@
     .stats-view .stats-toolbar button {
       padding-right: 6px;
       padding-left: 6px;
-      font-size: 10px;
+      font-size: var(--font-xs);
     }
   }
 }
