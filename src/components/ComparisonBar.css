@@ -43,17 +43,14 @@
     border-radius: 0 999px 999px 0;
   }
   .comparison-bar .bar-home {
-    background: var(--accent);
+    background: var(--home);
     border-radius: 999px 0 0 999px;
     opacity: 0.88;
   }
   .comparison-bar .bar-away {
-    background: var(--ov-away, #60a5fa);
+    background: var(--away);
     border-radius: 0 999px 999px 0;
     opacity: 0.88;
-  }
-  .shell.theme-light .comparison-bar .bar-away {
-    background: var(--ov-away, #0369a1);
   }
   .comparison-bar.is-neutral .bar-home,
   .comparison-bar.is-neutral .bar-away {

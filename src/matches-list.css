@@ -69,11 +69,11 @@
     min-height: 0;
     padding-right: 0;
     border-right: 0;
-    font-size: 11px;
+    font-size: var(--font-xs);
     text-align: right;
   }
   .shell .match-list .match-open > .fixture-time.is-live {
-    font-size: 12px;
+    font-size: var(--font-body);
   }
   .shell .match-list .match-open > .match-state {
     grid-column: 3;
@@ -91,7 +91,7 @@
   .shell .match-list .team-line {
     min-height: 20px;
     gap: 6px;
-    font-size: 13px;
+    font-size: var(--font-base);
     line-height: 1.15;
   }
   .shell .match-list .team-line.is-winner .team-name {
@@ -107,7 +107,7 @@
     padding: 10px var(--gutter) 4px;
     color: var(--muted);
     font-family: var(--font-scoreboard);
-    font-size: 10.5px;
+    font-size: var(--font-xs);
     font-weight: 700;
     letter-spacing: 0.08em;
     text-transform: uppercase;
@@ -139,6 +139,7 @@
     line-height: 1.1;
   }
   .shell .match-list .match-row-actions {
+    grid-template-columns: repeat(2, 26px);
     grid-auto-columns: 26px;
     gap: 2px;
     margin-left: 4px;
@@ -173,7 +174,7 @@
     background: var(--band-bg);
     color: var(--text);
     font-family: var(--font-scoreboard);
-    font-size: 13px;
+    font-size: var(--font-base);
     font-weight: 700;
     letter-spacing: 0.04em;
     line-height: 1.2;
@@ -193,7 +194,7 @@
   .shell .match-list .kickoff-head small {
     color: var(--muted);
     font-family: var(--font-ui);
-    font-size: 11px;
+    font-size: var(--font-xs);
     font-weight: 600;
     letter-spacing: 0.01em;
   }
@@ -203,22 +204,15 @@
   }
 
   .shell .match-list .match-card .alert-trigger[data-alert-state='team-active'] {
-    border-radius: var(--radius-sm);
-    background: var(--accent-soft);
-    color: var(--accent);
+    color: var(--text);
     opacity: 1;
-  }
-  .shell .match-list .match-card .alert-trigger[data-alert-state='team-active']:hover {
-    background: color-mix(in srgb, var(--accent-soft) 140%, var(--surface-hover));
   }
   .shell .match-list .match-card .alert-trigger[data-alert-state='off'] {
     color: var(--muted);
     opacity: 0.48;
   }
   .shell .match-list .match-card .alert-trigger[data-alert-state='on'] {
-    border-radius: var(--radius-sm);
-    background: var(--accent-soft);
-    color: var(--accent);
+    color: var(--text);
     opacity: 1;
   }
   .shell .match-list .match-card .alert-trigger[data-alert-state='muted'] {

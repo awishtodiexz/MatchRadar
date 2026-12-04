@@ -205,14 +205,6 @@ select option {
 .shell.theme-light {
   color-scheme: light;
 }
-.shell.transparent-panel {
-  --muted: #cfd5df;
-  --surface: #232834;
-}
-.shell.theme-light.transparent-panel {
-  --muted: #374151;
-  --surface: #e5e7eb;
-}
 .shell input,
 .shell textarea,
 .shell select,
@@ -311,7 +303,7 @@ footer,
   width: 5px;
   height: 5px;
   flex: none;
-  background: var(--accent);
+  background: var(--live);
   border-radius: 50%;
   display: inline-block;
 }
@@ -361,7 +353,7 @@ footer,
 .team-group-title,
 .timeline-period,
 .stat-section-title,
-.lineups h4,
+.lineups .lineup-section,
 .match-centre h3,
 .lineup-heading {
   display: flex;
@@ -384,12 +376,11 @@ footer,
   z-index: -1;
   pointer-events: none;
 }
-.group-title span:last-child,
 .team-group-title > span {
   font-variant-numeric: tabular-nums;
 }
 .live-group span:first-child {
-  color: var(--accent);
+  color: var(--live);
 }
 .match-row {
   display: flex;
@@ -449,14 +440,14 @@ footer,
   height: 5px;
   margin-top: -2.5px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--live);
 }
 @keyframes score-flash {
   from {
-    background: var(--accent-border);
+    background: var(--live-border);
   }
   to {
-    background: var(--accent-soft);
+    background: var(--live-soft);
   }
 }
 .card-menu {
@@ -819,7 +810,7 @@ footer,
   margin-top: 0;
 }
 .version {
-  font-size: var(--font-sm);
+  font-size: var(--font-xs);
   color: var(--accent);
   margin-left: 5px;
 }
@@ -992,7 +983,7 @@ footer,
   min-height: 36px;
 }
 .match-events .event time {
-  font-size: var(--font-sm);
+  font-size: var(--font-xs);
 }
 .summary-icon {
   display: flex;
@@ -1017,7 +1008,7 @@ footer,
 }
 .summary-names small {
   display: block;
-  font-size: var(--font-sm);
+  font-size: var(--font-xs);
 }
 .summary-team {
   font-size: var(--font-xs);
@@ -1034,7 +1025,7 @@ footer,
   justify-content: flex-start;
   gap: 4px;
   color: var(--muted);
-  font-size: var(--font-sm);
+  font-size: var(--font-xs);
 }
 .commentary-toolbar-meta {
   display: flex;
@@ -1098,7 +1089,7 @@ footer,
   justify-content: space-between;
   align-items: center;
   min-height: 22px;
-  font-size: 9px;
+  font-size: var(--font-xs);
 }
 .timeline-period small {
   font-size: var(--font-xs);
@@ -1214,7 +1205,7 @@ footer,
 }
 .pitch-inspection {
   margin-top: 8px;
-  font-size: var(--font-sm);
+  font-size: var(--font-xs);
   overflow-wrap: break-word;
 }
 .pitch-inspection strong,
@@ -1261,8 +1252,8 @@ footer,
 .pitch-box-bottom {
   border-bottom: 0;
 }
-.lineups h5 {
-  font-size: var(--font-sm);
+.lineups .lineup-subhead {
+  font-size: var(--font-xs);
   color: var(--muted);
   font-weight: 500;
   margin: 12px 0 3px;
@@ -1288,7 +1279,7 @@ footer,
 }
 .lineup-list small {
   flex: none;
-  font-size: var(--font-sm);
+  font-size: var(--font-xs);
   color: var(--muted);
 }
 .lineup-list abbr[title] {
@@ -1300,7 +1291,7 @@ footer,
   font-size: var(--font-xs);
 }
 .sub-marker.on {
-  color: var(--accent);
+  color: var(--win);
 }
 .sub-marker.off {
   color: var(--muted);
@@ -1357,6 +1348,13 @@ footer,
   max-width: 270px;
   margin-top: 8px;
 }
+.empty-actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  margin-top: 12px;
+}
 .offline-banner {
   display: flex;
   align-items: center;
@@ -1409,7 +1407,7 @@ footer {
   background: var(--muted);
 }
 .connection.is-live {
-  background: var(--accent);
+  background: var(--live);
 }
 .status-copy {
   display: flex;
@@ -1437,7 +1435,7 @@ footer {
 }
 @media (max-width: 350px) {
   .detail-status {
-    font-size: 9px;
+    font-size: var(--font-xs);
   }
   .detail-route {
     gap: 6px;
@@ -1472,7 +1470,7 @@ footer {
   justify-content: space-between;
   gap: 12px;
   padding: 0 0 10px;
-  font-size: var(--font-sm);
+  font-size: var(--font-xs);
   color: var(--muted);
 }
 .coach-row strong {
@@ -1483,7 +1481,7 @@ footer {
 }
 
 .match-events .sub-on {
-  color: var(--accent);
+  color: var(--win);
   text-transform: none;
   font-size: var(--font-xs);
   font-weight: 650;
@@ -1532,7 +1530,7 @@ footer {
   place-items: center;
 }
 .versus .badge {
-  font-size: var(--font-sm);
+  font-size: var(--font-xs);
 }
 .detail-score {
   display: flex;
@@ -1570,9 +1568,9 @@ footer {
 }
 .detail-status.live,
 .detail-status.halftime {
-  color: var(--accent);
-  background: var(--accent-soft);
-  box-shadow: inset 0 0 0 1px var(--accent-border);
+  color: var(--live);
+  background: var(--live-soft);
+  box-shadow: inset 0 0 0 1px var(--live-border);
 }
 .detail-status.scheduled {
   color: var(--text);
@@ -1616,7 +1614,7 @@ footer {
   align-items: center;
   gap: 8px;
   color: var(--text);
-  font-size: var(--font-sm);
+  font-size: var(--font-xs);
   line-height: 1.4;
 }
 .ov-hint svg {
@@ -1628,7 +1626,7 @@ footer {
 }
 .ov-empty {
   color: var(--muted);
-  font-size: var(--font-sm);
+  font-size: var(--font-xs);
 }
 .ov-moments .match-events .timeline-period:first-child {
   margin-top: 0;
@@ -1653,7 +1651,7 @@ footer {
   gap: 8px;
   flex: none;
   color: var(--muted);
-  font-size: var(--font-sm);
+  font-size: var(--font-xs);
 }
 .ov-icon {
   display: grid;
@@ -1712,7 +1710,7 @@ footer {
   display: block;
   margin-top: 1px;
   color: var(--muted);
-  font-size: var(--font-sm);
+  font-size: var(--font-xs);
   font-variant-numeric: tabular-nums;
 }
 .overview-scorers p,
@@ -1799,8 +1797,8 @@ footer {
   color: var(--muted);
 }
 .form-pill.w {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--win-soft);
+  color: var(--win);
 }
 .form-pill.l {
   background: var(--danger-bg);
@@ -1884,7 +1882,7 @@ footer {
 }
 .leader-value {
   min-width: 22px;
-  font-size: 15px;
+  font-size: var(--font-heading);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--text);
@@ -1901,9 +1899,6 @@ footer {
 }
 .leader-value.is-leading {
   color: var(--accent);
-}
-.leader-value.away.is-leading {
-  color: var(--ov-away);
 }
 .leader-category {
   grid-column: 3;
@@ -2052,7 +2047,7 @@ footer {
   white-space: nowrap;
 }
 .ticker-centre.is-live .ticker-score {
-  color: var(--accent);
+  color: var(--live);
 }
 .ticker-meta {
   display: flex;
@@ -2090,7 +2085,7 @@ footer {
 .match-list::-webkit-scrollbar-thumb:hover,
 .settings-body::-webkit-scrollbar-thumb:hover,
 .detail-body::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.26);
+  background: var(--scrollbar-thumb-hover);
 }
 .match-list::-webkit-scrollbar-button,
 .settings-body::-webkit-scrollbar-button,
@@ -2103,27 +2098,12 @@ footer {
 .detail-body::-webkit-scrollbar-corner {
   background: transparent;
 }
-.shell.theme-light .match-list::-webkit-scrollbar-thumb,
-.shell.theme-light .settings-body::-webkit-scrollbar-thumb,
-.shell.theme-light .detail-body::-webkit-scrollbar-thumb {
-  background: rgba(0, 0, 0, 0.18);
-}
-.shell.theme-light .match-list::-webkit-scrollbar-thumb:hover,
-.shell.theme-light .settings-body::-webkit-scrollbar-thumb:hover,
-.shell.theme-light .detail-body::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 0, 0, 0.3);
-}
 @supports not selector(::-webkit-scrollbar) {
   .match-list,
   .settings-body,
   .detail-body {
     scrollbar-width: thin;
-    scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
-  }
-  .shell.theme-light .match-list,
-  .shell.theme-light .settings-body,
-  .shell.theme-light .detail-body {
-    scrollbar-color: rgba(0, 0, 0, 0.18) transparent;
+    scrollbar-color: var(--scrollbar-thumb) transparent;
   }
 }
 
@@ -2132,6 +2112,16 @@ footer {
 }
 .match-centre > .centre-tabs.scoped-tabs {
   gap: 0;
+}
+.fixture-tabs {
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+.fixture-tabs button,
+.match-centre > .centre-tabs.scoped-tabs button {
+  min-width: max-content;
 }
 /* Upcoming sections stay selectable (they render honest "not available" copy),
    so dimming them below contrast floors is not an option; the lighter weight
@@ -2176,7 +2166,7 @@ footer {
   padding: 5px 8px;
   background: var(--surface-solid);
   border: 1px solid var(--border-strong);
-  box-shadow: 0 6px 18px #0006;
+  box-shadow: var(--shadow-menu);
   color: var(--text);
   font-size: var(--font-xs);
   font-weight: 550;
@@ -2212,7 +2202,7 @@ footer {
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: 8px;
-  font-size: var(--font-sm);
+  font-size: var(--font-xs);
 }
 .predictor-labels > span {
   display: flex;
@@ -2262,16 +2252,13 @@ footer {
   flex-basis: 0;
 }
 .predictor-bar .home {
-  background: var(--accent);
+  background: var(--home);
 }
 .predictor-bar .draw {
   background: var(--border-strong);
 }
 .predictor-bar .away {
-  background: #9fb4c8;
-}
-.shell.theme-light .predictor-bar .away {
-  background: #64748b;
+  background: var(--predictor-away);
 }
 
 .match-information dt {
@@ -2320,11 +2307,6 @@ footer {
 }
 
 /* match centre: stats, lineups, commentary */
-.match-centre {
-  --card-red: #e5484d;
-  --card-yellow: #facc15;
-  --card-yellow-border: #8a6509;
-}
 .stat-bar {
   display: grid;
   grid-column: 1/-1;
@@ -2396,7 +2378,7 @@ footer {
   width: 8px;
   height: 11px;
   border-radius: 1.5px;
-  border: 1px solid #0006;
+  border: 1px solid var(--card-icon-edge);
 }
 .match-card-icon.card-yellow {
   background: var(--card-yellow);

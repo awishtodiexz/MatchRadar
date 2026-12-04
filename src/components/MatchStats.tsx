@@ -5,6 +5,7 @@ import type { MatchSummary } from '../useMatchSummary';
 import { teamCode } from '../teams';
 import { Badge } from './WidgetUi';
 import { ComparisonBar } from './ComparisonBar';
+import { wheelScrollX } from '../wheelScrollX';
 import './MatchStats.css';
 
 export const METRIC_HINTS: Record<string, string> = {
@@ -307,7 +308,8 @@ export function MatchStats({
         (statNumber(pair.name, pair.away) ?? 0) > 0,
     );
   const hasKeySubset = keyRows.length > 0 && keyRows.length < total;
-  const validGroups = new Set([...(hasKeySubset ? ['Key'] : []), 'All', ...sections.map((section) => section.title)]);
+  const sectionGroups = sections.length > 1 ? sections.map((section) => section.title) : [];
+  const validGroups = new Set([...(hasKeySubset ? ['Key'] : []), 'All', ...sectionGroups]);
   const active = validGroups.has(group) ? group : hasKeySubset ? 'Key' : 'All';
   const selectGroup = (next: string) => {
     if (selection) selection.onChange({ group: next });
@@ -320,24 +322,26 @@ export function MatchStats({
   const filterOptions: Array<{ value: string; label: string; count?: number }> = [
     ...(hasKeySubset ? [{ value: 'Key', label: 'Key' }] : []),
     { value: 'All', label: 'All', count: total },
-    ...sections.map((section) => ({ value: section.title, label: section.title })),
+    ...sectionGroups.map((title) => ({ value: title, label: title })),
   ];
   return (
     <div className="stats-view">
-      <div className="stats-toolbar chip-strip" role="group" aria-label="Statistic category">
-        {filterOptions.map((option) => (
-          <button
-            key={option.value}
-            type="button"
-            className={active === option.value ? 'is-active' : undefined}
-            aria-pressed={active === option.value}
-            onClick={() => selectGroup(option.value)}
-          >
-            {option.label}
-            {option.count !== undefined && <span className="stats-count"> ({option.count})</span>}
-          </button>
-        ))}
-      </div>
+      {filterOptions.length > 1 && (
+        <div ref={wheelScrollX} className="stats-toolbar chip-strip" role="group" aria-label="Statistic category">
+          {filterOptions.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              className={active === option.value ? 'is-active' : undefined}
+              aria-pressed={active === option.value}
+              onClick={() => selectGroup(option.value)}
+            >
+              {option.label}
+              {option.count !== undefined && <span className="stats-count"> ({option.count})</span>}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="stat-comparison" role="table" aria-label="Team statistics">
         <div className="stat-teams" role="row">
           <strong role="columnheader" className="stat-team-home" aria-label={match.home.name} title={match.home.name}>
@@ -345,7 +349,9 @@ export function MatchStats({
             <span>{teamCode(match.home) || match.home.name}</span>
           </strong>
           <span role="columnheader" className="stat-category">
-            {active === 'All' ? 'All statistics' : active === 'Key' ? '' : active}
+            <span className="sr-only">
+              {active === 'Key' ? 'Key statistics' : active === 'All' ? 'All statistics' : active}
+            </span>
           </span>
           <strong role="columnheader" className="stat-team-away" aria-label={match.away.name} title={match.away.name}>
             <span>{teamCode(match.away) || match.away.name}</span>

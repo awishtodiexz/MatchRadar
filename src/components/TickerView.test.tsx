@@ -137,6 +137,7 @@ it('locks the visible match beside the step controls and counts the position', (
   );
   const lock = screen.getByRole('button', { name: 'Lock ticker match' });
   expect(lock.getAttribute('aria-pressed')).toBe('false');
+  expect(lock.textContent?.trim()).toBe('Lock');
   expect(screen.getByLabelText('Match 2 of 4').textContent).toBe('2/4');
   // The lock control sits with the step buttons rather than in the card body.
   expect(lock.closest('.ticker-nav-end')).toBeTruthy();

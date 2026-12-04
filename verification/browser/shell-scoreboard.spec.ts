@@ -201,32 +201,41 @@ test('match shell keeps the compact geometry at a larger desktop size', async ({
   await expect(page.locator('.detail-score')).not.toBeInViewport({ ratio: 0.5 });
 });
 
-test('key moments share one column grid and goal rows pad both edges evenly', async ({ page }) => {
+test('key moments put the minute in the middle with home events left and away events right', async ({ page }) => {
   await page.setViewportSize({ width: 392, height: 756 });
   await openMatch(page);
   const rows = await page.locator('.ov-moments .overview-timeline').evaluate((timeline) => {
-    const rect = (element: Element | null) => element!.getBoundingClientRect();
-    const goal = timeline.querySelector('.ov-timeline-event.goal')!;
-    const card = timeline.querySelector('.ov-timeline-event.yellow')!;
+    const box = timeline.getBoundingClientRect();
+    const centre = (rect: DOMRect) => rect.left + rect.width / 2;
     const phase = timeline.querySelector('.ov-timeline-phase')!;
+    const phaseText = phase.querySelector('span')!.getBoundingClientRect();
+    const phaseScore = phase.querySelector('strong')!.getBoundingClientRect();
     return {
-      goalBox: rect(goal),
-      goalTime: rect(goal.querySelector('time')),
-      goalTeam: rect(goal.querySelector('.ov-event-team')),
-      cardTime: rect(card.querySelector('time')),
-      cardTeam: rect(card.querySelector('.ov-event-team')),
-      phaseLabel: rect(phase.querySelector('span')),
-      phaseScore: rect(phase.querySelector('strong')),
+      middle: box.left + box.width / 2,
+      phaseCentre: (phaseText.left + phaseScore.right) / 2,
+      events: [...timeline.querySelectorAll(':scope > .ov-timeline-event')].map((row) => {
+        const time = row.querySelector('time')!.getBoundingClientRect();
+        const copy = row.querySelector('.ov-event-copy')!.getBoundingClientRect();
+        return {
+          side: row.classList.contains('is-home') ? 'home' : 'away',
+          minute: centre(time),
+          copyLeft: copy.left,
+          copyRight: copy.right,
+          timeLeft: time.left,
+          timeRight: time.right,
+          tint: getComputedStyle(row).backgroundColor,
+        };
+      }),
     };
   });
-  expect(Math.abs(rows.goalTime.left - rows.cardTime.left)).toBeLessThanOrEqual(0.5);
-  expect(Math.abs(rows.goalTime.left - rows.phaseLabel.left)).toBeLessThanOrEqual(0.5);
-  expect(Math.abs(rows.goalTeam.right - rows.cardTeam.right)).toBeLessThanOrEqual(0.5);
-  expect(Math.abs(rows.goalTeam.right - rows.phaseScore.right)).toBeLessThanOrEqual(0.5);
-  const leftPad = rows.goalTime.left - rows.goalBox.left;
-  const rightPad = rows.goalBox.right - rows.goalTeam.right;
-  expect(leftPad).toBeGreaterThanOrEqual(6);
-  expect(Math.abs(leftPad - rightPad)).toBeLessThanOrEqual(1);
+  expect(rows.events.map((row) => row.side)).toEqual(expect.arrayContaining(['home', 'away']));
+  for (const row of rows.events) {
+    expect(Math.abs(row.minute - rows.middle)).toBeLessThanOrEqual(1);
+    if (row.side === 'home') expect(row.copyRight).toBeLessThanOrEqual(row.timeLeft);
+    else expect(row.copyLeft).toBeGreaterThanOrEqual(row.timeRight);
+    expect(row.tint).toBe('rgba(0, 0, 0, 0)');
+  }
+  expect(Math.abs(rows.phaseCentre - rows.middle)).toBeLessThanOrEqual(1);
 
   await page.getByRole('tab', { name: 'Lineups', exact: true }).click();
   await expect(page.locator('.lineup-roster summary')).toHaveText('Starting XI details');

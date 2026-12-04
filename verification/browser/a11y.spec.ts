@@ -56,6 +56,16 @@ test('the match centre tabs have no serious accessibility violations in either t
   }
 });
 
+test('match centre headings never skip a level', async ({ page }) => {
+  await page.getByRole('button', { name: /Match details:.*Arsenal.*Chelsea/ }).click();
+  for (const tab of ['Overview', 'Commentary', 'Stats', 'Lineups']) {
+    await page.getByRole('tab', { name: tab, exact: true }).click();
+    await expect(page.getByRole('tabpanel', { name: tab })).toBeVisible();
+    const result = await new AxeBuilder({ page }).withRules(['heading-order']).analyze();
+    expect(result.violations.map((rule) => `${tab}: ${rule.nodes.map((node) => node.target.join(' '))}`)).toEqual([]);
+  }
+});
+
 test('settings sections have no serious accessibility violations in either theme', async ({ page }) => {
   for (const theme of ['dark', 'light'] as const) {
     await page.getByRole('button', { name: 'Settings', exact: true }).click();

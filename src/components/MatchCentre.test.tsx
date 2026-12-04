@@ -424,10 +424,11 @@ it('shows both on and off times for a substitute who later leaves the pitch', ()
   expect(row?.querySelector('.sub-marker.on')?.getAttribute('title')).toBe("Substituted on at 60'");
   expect(row?.querySelector('.sub-marker.off')?.getAttribute('title')).toBe("Substituted off at 80'");
 });
-it('labels both statistic columns with their teams and shows the all-statistics option', () => {
+it('labels both statistic columns and drops category chips that would only repeat All', () => {
   render(<MatchCentreView match={mockSnapshot.matches[0]} summary={state} />);
   fireEvent.click(screen.getByRole('tab', { name: 'Stats' }));
-  expect(screen.getByRole('button', { name: 'All (1)' })).toBeTruthy();
+  expect(screen.queryByRole('group', { name: 'Statistic category' })).toBeNull();
+  expect(screen.getByRole('columnheader', { name: 'All statistics' })).toBeTruthy();
   expect(screen.getByRole('columnheader', { name: 'Arsenal' })).toBeTruthy();
   expect(screen.getByRole('columnheader', { name: 'Chelsea' })).toBeTruthy();
 });

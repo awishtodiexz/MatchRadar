@@ -307,14 +307,14 @@ export function MatchEvents({
       {periods.map((period) => (
         <section key={period}>
           {groupByPeriod && (
-            <h4 className="timeline-period">
+            <h3 className="timeline-period">
               <span>{periodLabel(period)}</span>
               {!commentary && complete && period > 0 && period < 5 && (
                 <small>
                   {periodScoreLabel(period)} · {cumulativeScore(period)}
                 </small>
               )}
-            </h4>
+            </h3>
           )}
           <ol className="event-list">
             {ordered

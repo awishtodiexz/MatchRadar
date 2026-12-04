@@ -64,7 +64,7 @@ test('every in-progress card keeps its alert button visible inside the minimum v
   }
 });
 
-test('finished scores use the space freed by the alert control', async ({ page }) => {
+test('finished scores stay in the same column as scores beside an alert control', async ({ page }) => {
   await open(page);
   const rows = await page.evaluate(() =>
     ['demo-1', 'demo-5', 'demo-3'].map((id) => {
@@ -82,8 +82,8 @@ test('finished scores use the space freed by the alert control', async ({ page }
   expect(rows.map((row) => row.hasBell)).toEqual([true, false, true]);
   const [live, finished, scheduled] = rows;
   expect(live.openRight).toBeCloseTo(scheduled.openRight!, 0);
-  expect(finished.openRight).toBeGreaterThan(live.openRight!);
-  expect(finished.scoreRight).toBeGreaterThan(live.scoreRight!);
+  expect(finished.openRight).toBeCloseTo(live.openRight!, 0);
+  expect(finished.scoreRight).toBeCloseTo(live.scoreRight!, 0);
 });
 
 test('fixture tab positions stay fixed when counts gain digits', async ({ page }) => {
@@ -251,7 +251,13 @@ test('single-key shortcuts can be turned off without disabling normal controls o
   const shortcuts = page.getByRole('checkbox', { name: 'Single-key shortcuts' });
   const navigation = page.getByRole('group', { name: 'Single-key navigation shortcuts' });
   await expect(navigation.locator('kbd')).toHaveText(['1–5', '/', 'R', '[', ']']);
-  await expect(page.getByRole('group', { name: 'Widget controls' }).locator('kbd')).toHaveText(['Esc', 'Ctrl+Shift+M']);
+  await expect(page.getByRole('group', { name: 'Widget controls' }).locator('kbd')).toHaveText([
+    'Esc',
+    'Ctrl+=',
+    'Ctrl+−',
+    'Ctrl+0',
+    'Ctrl+Shift+M',
+  ]);
   await shortcuts.press('Space');
   await expect(shortcuts).not.toBeChecked();
   await page.keyboard.press('Escape');
@@ -359,9 +365,9 @@ test('a failed first load offers an error state and retry', async ({ page }) => 
   });
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Unable to load matches' })).toBeVisible();
-  await expect(page.getByRole('alert')).toContainText('Could not load the widget state.');
+  await expect(page.getByRole('alert')).toContainText('Could not load your matches.');
   await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
-  await expect(page.locator('footer')).toContainText('Offline');
+  await expect(page.locator('footer')).toContainText('Matches unavailable');
   await expect(page.locator('.error-banner')).toHaveCount(0);
 });
 

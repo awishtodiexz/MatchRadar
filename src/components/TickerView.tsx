@@ -7,7 +7,6 @@ import { isInProgress } from '../fixtures';
 import ChevronLeft from 'lucide-react/icons/chevron-left';
 import ChevronRight from 'lucide-react/icons/chevron-right';
 import Lock from 'lucide-react/icons/lock';
-import Unlock from 'lucide-react/icons/unlock';
 import { awaitingKickoffUpdate } from '../countdown';
 
 export function TickerView({
@@ -173,7 +172,7 @@ export function TickerView({
                 title={navigation.pinned ? 'Unlock · automatically follow live matches' : 'Keep this match on screen'}
                 onClick={navigation.onTogglePin}
               >
-                {navigation.pinned ? <Lock size={11} /> : <Unlock size={11} />}
+                <Lock size={11} />
                 <span>Lock</span>
               </button>
             )}

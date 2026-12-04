@@ -59,7 +59,8 @@ test('groups identical kickoffs once and fits two groups of four at the target s
   await page.goto('/');
   const cards = page.locator('.match-card');
   await expect(cards).toHaveCount(8);
-  await expect(page.getByText('8 matches', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Upcoming' }).locator('.tab-count')).toHaveText('8');
+  await expect(page.locator('.group-title')).not.toContainText(/\d+ match/);
   await expect(page.getByRole('group', { name: 'Kick-off 9:30 PM, 4 matches' })).toBeVisible();
   await expect(page.getByRole('group', { name: 'Kick-off 10:15 PM, 4 matches' })).toBeVisible();
   const clusteredLayout = await page
@@ -193,16 +194,15 @@ test('keeps counts, filters, live/result rows and enabled states distinct', asyn
   await page.getByRole('button', { name: 'Results', exact: true }).click();
   await expect(page.locator('.match-card')).toHaveCount(1);
   await expect(page.locator('.fixture-time')).toHaveText('FT');
-  await expect(page.getByText('1 match', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Results' }).locator('.tab-count')).toHaveText('1');
 
   await page.getByRole('button', { name: 'Upcoming', exact: true }).click();
   await expect(page.locator('.match-card')).toHaveCount(8);
-  await expect(page.getByText('8 matches', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Upcoming' }).locator('.tab-count')).toHaveText('8');
 
   const search = page.getByRole('searchbox', { name: 'Search matches' });
   await search.fill('arsenal');
   await expect(page.locator('.match-card')).toHaveCount(1);
-  await expect(page.getByText('1 match', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'All' }).locator('.tab-count')).toHaveText('1');
   await expect(page.getByRole('button', { name: 'Upcoming' }).locator('.tab-count')).toHaveText('1');
   await expect(page.getByRole('button', { name: 'Results' }).locator('.tab-count')).toHaveText('0');

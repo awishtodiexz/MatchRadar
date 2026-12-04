@@ -168,7 +168,7 @@ describe('widget controls', () => {
     await useApp.getState().load();
     expect(screen.getByRole('button', { name: 'Match alerts: Arsenal versus Chelsea, Muted' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: /LIVE NOW/ })).toBeTruthy();
-    expect(screen.getByText(/End of recent results and fixtures for the next 14 days/)).toBeTruthy();
+    expect(screen.getByText(/Next 14 days and recent results/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
     fireEvent.click(screen.getByText('Alerts', { exact: true }));
     fireEvent.click(screen.getByRole('button', { name: 'Reset all' }));

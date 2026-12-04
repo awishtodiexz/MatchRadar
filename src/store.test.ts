@@ -68,7 +68,7 @@ describe('native snapshot and preference ordering', () => {
     const failed = store.getState().load();
     reads[0].reject(new Error('IPC unavailable'));
     await failed;
-    expect(store.getState().error).toBe('Could not load the widget state.');
+    expect(store.getState().error).toBe('Could not load your matches.');
     const recovered = store.getState().load();
     reads[1].resolve(fresh());
     await recovered;

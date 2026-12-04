@@ -109,15 +109,15 @@ export function updateStatus(
   if (limited) return { label: 'Paused until', timestamp: limited };
   const status = competitionStatus(snapshot, view);
   if (status.error) {
+    const saved = status.updatedAt ?? status.fixtureUpdatedAt;
     const label = status.partial
       ? 'Partial update · showing saved'
-      : status.updatedAt || status.fixtureUpdatedAt || status.hasData
-        ? 'Offline · showing saved scores'
-        : 'Offline · no saved scores';
-    return {
-      label,
-      timestamp: status.updatedAt ?? status.fixtureUpdatedAt,
-    };
+      : saved
+        ? 'Scores unavailable · saved'
+        : status.hasData
+          ? 'Scores unavailable · showing saved'
+          : 'Scores unavailable';
+    return { label, timestamp: saved };
   }
   if (status.updatedAt) return { label: 'Updated', timestamp: status.updatedAt };
   if (status.fixtureUpdatedAt) return { label: 'Fixtures updated', timestamp: status.fixtureUpdatedAt };

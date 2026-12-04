@@ -475,7 +475,7 @@ function PlayerList({
         const list = players.filter((player) => positionGroup(player.position) === group).sort(byPlace);
         return list.length ? (
           <div className="lineup-group" key={group}>
-            <h5>{group}</h5>
+            <h4 className="lineup-subhead">{group}</h4>
             <ul className="lineup-list">
               {list.map((player, index) => {
                 const on = substitutions.find((sub) => sub.playerIn === player.name);
@@ -749,30 +749,30 @@ export function MatchLineups({
             </details>
           ) : (
             <>
-              <h4>
+              <h3 className="lineup-section">
                 Starting XI <small className="kickoff-note">at kickoff</small>
-              </h4>
+              </h3>
               <PlayerList players={starters} substitutions={teamSubs} marksFor={marksFor} />
             </>
           ))}
         {starters.length === 0 && selected.length > 0 && (
           <>
-            <h4>Squad</h4>
+            <h3 className="lineup-section">Squad</h3>
             <PlayerList players={selected} substitutions={teamSubs} marksFor={marksFor} />
           </>
         )}
         {bench.length > 0 && (
           <>
-            <h4>Substitutes</h4>
+            <h3 className="lineup-section">Substitutes</h3>
             {usedBench.length > 0 && (
               <>
-                <h5>Used substitutes · {usedBench.length}</h5>
+                <h4 className="lineup-subhead">Used substitutes · {usedBench.length}</h4>
                 <BenchList rows={usedBench} marksFor={marksFor} />
               </>
             )}
             {unusedBench.length > 0 && (
               <>
-                <h5>Unused substitutes · {unusedBench.length}</h5>
+                <h4 className="lineup-subhead">Unused substitutes · {unusedBench.length}</h4>
                 <BenchList rows={unusedBench} marksFor={marksFor} />
               </>
             )}

@@ -207,6 +207,14 @@ impl<'de> Deserialize<'de> for Theme {
         })
     }
 }
+const TEXT_SIZES: [u16; 3] = [100, 125, 150];
+fn text_size<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u16, D::Error> {
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(value
+        .as_u64()
+        .and_then(|v| TEXT_SIZES.into_iter().find(|size| u64::from(*size) == v))
+        .unwrap_or(100))
+}
 fn opacity<'de, D: Deserializer<'de>>(deserializer: D) -> Result<u8, D::Error> {
     let value = serde_json::Value::deserialize(deserializer)?;
     Ok(value.as_i64().map(|v| v.clamp(70, 100) as u8).unwrap_or(96))
@@ -276,6 +284,8 @@ pub struct Settings {
     pub temperature_unit: TemperatureUnit,
     #[serde(default)]
     pub time_format: TimeFormat,
+    #[serde(deserialize_with = "text_size")]
+    pub text_size: u16,
     #[serde(deserialize_with = "opacity")]
     pub opacity: u8,
     pub competition_view: CompetitionView,
@@ -306,6 +316,7 @@ impl Default for Settings {
             theme: Theme::Dark,
             temperature_unit: TemperatureUnit::Celsius,
             time_format: TimeFormat::System,
+            text_size: 100,
             opacity: 96,
             competition_view: CompetitionView::PremierLeague,
             reminders: true,
@@ -756,6 +767,25 @@ mod tests {
                 .opacity,
             70
         );
+    }
+    #[test]
+    fn text_size_keeps_only_offered_steps() {
+        let size = |json: &str| serde_json::from_str::<Settings>(json).unwrap().text_size;
+        assert_eq!(size("{}"), 100);
+        assert_eq!(size(r#"{"textSize":125}"#), 125);
+        assert_eq!(size(r#"{"textSize":150}"#), 150);
+        for invalid in ["140", "200", "-1", "null", "\"125\"", "1.25"] {
+            assert_eq!(
+                size(&format!("{{\"textSize\":{invalid}}}")),
+                100,
+                "{invalid}"
+            );
+        }
+        let large = Settings {
+            text_size: 150,
+            ..Settings::default()
+        };
+        assert_eq!(serde_json::to_value(&large).unwrap()["textSize"], 150);
     }
     #[test]
     fn cosmetic_and_notification_settings_preserve_feed_state() {

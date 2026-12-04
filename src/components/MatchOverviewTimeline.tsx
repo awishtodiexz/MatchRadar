@@ -102,6 +102,7 @@ function IncidentRow({ match, event, score }: { match: Match; event: Event; scor
       aria-label={`${minute} ${team?.name ?? 'Match'}: ${action}, ${primary}${score ? `, score now ${score}` : ''}${assist ? `, assisted by ${assist}` : ''}`}
     >
       <time>{minute}</time>
+      {score && <b className="ov-score-chip">{score}</b>}
       <span className="ov-event-icon" role="img" aria-label={eventLabel(event.kind)}>
         <OverviewEventIcon kind={event.kind} />
       </span>
@@ -110,7 +111,6 @@ function IncidentRow({ match, event, score }: { match: Match; event: Event; scor
           <strong>{primary}</strong>
           {isRoutineYellow && event.reason && <small className="ov-inline-reason">· {event.reason}</small>}
           {/penalty.*scored/i.test(event.kind) && <small className="ov-event-tag">pen</small>}
-          {score && <b className="ov-score-chip">{score}</b>}
         </div>
         {!!details.length && <small>{details.filter(Boolean).join(' · ')}</small>}
       </div>

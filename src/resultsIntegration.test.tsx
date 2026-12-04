@@ -225,7 +225,7 @@ it('marks a complete results list without claiming a day count', async () => {
   render(<App />);
   fireEvent.click(await screen.findByRole('button', { name: 'Results' }));
   await screen.findByRole('button', { name: /Match details:.*Brighton & Hove Albion.*Everton/ });
-  expect(document.querySelector('.list-end')?.textContent).toMatch(/End of recent results/);
+  expect(document.querySelector('.list-end')?.textContent).toMatch(/^Recent results · /);
 });
 
 it('says results were found recently instead of naming a window the backend exceeds', async () => {

@@ -34,6 +34,32 @@ beforeEach(async () => {
 afterEach(cleanup);
 
 describe('list states', () => {
+  it('points a search for a club in the other competition at that competition', async () => {
+    render(<App />);
+    const search = screen.getByRole('searchbox', { name: 'Search matches' }) as HTMLInputElement;
+    fireEvent.change(search, { target: { value: 'Real Madrid' } });
+    expect(screen.getByRole('heading', { name: /No Premier League matches for/ })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Search Champions League' }));
+    await waitFor(() => expect(useApp.getState().snapshot?.settings.competitionView).toBe('championsLeague'));
+    // The query survives the switch so the club appears as soon as its fixtures load.
+    expect(search.value).toBe('Real Madrid');
+  });
+
+  it('does not blame competition scope when Following only hides the result', async () => {
+    const base = structuredClone(mockSnapshot);
+    await load({ ...base, settings: { ...base.settings, followedOnly: true, favorites: ['359'] } });
+    render(<App />);
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search matches' }), {
+      target: { value: 'Real Madrid' },
+    });
+    expect(screen.queryByRole('button', { name: 'Search Champions League' })).toBeNull();
+    expect(screen.getByText(/Following only is on/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Search all clubs' }));
+    await waitFor(() => expect(useApp.getState().snapshot?.settings.followedOnly).toBe(false));
+    // With Following off, the next dead-end explanation is the competition.
+    expect(screen.getByRole('button', { name: 'Search Champions League' })).toBeTruthy();
+  });
+
   it('distinguishes a quiet live view from a failed scoreboard and hidden live matches', async () => {
     const base = structuredClone(mockSnapshot);
     await load({
@@ -88,12 +114,12 @@ describe('list states', () => {
     expect(screen.queryByText('Live status unavailable')).toBeNull();
   });
   it('presents a failed first load as an error with recovery instead of an empty schedule', async () => {
-    useApp.setState({ snapshot: null, loading: false, error: 'Could not load the widget state.' });
+    useApp.setState({ snapshot: null, loading: false, error: 'Could not load your matches.' });
     render(<App />);
     expect(await screen.findByRole('heading', { name: 'Unable to load matches' })).toBeTruthy();
-    expect(screen.getByRole('alert').textContent).toContain('Could not load the widget state.');
+    expect(screen.getByRole('alert').textContent).toContain('Could not load your matches.');
     expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
-    expect(screen.getByText('Offline')).toBeTruthy();
+    expect(screen.getByText('Matches unavailable')).toBeTruthy();
     expect(document.querySelector('.error-banner')).toBeNull();
   });
   it('omits the dead retry action in the browser-only preview', async () => {

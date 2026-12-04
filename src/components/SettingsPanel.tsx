@@ -10,6 +10,7 @@ import Power from 'lucide-react/icons/power';
 import Search from 'lucide-react/icons/search';
 import X from 'lucide-react/icons/x';
 import { allBundledClubs, clubs, clubMatchesSearch, legacyPremierLeagueClubs, searchText } from '../teams';
+import { TEXT_SIZES } from '../types';
 import type { Match, Settings, Team, TemperatureUnit, TimeFormat } from '../types';
 import { Badge, Toggle, ViewHeading } from './WidgetUi';
 import { APP_VERSION } from '../version';
@@ -311,7 +312,6 @@ export function SettingsPanel({
           <>
             <div className="section-intro">
               <h3>Your clubs</h3>
-              <p>Follow clubs across the Premier League and Champions League.</p>
             </div>
             <label className="search">
               <Search size={15} aria-hidden="true" />
@@ -319,7 +319,7 @@ export function SettingsPanel({
                 ref={search}
                 type="search"
                 aria-label="Search clubs"
-                placeholder="Search Premier League & Champions League clubs"
+                placeholder="Search clubs"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => {
@@ -432,6 +432,21 @@ export function SettingsPanel({
               </div>
             </div>
             <div className="segmented-row">
+              <span className="segmented-label">Text size</span>
+              <div className="segmented-control" role="group" aria-label="Text size">
+                {TEXT_SIZES.map((value) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={(settings.textSize ?? 100) === value}
+                    onClick={() => update({ textSize: value })}
+                  >
+                    {value}%
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="segmented-row">
               <span className="segmented-label">Clock</span>
               <div className="segmented-control" role="group" aria-label="Clock format">
                 {(
@@ -511,10 +526,9 @@ export function SettingsPanel({
         {section === 'Alerts' && (
           <>
             <div className="section-intro">
-              <h3>Followed-club alerts</h3>
+              <h3>Alerts for your clubs</h3>
               <p>
-                Apply to clubs you follow. Match bells override team defaults for one game, including muting every
-                alert. Full-time results also require the switch below.
+                Sent for every match a club you follow plays. Use a match’s bell to change alerts for that game only.
               </p>
             </div>
             {settings.favorites.length === 0 && (
@@ -548,7 +562,7 @@ export function SettingsPanel({
             <p id="reminder-help" className="field-note">
               {!settings.reminders && !Object.values(settings.matchAlerts).some((alert) => alert.enabled)
                 ? 'Turn on kick-off reminders or a match bell to change the reminder time.'
-                : 'Also applies to individual match bells.'}
+                : 'Match bells use this time too.'}
             </p>
             <Toggle label="Match starting" value={settings.starts} onChange={(starts) => update({ starts })} />
             <Toggle
@@ -629,7 +643,6 @@ export function SettingsPanel({
               <h3>
                 MatchRadar <span className="version">{APP_VERSION}</span>
               </h3>
-              <p>Window, startup and keyboard settings.</p>
             </div>
             <Toggle
               label="Always on top"
@@ -688,6 +701,7 @@ export function SettingsPanel({
                 settings.singleKeyShortcuts === false ? 'Single-key shortcuts are turned off' : undefined
               }
             >
+              <h4>Navigation keys</h4>
               {SINGLE_KEY_SHORTCUTS.map(({ keys, label }) => (
                 <div
                   className={'shortcut-row' + (settings.singleKeyShortcuts === false ? ' is-disabled' : '')}
@@ -707,6 +721,14 @@ export function SettingsPanel({
               <div className="shortcut-row">
                 <span>Go back / close</span>
                 <kbd>Esc</kbd>
+              </div>
+              <div className="shortcut-row">
+                <span>Text size</span>
+                <span className="shortcut-keys">
+                  <kbd>Ctrl+=</kbd>
+                  <kbd>Ctrl+−</kbd>
+                  <kbd>Ctrl+0</kbd>
+                </span>
               </div>
               <div className="shortcut-row">
                 <span>Show or hide widget</span>

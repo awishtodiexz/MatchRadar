@@ -3,6 +3,8 @@ export type Competition = 'premierLeague' | 'championsLeague';
 export type CompetitionView = Competition | 'both';
 export type TemperatureUnit = 'celsius' | 'fahrenheit';
 export type TimeFormat = 'system' | '12h' | '24h';
+export const TEXT_SIZES = [100, 125, 150] as const;
+export type TextSize = (typeof TEXT_SIZES)[number];
 export interface Team {
   id: string;
   name: string;
@@ -83,6 +85,7 @@ export interface Settings {
   theme: 'dark' | 'light' | 'system';
   temperatureUnit?: TemperatureUnit;
   timeFormat?: TimeFormat;
+  textSize?: TextSize;
   competitionView: CompetitionView;
   reminders: boolean;
   reminderMinutes: number;

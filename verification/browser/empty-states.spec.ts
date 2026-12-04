@@ -42,7 +42,7 @@ test('ticker mode reports a dead feed instead of a calm empty state', async ({ p
   await page.getByRole('button', { name: 'Ticker mode' }).click();
   const empty = page.locator('.ticker-empty');
   await expect(empty).toHaveAttribute('role', 'alert');
-  await expect(empty).toContainText('Could not load the widget state');
+  await expect(empty).toContainText('Could not load your matches');
 });
 
 test('a results-channel failure does not surface as a ticker feed alert', async ({ page }) => {
