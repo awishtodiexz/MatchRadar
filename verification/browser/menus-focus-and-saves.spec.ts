@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
 import { installBridge } from './bridge';
+import { firstRunSnapshot } from '../../src/test-fixtures/fixtures';
 
 test.beforeEach(async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 460 });
@@ -81,7 +82,7 @@ test('Escape clears club search before closing settings', async ({ page }) => {
 test('theme selector offers the system preference', async ({ page }) => {
   await page.getByRole('button', { name: 'Settings' }).click();
   await page.getByRole('tab', { name: 'Appearance' }).click();
-  const sys = page.getByRole('button', { name: 'System', exact: true });
+  const sys = page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'System', exact: true });
   await sys.click();
   await expect(sys).toHaveAttribute('aria-pressed', 'true');
 });
@@ -184,3 +185,128 @@ for (const colorScheme of ['dark', 'light'] as const) {
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   });
 }
+
+test('first run keeps both first-run actions reachable in the minimum window', async ({ page }) => {
+  await installBridge(page, { snapshot: firstRunSnapshot });
+  await page.reload();
+  const setup = page.getByRole('region', { name: 'Pick your clubs' });
+  await expect(setup).toBeVisible();
+  await expect(setup.getByRole('button', { name: 'Skip' })).toBeInViewport();
+
+  await setup.getByRole('searchbox', { name: 'Search clubs to follow' }).fill('Arsenal');
+  await setup.getByRole('button', { name: 'Arsenal', exact: true }).click();
+  const cta = setup.getByRole('button', { name: 'Follow 1 club' });
+  await expect(cta).toBeInViewport();
+  await expect(setup.getByText('Selected (1)')).toBeVisible();
+
+  await cta.click();
+  await expect(setup).toHaveCount(0);
+  const saved = await page.evaluate(() => Reflect.get(window, '__MATCHRADAR_BRIDGE_STATS__').lastSavedSettings);
+  expect(saved).toMatchObject({ onboardingCompleted: true, favorites: ['359'] });
+});
+
+test('first-run search states its scope and a skip cannot discard picks silently', async ({ page }) => {
+  await installBridge(page, { snapshot: firstRunSnapshot });
+  await page.reload();
+  const setup = page.getByRole('region', { name: 'Pick your clubs' });
+  const search = setup.getByRole('searchbox', { name: 'Search clubs to follow' });
+
+  await search.fill('united');
+  await expect(setup.getByText('3 clubs match “united”')).toBeVisible();
+  for (const name of ['Manchester United', 'Newcastle United', 'Leeds United'])
+    await expect(setup.getByRole('button', { name, exact: true })).toHaveCount(1);
+
+  await setup.getByRole('button', { name: 'Leeds United', exact: true }).click();
+  await setup.getByRole('button', { name: 'Champions League' }).click();
+  await expect(setup.getByText('Selected (1)')).toBeVisible();
+  await expect(setup.getByRole('button', { name: 'Follow 1 club' })).toBeVisible();
+
+  await setup.getByRole('button', { name: 'Skip' }).click();
+  await expect(setup.getByRole('button', { name: 'Discard 1 pick' })).toBeFocused();
+  await setup.getByRole('button', { name: 'Keep picking' }).click();
+  await expect(setup.getByRole('button', { name: 'Skip' })).toBeFocused();
+  await expect(setup.getByText('Selected (1)')).toBeVisible();
+});
+
+test('Teams keeps league catalogs closed, searchable and its bulk unfollow guarded', async ({ page }) => {
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const premier = page.getByRole('region', { name: /Premier League/ });
+  const disclosure = premier.getByRole('button', { name: /^(Show|Hide) all \d+ Premier League clubs$/ });
+  await expect(disclosure).toHaveAttribute('aria-expanded', 'false');
+  await expect(premier.getByRole('button', { name: 'Aston Villa', exact: true })).toHaveCount(0);
+
+  await disclosure.click();
+  await expect(disclosure).toHaveAttribute('aria-expanded', 'true');
+  await expect(disclosure).toBeFocused();
+  await expect(premier.getByRole('button', { name: 'Aston Villa', exact: true })).toHaveCount(1);
+
+  const search = page.getByRole('searchbox', { name: 'Search clubs' });
+  await search.fill('Benfica');
+  await expect(
+    page.getByRole('region', { name: /Champions League/ }).getByRole('button', { name: 'Benfica', exact: true }),
+  ).toHaveCount(1);
+  await search.fill('');
+
+  const trigger = page.getByRole('button', { name: 'Unfollow all 6' });
+  const saves = () => page.evaluate(() => Reflect.get(window, '__MATCHRADAR_BRIDGE_STATS__').save);
+  const before = await saves();
+  await trigger.click();
+  await expect(page.getByRole('button', { name: 'Confirm' })).toBeFocused();
+  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(trigger).toBeFocused();
+  expect(await saves()).toBe(before);
+  await expect(page.getByRole('heading', { name: /Followed clubs/ })).toBeVisible();
+});
+
+test('the first-run card and every Settings section pass axe in both themes', async ({ page }) => {
+  await installBridge(page, { snapshot: firstRunSnapshot });
+  await page.reload();
+  const setup = page.getByRole('region', { name: 'Pick your clubs' });
+  await expect(setup).toBeVisible();
+  const cardViolations = async () =>
+    (await new AxeBuilder({ page }).include('.onboarding-card').analyze()).violations.map((rule) => rule.id);
+  expect(await cardViolations()).toEqual([]);
+  await setup.getByRole('button', { name: 'Arsenal', exact: true }).click();
+  await expect(setup.getByText('Selected (1)')).toBeVisible();
+  expect(await cardViolations()).toEqual([]);
+
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  const settingsViolations = async () =>
+    (await new AxeBuilder({ page }).include('.settings-body').analyze()).violations.map((rule) => rule.id);
+  expect(await settingsViolations()).toEqual([]);
+  await page.getByRole('button', { name: /^(Show|Hide) all \d+ Premier League clubs$/ }).click();
+  expect(await settingsViolations()).toEqual([]);
+  const search = page.getByRole('searchbox', { name: 'Search clubs' });
+  await search.fill('united');
+  expect(await settingsViolations()).toEqual([]);
+  await search.fill('');
+  for (const section of ['Appearance', 'Alerts', 'App']) {
+    await page.getByRole('tab', { name: section, exact: true }).click();
+    expect(await settingsViolations()).toEqual([]);
+  }
+  await page.getByRole('tab', { name: 'Appearance' }).click();
+  await page.getByRole('group', { name: 'Theme' }).getByRole('button', { name: 'Light', exact: true }).click();
+  await page.getByRole('tab', { name: 'Teams' }).click();
+  expect(await settingsViolations()).toEqual([]);
+});
+
+test('a failed first-run save keeps its draft across Settings and the retry', async ({ page }) => {
+  await installBridge(page, { snapshot: firstRunSnapshot, failures: { save: 1 } });
+  await page.reload();
+  const setup = page.getByRole('region', { name: 'Pick your clubs' });
+  await setup.getByRole('searchbox', { name: 'Search clubs to follow' }).fill('Arsenal');
+  await setup.getByRole('button', { name: 'Arsenal', exact: true }).click();
+  await setup.getByRole('button', { name: 'Follow 1 club' }).click();
+  await expect(page.getByRole('alert')).toContainText('Could not save settings');
+
+  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await expect(setup).toHaveCount(0);
+  await page.getByRole('button', { name: 'Back to matches' }).click();
+  await expect(setup.getByRole('button', { name: 'Arsenal', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(setup.getByText('Selected (1)')).toBeVisible();
+
+  await setup.getByRole('button', { name: 'Follow 1 club' }).click();
+  await expect(setup).toHaveCount(0);
+  const saved = await page.evaluate(() => Reflect.get(window, '__MATCHRADAR_BRIDGE_STATS__').lastSavedSettings);
+  expect(saved).toMatchObject({ onboardingCompleted: true, favorites: ['359'] });
+});

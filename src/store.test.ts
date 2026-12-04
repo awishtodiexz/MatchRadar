@@ -91,6 +91,38 @@ describe('native snapshot and preference ordering', () => {
     expect(store.getState().error).toBeNull();
     expect(bridge.invoke.mock.calls.filter(([name]) => name === 'refresh')).toHaveLength(2);
   });
+
+  it('keeps a failed refresh flagged until a read proves newer data or a refresh succeeds', async () => {
+    await store.getState().refresh();
+    expect(store.getState().refreshFailed).toBe(true);
+    const repeated = store.getState().load();
+    reads[0].resolve(initial());
+    await repeated;
+    expect(store.getState().refreshFailed).toBe(true);
+    expect(store.getState().snapshot?.updatedAt).toBe('2026-10-28T12:00:00Z');
+    const newer = store.getState().load();
+    reads[1].resolve(fresh());
+    await newer;
+    expect(store.getState().refreshFailed).toBe(false);
+  });
+
+  it('clears the failed-refresh flag when a retry succeeds without new data', async () => {
+    await store.getState().refresh();
+    expect(store.getState().refreshFailed).toBe(true);
+    bridge.invoke.mockImplementation((command: string) => {
+      if (command === 'refresh') return Promise.resolve(null);
+      return Promise.resolve(initial());
+    });
+    const retry = store.getState().refresh();
+    await retry;
+    expect(store.getState().refreshFailed).toBe(false);
+  });
+  it('keeps the previous scores marked as saved when the refresh succeeds but reading its result fails', async () => {
+    bridge.invoke.mockResolvedValueOnce(null).mockRejectedValueOnce(new Error('Snapshot unavailable'));
+    expect(await store.getState().refresh()).toBe(false);
+    expect(store.getState().refreshFailed).toBe(true);
+    expect(store.getState().snapshot?.updatedAt).toBe(initial().updatedAt);
+  });
   it('F02: accepts a fresh event snapshot finishing after a cosmetic save', async () => {
     const save = store.getState().save({ opacity: 80 });
     await vi.waitFor(() => expect(writes).toHaveLength(1));

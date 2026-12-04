@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { competitionStatus, resultsStatus, updateStatus } from './freshness';
+import { competitionStatus, failureDetail, resultsFailureDetail, resultsStatus, updateStatus } from './freshness';
 import { mockSnapshot } from './test-fixtures/fixtures';
 
 describe('independent source freshness', () => {
@@ -71,6 +71,67 @@ describe('independent source freshness', () => {
     });
     expect(updateStatus({ ...mockSnapshot, refreshing: true })).toEqual({ label: 'Updating…' });
     expect(updateStatus(null)).toEqual({ label: 'Connecting…' });
+  });
+  it('reports a failed refresh as saved data instead of a fresh check', () => {
+    const saved = { ...mockSnapshot, updatedAt: 'saved scores', fixtureUpdatedAt: 'saved fixtures' };
+    expect(updateStatus(saved, 'premierLeague', Date.now(), true)).toEqual({
+      label: 'Refresh failed · showing saved',
+      timestamp: 'saved scores',
+    });
+    expect(updateStatus({ ...saved, updatedAt: null }, 'premierLeague', Date.now(), true)).toEqual({
+      label: 'Refresh failed · showing saved',
+      timestamp: 'saved fixtures',
+    });
+    expect(
+      updateStatus({ ...saved, updatedAt: null, fixtureUpdatedAt: null }, 'premierLeague', Date.now(), true),
+    ).toEqual({ label: 'Refresh failed', timestamp: null });
+    expect(updateStatus(saved).label).toBe('Updated');
+  });
+  it('calls a one-competition outage partial and an all-competition outage total', () => {
+    const checked = '2026-11-14T10:00:00Z';
+    const oneFailed = {
+      ...mockSnapshot,
+      leagueStatus: {
+        'eng.1': { updatedAt: checked, fixtureUpdatedAt: checked },
+        'uefa.champions': { updatedAt: null, fixtureUpdatedAt: null, fixtureError: 'HTTP 500', scoreError: 'HTTP 500' },
+      },
+    };
+    expect(competitionStatus(oneFailed, 'both').partial).toBe(true);
+    expect(updateStatus(oneFailed, 'both').label).toBe('Partial update · showing saved');
+    expect(failureDetail(oneFailed, 'both')).toBe('Champions League fixtures and scores unavailable');
+    expect(failureDetail(oneFailed, 'premierLeague')).toBeNull();
+
+    const allFailed = {
+      ...mockSnapshot,
+      leagueStatus: {
+        'eng.1': { updatedAt: checked, fixtureUpdatedAt: checked, fixtureError: 'HTTP 500', scoreError: 'HTTP 500' },
+        'uefa.champions': {
+          updatedAt: checked,
+          fixtureUpdatedAt: checked,
+          fixtureError: 'HTTP 500',
+          scoreError: 'HTTP 500',
+        },
+      },
+    };
+    expect(competitionStatus(allFailed, 'both').partial).toBe(false);
+    expect(updateStatus(allFailed, 'both')).toEqual({
+      label: 'Offline · showing saved scores',
+      timestamp: checked,
+    });
+    expect(failureDetail(allFailed, 'both')).toBe(
+      'Premier League fixtures and scores, Champions League fixtures and scores unavailable',
+    );
+  });
+  it('names the competition whose results failed', () => {
+    const results = {
+      leagues: {
+        'eng.1': { updatedAt: '2026-11-14T10:00:00Z' },
+        'uefa.champions': { updatedAt: null, error: 'HTTP 500' },
+      },
+    };
+    expect(resultsFailureDetail(results, 'both')).toBe('Champions League results unavailable');
+    expect(resultsFailureDetail(results, 'premierLeague')).toBeNull();
+    expect(resultsFailureDetail({}, 'both')).toBeNull();
   });
   it('never claims a checked timestamp when only one selected competition reported', () => {
     const snapshot = {

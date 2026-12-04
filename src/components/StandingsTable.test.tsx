@@ -52,14 +52,14 @@ function TableView(over: Partial<Parameters<typeof StandingsTable>[0]>) {
 const view = (over: Partial<Parameters<typeof StandingsTable>[0]> = {}) => render(<TableView {...over} />);
 
 describe('league table', () => {
-  it('renders every row with its zone class and a legend for the zones present', () => {
+  it('renders every row with its zone class and a legend that names each zone and its ranks', () => {
     const { container } = view();
     expect(container.querySelectorAll('.league-table-row')).toHaveLength(2);
     expect(container.querySelector('.league-table-row.zone-ucl')).toBeTruthy();
     expect(container.querySelector('.league-table-row.zone-relegation')).toBeTruthy();
-    const legend = within(screen.getByLabelText('Table zones'));
-    expect(legend.getByText('Champions League')).toBeTruthy();
-    expect(legend.getByText('Relegation')).toBeTruthy();
+    const legend = within(screen.getByRole('group', { name: 'Table zones' }));
+    expect(legend.getByText('Champions League').textContent).toMatch(/Champions League\s+1$/);
+    expect(legend.getByText('Relegation').textContent).toMatch(/Relegation\s+18$/);
   });
 
   it('names the same zone differently for a Champions League table', () => {
@@ -71,15 +71,52 @@ describe('league table', () => {
         rows: [row('86', 'Real Madrid', 1, 'ucl')],
       }),
     });
-    const legend = within(screen.getByLabelText('Table zones'));
-    expect(legend.getByText('Round of 16')).toBeTruthy();
-    expect(legend.queryByText('Champions League')).toBeNull();
+    const legend = within(screen.getByRole('group', { name: 'Table zones' }));
+    expect(legend.getByText(/Round of 16/)).toBeTruthy();
+    expect(legend.queryByText(/^Champions League/)).toBeNull();
+  });
+
+  it('gives every column a name a screen reader can read, not a hover-only title', () => {
+    const { container } = view();
+    const headers = [...container.querySelectorAll('.league-table-head [role="columnheader"]')];
+    expect(headers.map((header) => header.textContent)).toHaveLength(6);
+    expect(screen.getByRole('columnheader', { name: 'Position' })).toBeTruthy();
+    expect(screen.getByRole('columnheader', { name: 'Played' })).toBeTruthy();
+    expect(screen.getByRole('columnheader', { name: 'Goal difference' })).toBeTruthy();
+    expect(screen.getByRole('columnheader', { name: 'Form, oldest to newest, latest last' })).toBeTruthy();
+    expect(screen.getByRole('columnheader', { name: 'Points' })).toBeTruthy();
+    expect(container.querySelector('.league-table-head [title]')).toBeNull();
+  });
+
+  it('says the zone in words beside the colour and states which end of the form is latest', () => {
+    const t = table();
+    t.rows[0] = { ...t.rows[0], form: ['W', 'D', 'L', 'W', 'W'] };
+    const { container } = view({ table: t, matches: [] });
+    expect(screen.getByRole('cell', { name: '1 Champions League' })).toBeTruthy();
+    const form = screen.getByRole('cell', { name: 'Form W D L W W · oldest first, latest last' });
+    expect(form).toBeTruthy();
+    expect(container.querySelectorAll('.lt-form .is-latest')).toHaveLength(1);
+    expect(container.querySelector('.lt-form .is-latest')?.textContent).toBe('W');
+  });
+
+  it('prints a dash and the column words instead of NaN when a provider row is sparse', () => {
+    const sparse = {
+      ...row('999', 'Sparse FC', 20, null),
+      played: undefined,
+      goalDifference: undefined,
+      points: undefined,
+    };
+    view({ table: table({ rows: [sparse as unknown as StandingsRow] }) });
+    expect(screen.getByRole('cell', { name: 'Played not available' })).toBeTruthy();
+    expect(screen.getByRole('cell', { name: 'Goal difference not available' })).toBeTruthy();
+    expect(screen.getByRole('cell', { name: 'Points not available' })).toBeTruthy();
+    expect(document.body.textContent).not.toMatch(/NaN|undefined/);
   });
 
   it('always offers the league switch as the single table competition selector', () => {
     const onSelectLeague = vi.fn();
     view({ onSelectLeague });
-    const group = within(screen.getByRole('group', { name: 'Standings competition' }));
+    const group = within(screen.getByRole('group', { name: 'Table competition' }));
     fireEvent.click(group.getByRole('button', { name: 'Champions League' }));
     expect(onSelectLeague).toHaveBeenCalledWith('championsLeague');
     expect(group.getByRole('button', { name: 'Premier League' }).getAttribute('aria-pressed')).toBe('true');
@@ -90,13 +127,14 @@ describe('league table', () => {
     view({ onToggleFollow });
     const followed = screen.getByRole('button', { name: 'Unfollow Arsenal' });
     expect(followed.getAttribute('aria-pressed')).toBe('true');
+    expect(followed.getAttribute('data-follow')).toBe('on');
     fireEvent.click(followed);
     expect(onToggleFollow).toHaveBeenCalledWith(expect.objectContaining({ id: '359' }));
   });
 
   it('shows skeletons while loading, then an honest failure with its reason', () => {
     const { rerender } = view({ table: null, loading: true });
-    expect(screen.getByLabelText('Loading standings')).toBeTruthy();
+    expect(screen.getByLabelText('Loading table')).toBeTruthy();
     rerender(
       <TableView
         tableLeague="premierLeague"
@@ -109,8 +147,22 @@ describe('league table', () => {
         onToggleFollow={() => {}}
       />,
     );
-    expect(screen.getByRole('alert')).toBeTruthy();
+    const failure = screen.getByRole('alert');
+    expect(within(failure).getByRole('heading', { name: 'Table unavailable' })).toBeTruthy();
     expect(screen.getByText('HTTP 503')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeTruthy();
+  });
+
+  it('separates an empty table that loaded from a table that failed to load', () => {
+    view({ table: table({ rows: [] }) });
+    expect(screen.queryByRole('alert')).toBeNull();
+    const status = screen.getByRole('status');
+    expect(within(status).getByRole('heading', { name: 'No table yet' })).toBeTruthy();
+    expect(status.textContent).toContain('English Premier League table appears once');
+    expect(status.textContent).toMatch(/Last checked/);
+    expect(within(status).getByRole('button', { name: 'Check again' })).toBeTruthy();
+    expect(status.className).toContain('is-table-empty');
+    expect(status.className).not.toContain('is-warning');
   });
 
   it('keeps the saved table visible and says why it could not refresh', () => {
@@ -131,7 +183,7 @@ describe('league table', () => {
     expect(pills[0].classList.contains('is-latest')).toBe(false);
   });
 
-  it('expands a club row to show W/D/L, goals and a match shortcut without interfering with follow', () => {
+  it('expands a club row to show W/D/L, goals in words and a match shortcut without touching follow', () => {
     const onOpenMatch = vi.fn();
     const clubMatch = {
       id: 'm-ars',
@@ -147,7 +199,7 @@ describe('league table', () => {
     };
     view({ matches: [clubMatch], onOpenMatch });
     expect(screen.queryByRole('cell', { name: 'Arsenal table breakdown' })).toBeNull();
-    const toggle = screen.getByRole('button', { name: 'Arsenal breakdown' });
+    const toggle = screen.getByRole('button', { name: /Arsenal.*breakdown/ });
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(toggle);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
@@ -155,7 +207,7 @@ describe('league table', () => {
     expect(detail.textContent).toContain('9 W');
     expect(detail.textContent).toContain('2 D');
     expect(detail.textContent).toContain('1 L');
-    expect(detail.textContent).toContain('28–9 GF/GA');
+    expect(detail.textContent).toContain('28 scored · 9 conceded');
     fireEvent.click(within(detail).getByRole('button', { name: /Live.*Chelsea/ }));
     expect(onOpenMatch).toHaveBeenCalledWith(clubMatch, 'standings-match-359');
   });

@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import App from './App';
-import { mockSnapshot } from './test-fixtures/fixtures';
+import { firstRunSnapshot, mockSnapshot } from './test-fixtures/fixtures';
 import { useApp } from './store';
 import type { Snapshot } from './types';
 
@@ -254,7 +254,7 @@ describe('list states', () => {
     const muted = await screen.findByRole('button', { name: 'Match alerts: Arsenal versus Chelsea, Muted' });
     expect(muted.getAttribute('data-alert-state')).toBe('muted');
     fireEvent.click(muted);
-    expect(screen.getByText(/No alerts for this match/)).toBeTruthy();
+    expect(within(screen.getByRole('dialog', { name: 'Match alerts' })).getByText(/No alerts/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Muted' }).getAttribute('aria-pressed')).toBe('true');
     expect(screen.queryByRole('button', { name: /Match alerts: Brighton & Hove Albion versus Everton/ })).toBeNull();
   });
@@ -464,5 +464,79 @@ describe('list states', () => {
     fireEvent.click(screen.getByRole('button', { name: 'On' }));
     await waitFor(() => expect(useApp.getState().snapshot?.settings.matchAlerts[broken.id]?.enabled).toBe(true));
     expect(useApp.getState().snapshot?.settings.matchAlerts[broken.id]?.expiresAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+  });
+
+  it('announces a real score change once, and never on the first load or a re-render', async () => {
+    await load(structuredClone(mockSnapshot));
+    render(<App />);
+    const announcer = () => document.querySelector('[data-score-announcer]');
+    expect(announcer()?.textContent).toBe('');
+    const base = structuredClone(mockSnapshot);
+    const scored = base.matches.map((m) => (m.id === 'demo-1' ? { ...m, homeScore: 3, detail: "72'" } : m));
+    act(() => useApp.setState({ snapshot: { ...base, matches: scored } }));
+    await waitFor(() => expect(announcer()?.textContent).toBe("Arsenal 3–1 Chelsea, 72'"));
+    act(() => useApp.setState({ error: 'Could not save settings. Please try again.' }));
+    expect(announcer()?.textContent).toBe("Arsenal 3–1 Chelsea, 72'");
+    act(() => useApp.setState({ error: null }));
+    expect(announcer()?.textContent).toBe("Arsenal 3–1 Chelsea, 72'");
+  });
+
+  it('keeps the Following filter from emptying the app during first run', async () => {
+    await load(structuredClone(firstRunSnapshot));
+    render(<App />);
+    const following = screen.getByRole('button', { name: 'Following only' });
+    expect(following.hasAttribute('disabled')).toBe(true);
+    expect(following.title).toContain('Follow a club first');
+    expect(screen.queryByText('No matches involving followed clubs')).toBeNull();
+  });
+
+  it('confirms a completed setup where the card was and leaves focus there', async () => {
+    await load(structuredClone(firstRunSnapshot));
+    render(<App />);
+    const card = screen.getByRole('region', { name: 'Pick your clubs' });
+    fireEvent.click(within(card).getByRole('button', { name: 'Arsenal' }));
+    fireEvent.click(within(card).getByRole('button', { name: 'Follow 1 club' }));
+    const confirmation = await screen.findByText(/^Following Arsenal/);
+    expect(confirmation.textContent).toBe('Following Arsenal · 1 live now');
+    await waitFor(() => expect(document.activeElement).toBe(confirmation.closest('.notice')));
+    expect(screen.queryByRole('region', { name: 'Pick your clubs' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show followed clubs' }));
+    await waitFor(() => expect(useApp.getState().snapshot?.settings.followedOnly).toBe(true));
+    await waitFor(() => expect(screen.queryByText(/^Following Arsenal/)).toBeNull());
+  });
+
+  it('acknowledges a skipped setup without claiming clubs were followed', async () => {
+    await load(structuredClone(firstRunSnapshot));
+    render(<App />);
+    fireEvent.click(
+      within(screen.getByRole('region', { name: 'Pick your clubs' })).getByRole('button', { name: 'Skip' }),
+    );
+    expect(await screen.findByText('Setup done. Follow a club any time in Settings.')).toBeTruthy();
+  });
+
+  it('labels the next eligible fixture when the live view is quiet', async () => {
+    const base = structuredClone(mockSnapshot);
+    await load({
+      ...base,
+      matches: base.matches.filter((match) => match.status === 'scheduled'),
+      updatedAt: '2026-10-29T12:00:00Z',
+    });
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Live' }));
+    expect(screen.getByText(/^Next: /).textContent).toContain('v');
+    expect(screen.getByText(/^Next: /).textContent?.length).toBeGreaterThan(10);
+  });
+
+  it('says where postponed and cancelled fixtures are listed when Upcoming is empty', async () => {
+    const base = structuredClone(mockSnapshot);
+    await load({
+      ...base,
+      matches: base.matches.filter((match) => match.status === 'postponed' || match.status === 'cancelled'),
+    });
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Upcoming' }));
+    expect(screen.getByText(/scheduled in the next 14 days/).textContent).toContain(
+      'Postponed and cancelled fixtures are listed under All.',
+    );
   });
 });

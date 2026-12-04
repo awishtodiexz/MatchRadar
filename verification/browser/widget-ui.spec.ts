@@ -64,7 +64,7 @@ test('every in-progress card keeps its alert button visible inside the minimum v
   }
 });
 
-test('finished scores use the space freed by the alert control', async ({ page }) => {
+test('finished scores stay aligned with live scores when the alert control is absent', async ({ page }) => {
   await open(page);
   const rows = await page.evaluate(() =>
     ['demo-1', 'demo-5', 'demo-3'].map((id) => {
@@ -82,8 +82,8 @@ test('finished scores use the space freed by the alert control', async ({ page }
   expect(rows.map((row) => row.hasBell)).toEqual([true, false, true]);
   const [live, finished, scheduled] = rows;
   expect(live.openRight).toBeCloseTo(scheduled.openRight!, 0);
-  expect(finished.openRight).toBeGreaterThan(live.openRight!);
-  expect(finished.scoreRight).toBeGreaterThan(live.scoreRight!);
+  expect(finished.openRight).toBeCloseTo(live.openRight!, 0);
+  expect(finished.scoreRight).toBeCloseTo(live.scoreRight!, 0);
 });
 
 test('fixture tab positions stay fixed when counts gain digits', async ({ page }) => {

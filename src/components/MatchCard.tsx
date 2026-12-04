@@ -30,6 +30,16 @@ const alertsClosed = (match: Match) => match.status === 'fulltime' || match.stat
 
 const SAVED_TOOLTIP =
   'Saved score — kept from the last confirmed update because the live feed could not confirm a newer one.';
+const SCORE_CUE_MS = 620;
+const COPY_NOTE_MS = 6000;
+const closedStatusWord = (status: Match['status']) =>
+  status === 'suspended'
+    ? 'Suspended'
+    : status === 'postponed'
+      ? 'Postponed'
+      : status === 'cancelled'
+        ? 'Cancelled'
+        : null;
 
 function teamAlertsEnabled(settings: Settings, match: Match) {
   const followed = settings.favorites.includes(match.home.id) || settings.favorites.includes(match.away.id);
@@ -75,7 +85,7 @@ const MatchTeams = memo(function MatchTeams({
           className={'team-line' + (team.id === winner ? ' is-winner' : '') + (team.id === loser ? ' is-beaten' : '')}
           key={team.id}
         >
-          <Badge team={team} />
+          <Badge team={team} decorative={false} />
           <span className="team-name" title={team.name}>
             {team.name}
           </span>
@@ -127,6 +137,16 @@ export function ScheduledKickoffTime({
   );
 }
 
+function ScoreMark({ down }: { down: boolean }) {
+  return (
+    <span className={'score-mark' + (down ? ' is-down' : '')} aria-hidden="true">
+      <svg width="5" height="5" viewBox="0 0 6 6" focusable="false">
+        <path d={down ? 'M0 0h6L3 6z' : 'M3 0l3 6H0z'} />
+      </svg>
+    </span>
+  );
+}
+
 export const MatchCard = memo(function MatchCard({
   match,
   settings,
@@ -143,13 +163,17 @@ export const MatchCard = memo(function MatchCard({
   onWatch?: (match: Match) => void;
   showCompetition?: boolean;
   now?: Date;
-  scoreChange?: { home: boolean; away: boolean };
+  scoreChange?: { home: boolean; away: boolean; seq?: number; homeDelta?: number; awayDelta?: number };
   showClock?: boolean;
 }) {
   const detailId = useId();
   const openButton = useRef<HTMLButtonElement>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; returnTo: 'open' | 'more' } | null>(null);
+  const [note, setNote] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
+  const noteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [cueSeq, setCueSeq] = useState<number | null>(null);
+  const cue = useRef({ timer: null as ReturnType<typeof setTimeout> | null });
   const scheduled = match.status === 'scheduled';
   const live = isLive(match);
   const liveClass = live && !match.scoreStale ? ' is-live' : '';
@@ -157,21 +181,30 @@ export const MatchCard = memo(function MatchCard({
   const awayFavorite = settings.favorites.includes(match.away.id);
   const kickoffTime = scheduled ? timeLabel(match.kickoff) : '';
   const awaitingUpdate = scheduled && awaitingKickoffUpdate(match.kickoff, now);
+  const homeDelta = scoreChange ? (scoreChange.homeDelta ?? (scoreChange.home ? 1 : 0)) : 0;
+  const awayDelta = scoreChange ? (scoreChange.awayDelta ?? (scoreChange.away ? 1 : 0)) : 0;
+  const rising = homeDelta + awayDelta > 0;
   const shootout = shootoutResult(match);
   const tieContext = [match.leg, match.aggregate && `Agg ${match.aggregate}`].filter(Boolean).join(' · ');
+  const detailText = match.detail?.trim();
+  const specificDetail = detailText && detailText.toLowerCase() !== match.status ? detailText : null;
+  const closedWord = closedStatusWord(match.status);
+  const stateWord = live
+    ? match.status === 'halftime'
+      ? 'half-time'
+      : clockText(match.detail || 'live')
+    : (specificDetail ?? closedWord ?? (match.detail || match.status));
   const cardDetail =
     (scheduled
       ? `Kick-off ${kickoffTime}${awaitingUpdate ? ', awaiting match update' : ''}`
-      : `${match.homeScore ?? '–'} to ${match.awayScore ?? '–'}, ${live ? (match.status === 'halftime' ? 'half-time' : clockText(match.detail || 'live')) : match.detail || match.status}${match.scoreStale ? ' (saved)' : ''}`) +
+      : `${match.homeScore ?? '–'} to ${match.awayScore ?? '–'}, ${stateWord}${match.scoreStale ? ' (saved)' : ''}`) +
     (showCompetition ? `, ${match.league === 'championsLeague' ? 'Champions League' : 'Premier League'}` : '') +
     (tieContext ? `, ${tieContext}` : '') +
     (shootout ? `, ${shootout.outcome}` : '') +
-    (scoreChange ? ', score just changed' : '');
+    (scoreChange ? (homeDelta + awayDelta > 0 ? ', score just changed' : ', score corrected') : '');
   const winner = resultWinner(match);
   const winnerId = winner === 'home' ? match.home.id : winner === 'away' ? match.away.id : null;
   const loser = winner ? match[winner === 'home' ? 'away' : 'home'].id : null;
-  const detailText = match.detail?.trim();
-  const specificDetail = detailText && detailText.toLowerCase() !== match.status ? detailText : null;
   const compactStatus =
     specificDetail ??
     (match.status === 'suspended'
@@ -181,6 +214,40 @@ export const MatchCard = memo(function MatchCard({
         : match.status === 'cancelled'
           ? 'CANC'
           : match.detail || match.status);
+  const seenChange = useRef<number | null>(scoreChange?.seq ?? null);
+  useEffect(() => {
+    const seq = scoreChange?.seq ?? null;
+    if (seq == null || seenChange.current === seq) return;
+    seenChange.current = seq;
+    if (homeDelta + awayDelta <= 0) return;
+    if (settings.reducedMotion || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    setCueSeq(seq);
+    if (cue.current.timer) clearTimeout(cue.current.timer);
+    cue.current.timer = setTimeout(() => setCueSeq(null), SCORE_CUE_MS);
+  }, [match.id, scoreChange?.seq, homeDelta, awayDelta, settings.reducedMotion]);
+  useEffect(
+    () => () => {
+      if (cue.current.timer) clearTimeout(cue.current.timer);
+      if (noteTimer.current) clearTimeout(noteTimer.current);
+    },
+    [],
+  );
+  const copyMatch = async () => {
+    const label = scheduled ? 'Fixture' : 'Score';
+    const failed = {
+      tone: 'error' as const,
+      text: `${label} not copied — clipboard unavailable. Copy it from match details.`,
+    };
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('clipboard unavailable');
+      await navigator.clipboard.writeText(scoreLine(match));
+      setNote({ tone: 'ok', text: `${label} copied.` });
+    } catch {
+      setNote(failed);
+    }
+    if (noteTimer.current) clearTimeout(noteTimer.current);
+    noteTimer.current = setTimeout(() => setNote(null), COPY_NOTE_MS);
+  };
   const openMenu = (event: ReactMouseEvent) => {
     event.preventDefault();
     const card = openButton.current?.getBoundingClientRect();
@@ -215,7 +282,11 @@ export const MatchCard = memo(function MatchCard({
         className="match-open"
         onClick={open}
         aria-describedby={detailId}
-        title={scoreChange ? 'Score just changed · view match details' : 'View match details'}
+        title={
+          scoreChange
+            ? `${rising ? 'Score just changed' : 'Score just corrected'} · view match details`
+            : 'View match details'
+        }
       >
         <span className="sr-only">Match details: </span>
         {(showClock || !scheduled) && (
@@ -235,7 +306,7 @@ export const MatchCard = memo(function MatchCard({
               />
             ) : (
               <>
-                <span>
+                <span title={specificDetail ? undefined : (closedWord ?? undefined)}>
                   {live
                     ? match.status === 'halftime'
                       ? 'HT'
@@ -244,11 +315,7 @@ export const MatchCard = memo(function MatchCard({
                       ? resultLabel(match)
                       : compactStatus}
                 </span>
-                {shootout && (
-                  <small title={shootout.outcome} aria-hidden="true">
-                    {shootout.tally}
-                  </small>
-                )}
+                {shootout && <small title={shootout.outcome}>{shootout.tally}</small>}
                 {match.scoreStale && (
                   <small className="saved-tag" title={SAVED_TOOLTIP}>
                     Saved
@@ -274,22 +341,36 @@ export const MatchCard = memo(function MatchCard({
           {!scheduled && (
             <span className="scores">
               <strong
+                key={`home-${cueSeq ?? 'static'}`}
                 className={
-                  [match.home.id === loser && 'is-beaten', scoreChange?.home && 'just-changed']
+                  [
+                    match.home.id === loser && 'is-beaten',
+                    scoreChange?.home && 'just-changed',
+                    cueSeq != null && scoreChange?.home && rising && 'score-cue',
+                  ]
                     .filter(Boolean)
                     .join(' ') || undefined
                 }
+                data-score-cue={cueSeq != null && scoreChange?.home && rising ? cueSeq : undefined}
               >
                 {match.homeScore ?? '–'}
+                {scoreChange?.home && <ScoreMark down={homeDelta < 0} />}
               </strong>
               <strong
+                key={`away-${cueSeq ?? 'static'}`}
                 className={
-                  [match.away.id === loser && 'is-beaten', scoreChange?.away && 'just-changed']
+                  [
+                    match.away.id === loser && 'is-beaten',
+                    scoreChange?.away && 'just-changed',
+                    cueSeq != null && scoreChange?.away && rising && 'score-cue',
+                  ]
                     .filter(Boolean)
                     .join(' ') || undefined
                 }
+                data-score-cue={cueSeq != null && scoreChange?.away && rising ? cueSeq : undefined}
               >
                 {match.awayScore ?? '–'}
+                {scoreChange?.away && <ScoreMark down={awayDelta < 0} />}
               </strong>
             </span>
           )}
@@ -313,12 +394,16 @@ export const MatchCard = memo(function MatchCard({
         </button>
         {!alertsClosed(match) && <MatchAlertsButton match={match} settings={settings} list />}
       </div>
+      <span className="match-note" role="status" aria-live="polite" data-tone={note?.tone}>
+        {note?.text}
+      </span>
       {menu && (
         <CardMenu
           match={match}
           settings={settings}
           at={menu}
           onOpen={open}
+          onCopy={() => void copyMatch()}
           onWatch={onWatch ? () => onWatch(match) : undefined}
           close={(refocus) => {
             const target = menu.returnTo;
@@ -342,6 +427,7 @@ function CardMenu({
   settings,
   at,
   onOpen,
+  onCopy,
   onWatch,
   close,
 }: {
@@ -349,6 +435,7 @@ function CardMenu({
   settings: Settings;
   at: { x: number; y: number };
   onOpen: () => void;
+  onCopy: () => void;
   onWatch?: () => void;
   close: (refocus: boolean) => void;
 }) {
@@ -411,11 +498,7 @@ function CardMenu({
     {
       label: match.status === 'scheduled' ? 'Copy fixture' : 'Copy score',
       icon: <ClipboardCopy size={14} />,
-      action: () => {
-        void navigator.clipboard
-          ?.writeText(scoreLine(match))
-          .catch(() => useApp.setState({ error: 'Could not copy to the clipboard.' }));
-      },
+      action: onCopy,
     },
   ];
   return (
@@ -631,6 +714,7 @@ export function MatchAlertsButton({
             {match.home.name} vs {match.away.name}
           </p>
           {match.status === 'postponed' && <p className="field-note">Postponed — alerts resume if rescheduled.</p>}
+          {match.scoreStale && <p className="field-note">Alerts pause while the score is unconfirmed.</p>}
           <div className="alert-options">
             <div className="alert-option">
               <button
@@ -654,7 +738,11 @@ export function MatchAlertsButton({
               >
                 <strong id={`${menuId}-on`}>On</strong>
               </button>
-              <small id={`${menuId}-on-description`}>Reminder, kick-off and goals for this game.</small>
+              <small id={`${menuId}-on-description`}>
+                {settings.fullTime
+                  ? 'This match only: reminders, kick-off, goals and full-time — even for unfollowed clubs.'
+                  : 'This match only: reminders, kick-off and goals — even for unfollowed clubs. Full-time is off in Settings.'}
+              </small>
             </div>
             <div className="alert-option">
               <button
@@ -666,7 +754,7 @@ export function MatchAlertsButton({
               >
                 <strong id={`${menuId}-muted`}>Muted</strong>
               </button>
-              <small id={`${menuId}-muted-description`}>No alerts for this match.</small>
+              <small id={`${menuId}-muted-description`}>No alerts, even for a followed club.</small>
             </div>
           </div>
           {feedback && (

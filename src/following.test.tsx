@@ -41,8 +41,8 @@ describe('unified club following', () => {
     expect(screen.getByRole('heading', { name: /Followed clubs/ })).toBeTruthy();
     expect(screen.getByRole('heading', { name: /Premier League/ })).toBeTruthy();
     expect(screen.getByRole('heading', { name: /Champions League/ })).toBeTruthy();
-    // Champions League clubs are immediately visible without hiding behind an accordion.
-    expect(screen.getByRole('button', { name: 'Real Madrid' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Real Madrid' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Show all .* Champions League clubs/ }));
     expect(screen.getAllByRole('button', { name: 'Arsenal' })).toHaveLength(1);
 
     fireEvent.click(screen.getByRole('button', { name: 'Real Madrid' }));

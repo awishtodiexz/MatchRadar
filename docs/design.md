@@ -2,8 +2,8 @@
 name: MatchRadar
 description: Compact live football-results companion
 colors: {ground: "#111317", surface: "#161920", raised: "#1c2029", text: "#f3f4f6", muted: "#9ca3af", live: "#22c55e", warning: "#f59e0b", danger: "#f87171", paper: "#ffffff", paperSubtle: "#f4f5f7", ink: "#111827", emerald: "#137336"}
-typography: {scoreboard: {fontFamily: "Bahnschrift", fontSize: "22px", fontWeight: 700}, body: {fontFamily: "Segoe UI Variable Text", fontSize: "12px"}, label: {fontFamily: "Segoe UI Variable Text", fontSize: "12px", fontWeight: 600}}
-rounded: {control: "8px", panel: "10px", shell: "12px", pill: "999px"}
+typography: {scoreboard: {fontFamily: "Bahnschrift", fontSize: "21px", fontWeight: 700}, body: {fontFamily: "Segoe UI Variable Text", fontSize: "12px"}, label: {fontFamily: "Segoe UI Variable Text", fontSize: "12px", fontWeight: 600}}
+rounded: {control: "8px", panel: "10px", shell: "8px", pill: "999px"}
 spacing: {unit: "4px", gutter: "14px"}
 components: {icon-button: {textColor: "{colors.muted}", rounded: "6px", size: "30px"}, tab-active: {textColor: "{colors.live}", typography: "{typography.label}"}}
 ---
@@ -12,9 +12,8 @@ components: {icon-button: {textColor: "{colors.muted}", rounded: "6px", size: "3
 
 <!-- impeccable:design-map -->
 Colors: dark ground #111317, surface #161920, live #22c55e; light paper #ffffff, subtle #f4f5f7, ink #111827, accent #137336
-Fonts: Segoe UI Variable Text (UI, tabs, labels, body); Bahnschrift (scoreboard numerals)
-Spacing/radius: 4px unit, 14px gutter; 8px control, 10px panel, 12px shell, 999px pills
-Full: .impeccable/design-full.md (read a section when you need its detail)
+Fonts: Segoe UI Variable Text (UI, tabs, labels, body); Bahnschrift (scoreboard numerals, 21px standard and 23px live, rising to 22px and 25px at window widths of 520px and above)
+Spacing/radius: 4px unit, 14px gutter; 8px control, 10px panel, 8px shell, 999px pills
 
 ## CSS ownership
 

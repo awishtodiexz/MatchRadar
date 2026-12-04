@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
 import { installBridge } from './bridge';
 import { mockSnapshot } from '../../src/test-fixtures/fixtures';
 
@@ -117,6 +118,7 @@ for (const details of ['pending', 'error'] as const) {
     else {
       await expect(page.getByText(/Match details unavailable/)).toBeVisible();
       await expect(page.getByRole('button', { name: 'Retry details' })).toBeVisible();
+      await expect(page.getByRole('region', { name: 'Attacking pressure' })).toHaveCount(0);
       await expect(page.getByText('Match information is unavailable right now.')).toHaveCount(0);
     }
     await page.getByRole('button', { name: /^Match alerts: / }).click();
@@ -129,6 +131,16 @@ for (const details of ['pending', 'error'] as const) {
     await expect(page.getByRole('button', { name: /Match details:.*Arsenal.*Chelsea/ })).toBeFocused();
   });
 }
+
+test('retrying the first Match Centre load restores the match data', async ({ page }) => {
+  await openApp(page, { failures: { details: 1 } });
+  await page.getByRole('button', { name: /Match details:.*Arsenal.*Chelsea/ }).click();
+  await expect(page.getByText(/Match details unavailable/)).toBeVisible();
+  await page.getByRole('button', { name: 'Retry details' }).click();
+  await expect(page.getByText(/Match details unavailable/)).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Stats', exact: true }).click();
+  await expect(page.getByRole('table', { name: 'Team statistics' })).toBeVisible();
+});
 
 test('cached score failures retain cards and expose retry', async ({ page }) => {
   const snapshot = structuredClone(mockSnapshot);
@@ -143,4 +155,82 @@ test('cached score failures retain cards and expose retry', async ({ page }) => 
   await expect(page.getByText('Partial update · some data may be stale')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Retry', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: /Match details:.*Arsenal.*Chelsea/ })).toBeVisible();
+});
+
+for (const [width, height] of [
+  [320, 460],
+  [390, 700],
+] as const) {
+  test(`each row is named by its own visible text at ${width}`, async ({ page }, info) => {
+    await page.setViewportSize({ width, height });
+    await openApp(page);
+    const live = page.locator('[data-match-id="demo-1"] .match-open');
+    await expect(live).toHaveAccessibleName(/^Match details: 67′ (ARS )?Arsenal (CHE )?Chelsea 2 1$/);
+    await expect(live).toHaveAccessibleDescription(/2 to 1, 67′/);
+    const suspended = page.locator('[data-match-id="demo-11"]');
+    const row = suspended.getByRole('button', { name: /^Match details:/ });
+    await expect(suspended.locator('.fixture-time')).toContainText('SUSP');
+    await expect(suspended.locator('.fixture-time span').first()).toHaveAttribute('title', 'Suspended');
+    await expect(row).toHaveAccessibleName(/SUSP (TOT )?Tottenham Hotspur (EVE )?Everton/);
+    await expect(row).toHaveAccessibleDescription(/Suspended/);
+    const audit = await new AxeBuilder({ page })
+      .include('.match-list')
+      .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'])
+      .analyze();
+    expect(audit.violations.map((rule) => rule.id)).toEqual([]);
+    const mismatch = await new AxeBuilder({ page }).withRules(['label-content-name-mismatch']).analyze();
+    expect(mismatch.violations).toEqual([]);
+    await page.screenshot({ path: info.outputPath(`rows-${width}.png`), animations: 'disabled' });
+  });
+}
+
+test('copying the score confirms it in the row after the menu closes', async ({ page }, info) => {
+  await openApp(page);
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  const more = page.getByRole('button', { name: /More actions: Arsenal versus Chelsea/ });
+  await more.click();
+  await page.getByRole('menuitem', { name: 'Copy score' }).click();
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  const note = page.locator('[data-match-id="demo-1"] .match-note');
+  await expect(note).toHaveText('Score copied.');
+  await expect(note).toHaveAttribute('role', 'status');
+  await expect(note).toHaveAttribute('aria-live', 'polite');
+  await expect(note).toBeVisible();
+  expect(
+    await note.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      const row = (element.closest('.match-card') as HTMLElement).getBoundingClientRect();
+      return box.width > 0 && box.height > 0 && box.top >= row.top - 0.5 && box.bottom <= row.bottom + 0.5;
+    }),
+  ).toBe(true);
+  await expect(more).toBeFocused();
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('Arsenal 2–1 Chelsea');
+  await page.screenshot({ path: info.outputPath('copy-confirmed.png'), animations: 'disabled' });
+});
+
+test('alert override copy states what native delivery does with the override', async ({ page }) => {
+  await openApp(page);
+  await page.getByRole('button', { name: /Match alerts: Arsenal versus Chelsea/ }).click();
+  const menu = page.getByRole('dialog', { name: 'Match alerts' });
+  await expect(menu.getByRole('button', { name: 'On', exact: true })).toHaveAccessibleDescription(
+    'This match only: reminders, kick-off and goals — even for unfollowed clubs. Full-time is off in Settings.',
+  );
+  await expect(menu.getByRole('button', { name: 'Muted', exact: true })).toHaveAccessibleDescription(
+    'No alerts, even for a followed club.',
+  );
+  await expect(menu.getByRole('button', { name: 'Team default', exact: true })).toHaveAccessibleDescription(
+    'Active (15m reminder, kick-off) via Arsenal & Chelsea · No goal alerts',
+  );
+});
+
+test('a missing clipboard names the problem and leaves the control focused', async ({ page }) => {
+  await openApp(page);
+  await page.evaluate(() => Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true }));
+  const more = page.getByRole('button', { name: /More actions: Arsenal versus Chelsea/ });
+  await more.click();
+  await page.getByRole('menuitem', { name: 'Copy score' }).click();
+  const note = page.locator('[data-match-id="demo-1"] .match-note');
+  await expect(note).toHaveText(/clipboard unavailable/);
+  await expect(note).toHaveAttribute('data-tone', 'error');
+  await expect(more).toBeFocused();
 });

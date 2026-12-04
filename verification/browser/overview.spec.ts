@@ -239,3 +239,151 @@ test('a completed match only shows form played before its kickoff', async ({ pag
   await expect(page.locator('.form-row')).toContainText('Earlier club');
   await expect(page.locator('.form-row .form-pills button')).toHaveCount(1);
 });
+
+async function textContrast(page: import('@playwright/test').Page, selector: string) {
+  return page.evaluate((target) => {
+    type Rgba = { r: number; g: number; b: number; a: number };
+    const parse = (value: string): Rgba | null => {
+      const match = /rgba?\(([^)]+)\)/.exec(value);
+      if (!match) return null;
+      const parts = match[1].split(/[,/]/).map((part) => Number.parseFloat(part.trim()));
+      return { r: parts[0], g: parts[1], b: parts[2], a: parts.length > 3 ? parts[3] : 1 };
+    };
+    const luminance = ({ r, g, b }: Rgba) => {
+      const channels = [r, g, b].map((value) => {
+        const channel = value / 255;
+        return channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+    };
+    const element = document.querySelector(target);
+    if (!element) return null;
+    const stack: Rgba[] = [];
+    for (let node: Element | null = element; node; node = node.parentElement) {
+      const background = parse(getComputedStyle(node).backgroundColor);
+      if (background && background.a > 0) {
+        stack.push(background);
+        if (background.a >= 1) break;
+      }
+    }
+    let base: Rgba = { r: 0, g: 0, b: 0, a: 1 };
+    for (let index = stack.length - 1; index >= 0; index -= 1) {
+      const layer = stack[index];
+      base = {
+        r: layer.r * layer.a + base.r * (1 - layer.a),
+        g: layer.g * layer.a + base.g * (1 - layer.a),
+        b: layer.b * layer.a + base.b * (1 - layer.a),
+        a: 1,
+      };
+    }
+    const foreground = parse(getComputedStyle(element).color)!;
+    const [lighter, darker] = [luminance(foreground), luminance(base)].sort((a, b) => b - a);
+    return { ratio: (lighter + 0.05) / (darker + 0.05), color: getComputedStyle(element).color };
+  }, selector);
+}
+
+const awayGoalLive: Match = {
+  ...match,
+  id: 'away-goal-live',
+  status: 'live',
+  detail: "67'",
+  homeScore: 0,
+  awayScore: 2,
+};
+const awayGoalSummary: MatchSummary = {
+  ...summary,
+  matchId: awayGoalLive.id,
+  events: [
+    {
+      id: 'away-1',
+      minute: "30'",
+      period: 1,
+      seconds: 1800,
+      kind: 'goal',
+      text: 'Goal! Everton 0, Coventry City 1. Scorer (Coventry City) right footed shot.',
+      teamId: awayGoalLive.away.id,
+      participants: ['Scorer'],
+    },
+    {
+      id: 'away-2',
+      minute: "55'",
+      period: 2,
+      seconds: 3300,
+      kind: 'goal',
+      text: 'Goal! Everton 0, Coventry City 2. Second scorer (Coventry City) header.',
+      teamId: awayGoalLive.away.id,
+      participants: ['Second scorer'],
+    },
+  ],
+};
+
+for (const theme of ['dark', 'light'] as const)
+  test(`an away goal row keeps readable contrast in the ${theme} theme`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 760 });
+    await page.route('https://**/*', (route) => route.abort());
+    await installBridge(page, {
+      snapshot: { ...mockSnapshot, settings: { ...mockSnapshot.settings, theme }, matches: [awayGoalLive] },
+      summary: awayGoalSummary,
+    });
+    await page.goto('/');
+    await page.getByRole('button', { name: /Match details:.*Everton.*Coventry City/ }).click();
+    await expect(page.locator('.ov-timeline-event.goal.is-away').first()).toBeVisible();
+    const chip = await textContrast(page, '.ov-timeline-event.goal.is-away .ov-event-team');
+    expect(chip).not.toBeNull();
+    expect(chip!.ratio).toBeGreaterThanOrEqual(4.5);
+    await page.screenshot({ path: test.info().outputPath(`away-goal-row-${theme}.png`), animations: 'disabled' });
+  });
+
+test('a live summary stops the pressure chart at the clock and labels the unplayed time', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 760 });
+  await page.route('https://**/*', (route) => route.abort());
+  await installBridge(page, {
+    snapshot: { ...mockSnapshot, matches: [awayGoalLive] },
+    summary: awayGoalSummary,
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: /Match details:.*Everton.*Coventry City/ }).click();
+  const card = page.locator('.pressure-card');
+  await expect(card).toBeVisible();
+  await expect(card.locator('.pressure-bin')).toHaveCount(9);
+  await expect(card.locator('.pressure-caption')).toContainText("Chart covers 0'–67'");
+  const unplayed = card.locator('.pressure-unplayed');
+  await expect(unplayed).toBeVisible();
+  const geometry = await card.evaluate((element) => {
+    const strip = element.querySelector('.pressure-strip')!.getBoundingClientRect();
+    const mask = element.querySelector('.pressure-unplayed')!.getBoundingClientRect();
+    const bars = [...element.querySelectorAll('.pressure-bin')].map((bin) => bin.getBoundingClientRect());
+    return {
+      startsAt: mask.left - strip.left,
+      width: mask.width,
+      stripWidth: strip.width,
+      lastBarRight: Math.max(...bars.map((bar) => bar.right)) - strip.left,
+      unplayedLabels: [...element.querySelectorAll('.pressure-axis .is-unplayed')].map((label) => label.textContent),
+    };
+  });
+  expect(geometry.width / geometry.stripWidth).toBeCloseTo(3 / 12, 2);
+  expect(geometry.startsAt / geometry.stripWidth).toBeCloseTo(9 / 12, 2);
+  expect(geometry.lastBarRight).toBeLessThanOrEqual(geometry.startsAt + 1);
+  expect(geometry.unplayedLabels).toEqual(["75'", "90+'"]);
+  await card.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: test.info().outputPath('pressure-live-cutoff.png'), animations: 'disabled' });
+  await page.setViewportSize({ width: 320, height: 460 });
+  await card.scrollIntoViewIfNeeded();
+  expect(await page.locator('.detail-body').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await expect(card.locator('.pressure-bin')).toHaveCount(9);
+  await expect(card.locator('.pressure-caption')).toContainText("Chart covers 0'–67'");
+  await page.screenshot({ path: test.info().outputPath('pressure-live-cutoff-320.png'), animations: 'disabled' });
+});
+
+test('a thin live summary says there is no pressure to plot yet', async ({ page }) => {
+  await page.route('https://**/*', (route) => route.abort());
+  await installBridge(page, {
+    snapshot: { ...mockSnapshot, matches: [{ ...awayGoalLive, id: 'thin', status: 'suspended', detail: 'Suspended' }] },
+    summary: { ...awayGoalSummary, matchId: 'thin', events: [] },
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: /Match details:.*Everton.*Coventry City/ }).click();
+  const card = page.getByRole('region', { name: 'Attacking pressure' });
+  await expect(card).toContainText('No pressure events in the available match data.');
+  await expect(card.locator('.pressure-strip')).toHaveCount(0);
+});

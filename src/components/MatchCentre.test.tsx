@@ -141,7 +141,7 @@ it('shows a supplied venue and clear pre-match copy without empty tabs', () => {
   state.data = { ...old, venue: 'Villa Park', events: [], statistics: [], players: [] };
   render(<MatchCentreView match={{ ...mockSnapshot.matches[0], status: 'scheduled' }} summary={state} />);
   expect(screen.getByText('Villa Park')).toBeTruthy();
-  expect(screen.getByText('Lineups typically appear ~1 hour before kick-off.')).toBeTruthy();
+  expect(screen.getByText('Lineups usually appear about an hour before kick-off.')).toBeTruthy();
   expect(screen.getByRole('tab', { name: 'Commentary' })).toBeTruthy();
   state.data = old;
 });
@@ -535,8 +535,8 @@ it('says unannounced pre-match lineups appear before kick-off, not only after ki
   state.data = { ...old, players: [] };
   render(<MatchCentreView match={{ ...mockSnapshot.matches[0], status: 'scheduled' }} summary={state} />);
   const lineups = screen.getByRole('tab', { name: 'Lineups' });
-  expect(lineups.getAttribute('aria-description')).toBe('Available about 1 hour before kick-off');
-  expect(lineups.getAttribute('title')).toBe('Available about 1 hour before kick-off');
+  expect(lineups.getAttribute('aria-description')).toBe('Lineups usually appear about an hour before kick-off.');
+  expect(lineups.getAttribute('title')).toBe('Lineups usually appear about an hour before kick-off.');
   state.data = old;
 });
 

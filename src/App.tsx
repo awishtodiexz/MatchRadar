@@ -19,7 +19,9 @@ import {
   competitionName,
   competitionSlug,
   competitionStatus,
+  failureDetail,
   rateLimitedUntil,
+  resultsFailureDetail,
   resultsStatus,
   updateStatus,
 } from './freshness';
@@ -34,7 +36,7 @@ import { liveEmptyState } from './emptyState';
 import type { MatchView } from './matchViews';
 import type { Competition, Match, Team } from './types';
 import { dateLabel, matchButtonId, relativeAge, relativeDay, setPreferredTimeFormat, timeLabel } from './presentation';
-import { useNow } from './countdown';
+import { countdownLabel, useNow } from './countdown';
 import { SCORE_CHANGE_MS, trackScores } from './scoreTracking';
 import type { ScoreTracking } from './scoreTracking';
 import { MatchCard, ScheduledKickoffTime } from './components/MatchCard';
@@ -47,7 +49,7 @@ import { StandingsTable } from './components/StandingsTable';
 import { OnboardingCard } from './components/OnboardingCard';
 import { tickerMatches } from './ticker';
 import { clubMatchesSearch, searchText } from './teams';
-import { setNativeVisible } from './windowVisibility';
+import { isAppVisible, setNativeVisible } from './windowVisibility';
 import type { MatchDetailsHandle } from './components/MatchDetails';
 import type { MatchMemory } from './matchMemory';
 import './matches-list.css';
@@ -71,12 +73,24 @@ const stepLabel = (match: Match) =>
   match.status === 'scheduled'
     ? `${match.home.name} v ${match.away.name}, ${timeLabel(match.kickoff)}`
     : `${match.home.name} ${match.homeScore ?? '–'}–${match.awayScore ?? '–'} ${match.away.name}`;
+const nameList = (names: string[]) =>
+  names.length <= 1
+    ? (names[0] ?? '')
+    : names.length === 2
+      ? `${names[0]} and ${names[1]}`
+      : names.length === 3
+        ? `${names[0]}, ${names[1]} and ${names[2]}`
+        : `${names[0]}, ${names[1]} and ${names.length - 2} more`;
 
 export default function App() {
-  const { snapshot, loading, load, refresh, save, error, opacityPreview } = useApp();
+  const { snapshot, loading, load, refresh, save, error, refreshFailed, opacityPreview } = useApp();
   const [view, setView] = useState<'home' | 'settings' | 'detail'>('home');
   const [shortcutUnavailable, setShortcutUnavailable] = useState(false);
   const [savingOnboarding, setSavingOnboarding] = useState(false);
+  const [onboardingSaved, setOnboardingSaved] = useState<string[] | null>(null);
+  const onboardingSavedRef = useRef<HTMLDivElement>(null);
+  const lastScoreSequence = useRef(0);
+  const [scoreAnnouncement, setScoreAnnouncement] = useState('');
   const [themeHint] = useState<'dark' | 'light'>(() => {
     try {
       const theme = localStorage.getItem('matchradar.theme');
@@ -185,6 +199,12 @@ export default function App() {
     return mergeResults(results, competitionMatches);
   }, [recent.data.matches, competitionMatches, competitionView]);
   const listError = historyView ? viewResults.error : viewStatus.error;
+  const listFailureDetail =
+    listError && (historyView || viewStatus.partial)
+      ? historyView
+        ? resultsFailureDetail(recent.data, competitionView)
+        : failureDetail(snapshot, competitionView)
+      : null;
   const detailMatch = selected
     ? (mergeResults([selected], mergeResults(recent.data.matches, allMatches ?? [])).find(
         (m) => m.id === selected.id,
@@ -228,6 +248,16 @@ export default function App() {
   };
   const rememberHome = useCallback(() => {
     homeScroll.current = root.current?.querySelector('.match-list')?.scrollTop ?? 0;
+  }, []);
+  const attachList = useCallback((node: HTMLDivElement | null) => {
+    if (!node) return;
+    const target = homeScroll.current;
+    node.scrollTop = target;
+    if (target > 0 && node.scrollTop !== target) {
+      requestAnimationFrame(() => {
+        if (node.isConnected) node.scrollTop = target;
+      });
+    }
   }, []);
   const watchInTicker = useCallback(
     async (match: Match) => {
@@ -411,10 +441,6 @@ export default function App() {
     }
     if (previousView.current === view && !leftTicker) return;
     previousView.current = view;
-    if (view === 'home') {
-      const list = root.current?.querySelector('.match-list');
-      if (list) list.scrollTop = homeScroll.current;
-    }
     if (tickerExitFocus.current) {
       const plan = tickerExitFocus.current;
       plan.attempts += 1;
@@ -428,9 +454,12 @@ export default function App() {
       return;
     }
     if (view === 'home') {
-      (document.getElementById(restoreFocus.current) ?? document.getElementById('settings-control'))?.focus({
-        preventScroll: true,
-      });
+      (
+        document.getElementById(restoreFocus.current) ??
+        root.current?.querySelector<HTMLElement>('.match-list .match-open') ??
+        root.current?.querySelector<HTMLElement>('.fixture-tabs button[aria-pressed="true"]') ??
+        document.getElementById('settings-control')
+      )?.focus({ preventScroll: true });
     } else root.current?.querySelector<HTMLElement>('[data-view-heading]')?.focus();
   }, [ticker, view]);
   useEffect(() => {
@@ -487,6 +516,32 @@ export default function App() {
   );
   const viewMatches = byView[matchView];
   const matches = viewMatches;
+  useEffect(() => {
+    const visible = new Map<string, Match>();
+    if (ticker) {
+      if (tickerMatch) visible.set(tickerMatch.id, tickerMatch);
+    } else if (view === 'home' && !tableView) {
+      for (const match of matches) visible.set(match.id, match);
+    } else if (view === 'detail' && detailMatch) {
+      visible.set(detailMatch.id, detailMatch);
+    }
+    const announceable = isAppVisible();
+    const announcements: string[] = [];
+    const previousSequence = lastScoreSequence.current;
+    for (const [id, change] of Object.entries(scoreChanges)) {
+      if (change.seq <= previousSequence) continue;
+      lastScoreSequence.current = Math.max(lastScoreSequence.current, change.seq);
+      const match = visible.get(id);
+      if (!announceable || !match || match.scoreStale) continue;
+      if (match.homeScore == null || match.awayScore == null) continue;
+      const minute = isLive(match) && match.detail ? `, ${match.detail}` : '';
+      const correction = change.homeDelta < 0 || change.awayDelta < 0 ? 'Score corrected. ' : '';
+      announcements.push(
+        `${correction}${match.home.name} ${match.homeScore}–${match.awayScore} ${match.away.name}${minute}`,
+      );
+    }
+    if (announcements.length) setScoreAnnouncement(announcements.join('. '));
+  }, [scoreChanges, matches, ticker, tickerMatch, view, detailMatch, tableView]);
   const groups = useMemo(() => {
     const byLeague =
       competitionView === 'both' && new Set(matches.map((match) => match.league ?? 'premierLeague')).size > 1;
@@ -536,7 +591,7 @@ export default function App() {
         name === 'All'
           ? `Last 14 days to next ${windowDays} days`
           : name === 'Upcoming'
-            ? `Next ${windowDays} days`
+            ? `Next ${windowDays} days · scheduled only`
             : name === 'Results'
               ? 'Last 14 days'
               : 'In progress';
@@ -571,6 +626,9 @@ export default function App() {
     !(matchView === 'Live' && (liveChecking || liveStatusUnavailable));
   const followingEmpty = !!settings?.followedOnly && viewEmpty && !searchEmpty;
   const upcomingEmpty = matchView === 'Upcoming' && viewEmpty && !searchEmpty;
+  const abnormalUpcoming = competitionMatches.some(
+    (match) => match.status === 'postponed' || match.status === 'cancelled' || match.status === 'unknown',
+  );
   const windowLabel = competitionView === 'both' ? 30 : competitionView === 'championsLeague' ? 30 : 14;
   const selectMatchView = (next: MatchView) => setMatchView(next);
   const showAllMatches = (event: MouseEvent<HTMLButtonElement>) => {
@@ -582,6 +640,53 @@ export default function App() {
     if (settings?.followedOnly) void save({ followedOnly: false });
     else selectMatchView('All');
   };
+  const waiting = historyView
+    ? recent.loading && !matches.length
+    : !matches.length &&
+      ((matchView === 'All' && recent.loading) ||
+        (!competitionMatches.length &&
+          (loading ||
+            (!!snapshot?.refreshing && !viewStatus.updatedAt && !viewStatus.fixtureUpdatedAt && !viewStatus.error))));
+  const checkingFixtures = !historyView && !waiting && fixturesUnconfirmed && matchView !== 'Live';
+  const liveEmptyWithNext =
+    matchView === 'Live' &&
+    viewEmpty &&
+    !searchEmpty &&
+    !feedUnavailable &&
+    !checkingFixtures &&
+    !liveChecking &&
+    !liveStatusUnavailable &&
+    !listError;
+  const upNextMatches = useMemo(() => {
+    if (!liveEmptyWithNext) return [];
+    const favorites = settings?.favorites ?? [];
+    return competitionMatches
+      .filter((match) => match.status === 'scheduled')
+      .filter((match) => Date.parse(match.kickoff) >= now.getTime() - 60_000)
+      .filter((match) => !settings?.followedOnly || followsTeam(match, favorites))
+      .sort((a, b) => Date.parse(a.kickoff) - Date.parse(b.kickoff) || a.id.localeCompare(b.id))
+      .slice(0, 3);
+  }, [liveEmptyWithNext, competitionMatches, settings?.favorites, settings?.followedOnly, now]);
+  const upNextLeagues = useMemo(
+    () =>
+      competitionView === 'both'
+        ? groupMatchesByLeague(upNextMatches)
+        : [{ league: competitionView, matches: upNextMatches }],
+    [competitionView, upNextMatches],
+  );
+  const nextUp = upNextMatches[0];
+  const nextUpCountdown = nextUp ? countdownLabel(nextUp.kickoff, now) : null;
+  const nextUpLabel = nextUp
+    ? [
+        `${nextUp.home.name} v ${nextUp.away.name}`,
+        `${relativeDay(nextUp.kickoff, now)}, ${timeLabel(nextUp.kickoff)}`,
+        nextUpCountdown && nextUpCountdown !== 'Awaiting match update'
+          ? nextUpCountdown.charAt(0).toLowerCase() + nextUpCountdown.slice(1)
+          : null,
+      ]
+        .filter(Boolean)
+        .join(' · ')
+    : null;
   const liveEmpty = liveEmptyState({
     checking: liveChecking,
     scoreError: liveStatusUnavailable,
@@ -591,15 +696,8 @@ export default function App() {
     view: matchView,
     competition: competitionView === 'both' ? 'live' : competitionName(competitionView),
     both: competitionView === 'both',
+    next: liveEmptyWithNext ? nextUpLabel : null,
   });
-  const waiting = historyView
-    ? recent.loading && !matches.length
-    : !matches.length &&
-      ((matchView === 'All' && recent.loading) ||
-        (!competitionMatches.length &&
-          (loading ||
-            (!!snapshot?.refreshing && !viewStatus.updatedAt && !viewStatus.fixtureUpdatedAt && !viewStatus.error))));
-  const checkingFixtures = !historyView && !waiting && fixturesUnconfirmed && matchView !== 'Live';
   const emptyTitle = searchEmpty
     ? 'No matches for this filter'
     : feedUnavailable
@@ -635,14 +733,18 @@ export default function App() {
             ? historyView
               ? 'Could not update results. Any saved results remain available.'
               : viewStatus.partial
-                ? 'Available data was saved, but some updates could not be confirmed.'
+                ? `Available data was saved, but some updates could not be confirmed.${
+                    listFailureDetail ? ` ${listFailureDetail}.` : ''
+                  }`
                 : 'Could not update the feed. Any saved fixtures remain available.'
             : followingEmpty
               ? settings?.favorites.length
                 ? 'Your followed clubs have no matches in this competition window.'
                 : 'Follow a club in Settings to see its matches here.'
               : upcomingEmpty
-                ? `No ${competitionMatchesLabel} are scheduled in the next ${windowLabel} days.`
+                ? `No ${competitionMatchesLabel} are scheduled in the next ${windowLabel} days.${
+                    abnormalUpcoming ? ' Postponed and cancelled fixtures are listed under All.' : ''
+                  }`
                 : historyView
                   ? `No completed ${competitionMatchesLabel} were found recently.`
                   : `No ${competitionMatchesLabel} are available for the next ${windowLabel} days.`));
@@ -661,32 +763,6 @@ export default function App() {
             : followingEmpty || upcomingEmpty
               ? 'show'
               : null;
-  const liveEmptyWithNext =
-    matchView === 'Live' &&
-    viewEmpty &&
-    !searchEmpty &&
-    !feedUnavailable &&
-    !checkingFixtures &&
-    !liveChecking &&
-    !liveStatusUnavailable &&
-    !listError;
-  const upNextMatches = useMemo(() => {
-    if (!liveEmptyWithNext) return [];
-    const favorites = settings?.favorites ?? [];
-    return competitionMatches
-      .filter((match) => match.status === 'scheduled')
-      .filter((match) => Date.parse(match.kickoff) >= now.getTime() - 60_000)
-      .filter((match) => !settings?.followedOnly || followsTeam(match, favorites))
-      .sort((a, b) => Date.parse(a.kickoff) - Date.parse(b.kickoff) || a.id.localeCompare(b.id))
-      .slice(0, 3);
-  }, [liveEmptyWithNext, competitionMatches, settings?.favorites, settings?.followedOnly, now]);
-  const upNextLeagues = useMemo(
-    () =>
-      competitionView === 'both'
-        ? groupMatchesByLeague(upNextMatches)
-        : [{ league: competitionView, matches: upNextMatches }],
-    [competitionView, upNextMatches],
-  );
   const orderedMatches = useMemo(
     () =>
       upNextMatches.length
@@ -740,7 +816,7 @@ export default function App() {
         : view === 'home' && historyView
           ? 'Refresh results'
           : 'Refresh fixtures and scores';
-  const status = updateStatus(snapshot, competitionView);
+  const status = updateStatus(snapshot, competitionView, now.getTime(), refreshFailed);
   const limitedUntil = rateLimitedUntil(snapshot);
   const viewingCompletedDetail = view === 'detail' && detailMatch?.status === 'fulltime';
   const sectionSource =
@@ -767,13 +843,15 @@ export default function App() {
         ? status.label
         : sectionSource.loading
           ? 'Updating…'
-          : effectiveError || sectionSource.stale
-            ? sectionSource.updatedAt
-              ? `Saved ${sectionSource.name.toLowerCase()}`
-              : `${sectionSource.name} unavailable`
-            : sectionSource.updatedAt
-              ? `${sectionSource.name} updated`
-              : `Checking ${sectionSource.name.toLowerCase()}…`;
+          : refreshFailed
+            ? status.label
+            : effectiveError || sectionSource.stale
+              ? sectionSource.updatedAt
+                ? `Saved ${sectionSource.name.toLowerCase()}`
+                : `${sectionSource.name} unavailable`
+              : sectionSource.updatedAt
+                ? `${sectionSource.name} updated`
+                : `Checking ${sectionSource.name.toLowerCase()}…`;
   const livePolling =
     view === 'detail' && detailMatch
       ? isLive(detailMatch) && !detailMatch.scoreStale
@@ -782,7 +860,7 @@ export default function App() {
   const statusAge = effectiveTimestamp ? now.getTime() - Date.parse(effectiveTimestamp) : Number.POSITIVE_INFINITY;
   const staleDuringLive = livePolling && Number.isFinite(statusAge) && statusAge > 150_000;
   const connectionState =
-    feedUnavailable || limitedUntil || effectiveError || sectionSource?.stale || staleDuringLive
+    feedUnavailable || limitedUntil || refreshFailed || effectiveError || sectionSource?.stale || staleDuringLive
       ? 'is-stale'
       : liveConnection
         ? 'is-live'
@@ -806,6 +884,7 @@ export default function App() {
     }
   };
   const refreshCurrent = () => {
+    if (refreshBusy) return;
     if (view === 'detail') {
       detailRefresh.current?.refresh();
       void doRefresh();
@@ -1014,6 +1093,32 @@ export default function App() {
     !!settings &&
     !tableView &&
     (savingOnboarding || (settings.onboardingCompleted === false && !settings.favorites.length));
+  const needsClock = (match: Match, showClock: boolean) => {
+    if (match.status !== 'scheduled') return false;
+    if (showClock) return true;
+    const kickoff = Date.parse(match.kickoff);
+    return Number.isFinite(kickoff) && Math.abs(kickoff - now.getTime()) < 10 * 60_000;
+  };
+  const onboardingSavedCopy = useMemo(() => {
+    if (!onboardingSaved) return '';
+    if (!onboardingSaved.length) return 'Setup done. Follow a club any time in Settings.';
+    const clubName = (id: string) => {
+      const saved = settings?.favoriteClubs?.[id];
+      if (saved) return saved.name;
+      for (const match of allMatches ?? []) {
+        if (match.home.id === id) return match.home.name;
+        if (match.away.id === id) return match.away.name;
+      }
+      return null;
+    };
+    const names = onboardingSaved.map(clubName).filter((name): name is string => !!name);
+    const live = competitionMatches.filter((match) => isLive(match) && followsTeam(match, onboardingSaved)).length;
+    const who = names.length === onboardingSaved.length ? nameList(names) : `${onboardingSaved.length} clubs`;
+    return `Following ${who}${live ? ` · ${live} live now` : ''}`;
+  }, [onboardingSaved, settings?.favoriteClubs, allMatches, competitionMatches]);
+  useEffect(() => {
+    setOnboardingSaved(null);
+  }, [view, matchView]);
   return (
     <main
       ref={root}
@@ -1178,7 +1283,7 @@ export default function App() {
               );
             })}
           </nav>
-          <div className={'match-list' + (matches.length >= 80 ? ' is-dense' : '')}>
+          <div className={'match-list' + (matches.length >= 80 ? ' is-dense' : '')} ref={attachList}>
             {!tableView && (
               <div className="filter-strip">
                 <CompetitionPicker
@@ -1193,8 +1298,8 @@ export default function App() {
                     ref={matchSearchRef}
                     type="search"
                     aria-label="Search matches"
-                    title="Filter rows and tab counts by club, code or competition"
-                    placeholder="Filter clubs…"
+                    title="Filters rows and tab counts by club, code or competition"
+                    placeholder="Search matches…"
                     value={matchQuery}
                     onChange={(event) => setMatchQuery(event.target.value)}
                     onKeyDown={(event) => {
@@ -1215,9 +1320,13 @@ export default function App() {
                 <button
                   className="following-filter"
                   aria-label="Following only"
-                  title="Show only followed clubs in rows and tab counts"
+                  title={
+                    showOnboarding
+                      ? 'Follow a club first · the filter would hide every match'
+                      : 'Show only followed clubs in rows and tab counts'
+                  }
                   aria-pressed={!!settings?.followedOnly}
-                  disabled={!settings}
+                  disabled={!settings || showOnboarding}
                   onClick={() => void save({ followedOnly: !settings?.followedOnly })}
                 >
                   <Star size={12} fill={settings?.followedOnly ? 'currentColor' : 'none'} aria-hidden="true" />
@@ -1231,16 +1340,35 @@ export default function App() {
                 saving={savingOnboarding}
                 onComplete={async (patch, trigger) => {
                   setSavingOnboarding(true);
+                  const savedFavorites = patch.favorites ?? [];
                   const saved = await save(patch);
                   setSavingOnboarding(false);
                   if (!saved) return;
+                  setOnboardingSaved(savedFavorites);
                   requestAnimationFrame(() => {
                     if (document.activeElement === trigger || document.activeElement === document.body) {
-                      matchSearchRef.current?.focus();
+                      onboardingSavedRef.current?.focus();
                     }
                   });
                 }}
               />
+            )}
+            {!showOnboarding && onboardingSaved && (
+              <div className="notice" role="status" tabIndex={-1} ref={onboardingSavedRef}>
+                <span>{onboardingSavedCopy}</span>{' '}
+                {!!onboardingSaved.length && (
+                  <button
+                    type="button"
+                    className="text-button"
+                    onClick={() => {
+                      void save({ followedOnly: true });
+                      setOnboardingSaved(null);
+                    }}
+                  >
+                    Show followed clubs
+                  </button>
+                )}
+              </div>
             )}
             {tableView ? (
               <StandingsTable
@@ -1273,6 +1401,7 @@ export default function App() {
                         : viewStatus.partial
                           ? 'Partial update · some data may be stale'
                           : 'Update failed · saved data is unchanged'}
+                      {listFailureDetail && ` · ${listFailureDetail}`}
                     </span>
                     <button onClick={retryFeed} disabled={historyView ? recent.loading : busy}>
                       Retry
@@ -1336,7 +1465,7 @@ export default function App() {
                                         key={match.id}
                                         match={match}
                                         settings={settings}
-                                        now={now}
+                                        now={needsClock(match, !cluster.kickoff) ? now : undefined}
                                         onOpen={openMatch}
                                         onWatch={watchInTicker}
                                         showCompetition={false}
@@ -1410,7 +1539,7 @@ export default function App() {
                                 key={match.id}
                                 match={match}
                                 settings={settings}
-                                now={match.status === 'scheduled' ? now : undefined}
+                                now={needsClock(match, showClock) ? now : undefined}
                                 onOpen={openMatch}
                                 onWatch={watchInTicker}
                                 showCompetition={showCompetition}
@@ -1505,11 +1634,11 @@ export default function App() {
         <footer>
           <div
             className="connection-info"
-            role="status"
             title={[
               statusLabel,
               statusAbsolute,
               effectiveError,
+              refreshFailed ? `Refresh to try again · ${refreshLabel.toLowerCase()}` : undefined,
               viewingCompletedDetail
                 ? 'Completed match · refresh manually to re-sync'
                 : livePolling
@@ -1521,7 +1650,7 @@ export default function App() {
           >
             <span className={`connection ${connectionState}`} aria-hidden="true" />
             <div className="status-copy">
-              <span>{statusLabel}</span>{' '}
+              <span role="status">{statusLabel}</span>{' '}
               {statusTime && <time dateTime={effectiveTimestamp ?? undefined}>{statusTime}</time>}
             </div>
           </div>
@@ -1553,7 +1682,7 @@ export default function App() {
                     : refreshLabel
               }
               onClick={refreshCurrent}
-              disabled={refreshBusy}
+              aria-disabled={refreshBusy}
               aria-label="Refresh"
               aria-busy={refreshSpinning}
             >
@@ -1562,6 +1691,9 @@ export default function App() {
           </div>
         </footer>
       )}
+      <div className="sr-only" role="status" aria-live="polite" aria-atomic="true" data-score-announcer>
+        {scoreAnnouncement}
+      </div>
     </main>
   );
 }

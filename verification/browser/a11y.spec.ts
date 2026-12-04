@@ -155,7 +155,7 @@ test('the standings table and expanded club breakdown stay accessible and intera
     await expect(arsenalRow).toHaveAttribute('aria-expanded', 'true');
     const detail = page.locator('.league-table-detail');
     await expect(detail).toBeVisible();
-    await expect(detail).toContainText('GF/GA');
+    await expect(detail).toContainText('28 scored · 9 conceded');
     expect(await violations(page)).toEqual([]);
 
     const matchButton = detail.locator('.lt-match-link');

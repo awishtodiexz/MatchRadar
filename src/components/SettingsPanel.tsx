@@ -20,8 +20,8 @@ type Section = (typeof sections)[number];
 const PREMIER_LEAGUE_CLUBS = 20;
 
 const SINGLE_KEY_SHORTCUTS = [
-  { keys: ['1–5'], label: 'Switch views' },
-  { keys: ['/'], label: 'Search matches' },
+  { keys: ['1–5'], label: 'Switch to All, Live, Upcoming, Results or Table' },
+  { keys: ['/'], label: 'Filter matches' },
   { keys: ['R'], label: 'Refresh scores' },
   { keys: ['[', ']'], label: 'Previous / next match' },
 ];
@@ -58,6 +58,13 @@ export function SettingsPanel({
   useEffect(() => {
     if (confirmReset) resetConfirmation.current?.focus();
   }, [confirmReset]);
+  const [expandedLeagues, setExpandedLeagues] = useState({ premierLeague: false, championsLeague: false });
+  const [confirmClear, setConfirmClear] = useState(false);
+  const clearTrigger = useRef<HTMLButtonElement>(null);
+  const clearConfirmation = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (confirmClear) clearConfirmation.current?.focus();
+  }, [confirmClear]);
   const [opacity, setOpacity] = useState(Math.max(70, settings.opacity));
   const opacityDirty = useRef(false);
   const opacityTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -180,6 +187,11 @@ export function SettingsPanel({
     const favoriteClubs = { ...(settings.favoriteClubs ?? {}) };
     if (following) {
       delete favoriteClubs[id];
+      if (plIds.has(id)) {
+        setExpandedLeagues((current) => (current.premierLeague ? current : { ...current, premierLeague: true }));
+      } else if (byId.has(id)) {
+        setExpandedLeagues((current) => (current.championsLeague ? current : { ...current, championsLeague: true }));
+      }
     } else {
       const club = byId.get(id);
       if (club) favoriteClubs[id] = club;
@@ -189,6 +201,7 @@ export function SettingsPanel({
   };
   const clearAllFavorites = () => {
     update({ favorites: [], favoriteClubs: {} });
+    setConfirmClear(false);
     search.current?.focus();
   };
   const clubButton = (club: Team) => (
@@ -211,6 +224,7 @@ export function SettingsPanel({
     setSection(next);
     setNotice('');
     setConfirmReset(false);
+    setConfirmClear(false);
     if (panel.current) panel.current.scrollTop = 0;
   };
   const tabKey = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
@@ -282,7 +296,7 @@ export function SettingsPanel({
   };
   return (
     <>
-      <ViewHeading title="Settings" eyebrow="MAKE IT YOURS" back={back} backLabel={backLabel} />
+      <ViewHeading title="Settings" eyebrow="" back={back} backLabel={backLabel} />
       <div className="settings-tabs" role="tablist" aria-label="Settings sections">
         {sections.map((name, index) => (
           <button
@@ -311,7 +325,7 @@ export function SettingsPanel({
           <>
             <div className="section-intro">
               <h3>Your clubs</h3>
-              <p>Follow clubs across the Premier League and Champions League.</p>
+              <p>Follow clubs to filter matches and choose which teams can send alerts.</p>
             </div>
             <label className="search">
               <Search size={15} aria-hidden="true" />
@@ -319,7 +333,7 @@ export function SettingsPanel({
                 ref={search}
                 type="search"
                 aria-label="Search clubs"
-                placeholder="Search Premier League & Champions League clubs"
+                placeholder="Search all clubs…"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => {
@@ -338,9 +352,39 @@ export function SettingsPanel({
                     Followed clubs <span>{followedVisible.length}</span>
                   </h4>
                   {favoriteIds.length > 1 && !needle && (
-                    <button type="button" className="text-button clear-clubs" onClick={clearAllFavorites}>
-                      Clear all
-                    </button>
+                    <>
+                      {confirmClear ? (
+                        <div className="confirm-inline" role="group" aria-label="Confirm unfollowing every club">
+                          <button
+                            ref={clearConfirmation}
+                            type="button"
+                            className="text-button danger"
+                            onClick={clearAllFavorites}
+                          >
+                            Confirm
+                          </button>
+                          <button
+                            type="button"
+                            className="text-button"
+                            onClick={() => {
+                              setConfirmClear(false);
+                              requestAnimationFrame(() => clearTrigger.current?.focus());
+                            }}
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          ref={clearTrigger}
+                          type="button"
+                          className="text-button clear-clubs"
+                          onClick={() => setConfirmClear(true)}
+                        >
+                          Unfollow all {favoriteIds.length}
+                        </button>
+                      )}
+                    </>
                   )}
                 </div>
                 <div>{followedVisible.map(clubButton)}</div>
@@ -376,22 +420,39 @@ export function SettingsPanel({
                 </div>
               </section>
             )}
-            {!!plVisible.length && (
-              <section className="team-group" aria-labelledby="team-group-premier">
-                <h4 id="team-group-premier" className="team-group-title">
-                  Premier League <span>{plVisible.length}</span>
-                </h4>
-                <div>{plVisible.map(clubButton)}</div>
-              </section>
-            )}
-            {!!uclVisible.length && (
-              <section className="team-group" aria-labelledby="team-group-ucl">
-                <h4 id="team-group-ucl" className="team-group-title">
-                  Champions League <span>{uclVisible.length}</span>
-                </h4>
-                <div>{uclVisible.map(clubButton)}</div>
-              </section>
-            )}
+            {(
+              [
+                { key: 'premierLeague', label: 'Premier League', teams: plVisible },
+                { key: 'championsLeague', label: 'Champions League', teams: uclVisible },
+              ] as const
+            ).map(({ key, label, teams }) => {
+              if (!teams.length) return null;
+              const open = !!needle || expandedLeagues[key];
+              const bodyId = `team-group-${key}-clubs`;
+              const titleId = `team-group-${key}`;
+              return (
+                <section className="team-group" aria-labelledby={titleId} key={key}>
+                  <div className="team-group-title team-group-header">
+                    <h4 id={titleId}>
+                      {label} <span>{teams.length}</span>
+                    </h4>
+                    {!needle && (
+                      <button
+                        type="button"
+                        className="text-button clear-clubs"
+                        aria-expanded={open}
+                        aria-controls={bodyId}
+                        aria-label={`${open ? 'Hide' : 'Show'} all ${teams.length} ${label} clubs`}
+                        onClick={() => setExpandedLeagues((current) => ({ ...current, [key]: !current[key] }))}
+                      >
+                        {open ? 'Hide all' : `Show all ${teams.length}`}
+                      </button>
+                    )}
+                  </div>
+                  <div id={bodyId}>{open && teams.map(clubButton)}</div>
+                </section>
+              );
+            })}
             {!anyVisible && needle && (
               <div className="search-empty" role="status">
                 <p>No clubs match “{query}”.</p>
@@ -436,7 +497,7 @@ export function SettingsPanel({
               <div className="segmented-control" role="group" aria-label="Clock format">
                 {(
                   [
-                    ['system', 'Auto'],
+                    ['system', 'System'],
                     ['12h', '12h'],
                     ['24h', '24h'],
                   ] as ReadonlyArray<[TimeFormat, string]>
@@ -453,9 +514,7 @@ export function SettingsPanel({
               </div>
             </div>
             <div className="segmented-row">
-              <span className="segmented-label" title="Used in Match Centre when weather is available">
-                Temperature
-              </span>
+              <span className="segmented-label">Temperature</span>
               <div className="segmented-control" role="group" aria-label="Temperature unit">
                 {(
                   [
@@ -474,6 +533,7 @@ export function SettingsPanel({
                 ))}
               </div>
             </div>
+            <p className="field-note">Temperature appears in Match Centre when a forecast is available.</p>
             <Toggle
               label="Compact layout"
               description="Tighter row spacing and a smaller widget window"
@@ -513,8 +573,8 @@ export function SettingsPanel({
             <div className="section-intro">
               <h3>Followed-club alerts</h3>
               <p>
-                Apply to clubs you follow. Match bells override team defaults for one game, including muting every
-                alert. Full-time results also require the switch below.
+                These apply to clubs you follow. Each match can override them: a match set to On sends its alerts even
+                when a switch below is off. Full-time results always need the Full-time result switch.
               </p>
             </div>
             {settings.favorites.length === 0 && (
@@ -550,7 +610,12 @@ export function SettingsPanel({
                 ? 'Turn on kick-off reminders or a match bell to change the reminder time.'
                 : 'Also applies to individual match bells.'}
             </p>
-            <Toggle label="Match starting" value={settings.starts} onChange={(starts) => update({ starts })} />
+            <Toggle
+              label="Match kicks off"
+              description="Notify when a followed club’s match starts"
+              value={settings.starts}
+              onChange={(starts) => update({ starts })}
+            />
             <Toggle
               label="Goals"
               description="Notify when a goal is confirmed"

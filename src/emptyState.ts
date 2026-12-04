@@ -9,6 +9,7 @@ export function liveEmptyState({
   view,
   competition = 'Premier League',
   both = false,
+  next = null,
 }: {
   checking?: boolean;
   scoreError: boolean;
@@ -18,6 +19,7 @@ export function liveEmptyState({
   view: MatchView;
   competition?: string;
   both?: boolean;
+  next?: string | null;
 }): { title: string; message: string; canShowAll: boolean } | null {
   if (view !== 'Live') return null;
   if (checking)
@@ -46,7 +48,7 @@ export function liveEmptyState({
     };
   return {
     title: both ? 'No matches are live right now' : `No ${competition} matches are live right now`,
-    message: '',
+    message: next ? `Next: ${next}` : '',
     canShowAll: false,
   };
 }

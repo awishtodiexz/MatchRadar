@@ -217,6 +217,7 @@ const canonicalFoulDetail = (event: Event, player: string | undefined) => {
 const attemptLike = (event: Event) =>
   isGoal(event.kind) ||
   ['penalty-miss', 'save', 'shot-blocked', 'shot-off', 'shot-on', 'woodwork'].includes(eventIconKey(event.kind));
+const restatesGoalType = (text: string) => /^a goal (?:is|was) scored\.?$/i.test(text.trim());
 const attemptDetail = (event: Event, player: string | undefined, scoreIsShown: boolean) => {
   const original = event.text.trim();
   let detail = original;
@@ -307,14 +308,14 @@ export function MatchEvents({
       {periods.map((period) => (
         <section key={period}>
           {groupByPeriod && (
-            <h4 className="timeline-period">
+            <h3 className="timeline-period">
               <span>{periodLabel(period)}</span>
               {!commentary && complete && period > 0 && period < 5 && (
                 <small>
                   {periodScoreLabel(period)} · {cumulativeScore(period)}
                 </small>
               )}
-            </h4>
+            </h3>
           )}
           <ol className="event-list">
             {ordered
@@ -398,6 +399,8 @@ export function MatchEvents({
                   } else if (attemptLike(event)) {
                     detailText = attemptDetail(event, names[0], scores.has(event.id));
                   }
+                  if (isGoal(event.kind) && !names.length && detailText && restatesGoalType(detailText))
+                    detailText = null;
                   if (detailText) detailText = sanitizeCommentaryText(detailText);
                 }
                 const normalizedDetail = (detailText ?? '').replace(/[.!]+$/, '').toLowerCase();

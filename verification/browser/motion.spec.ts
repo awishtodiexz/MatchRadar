@@ -10,11 +10,11 @@ test.beforeEach(async ({ page }) => {
   await page.route('https://**/*', (route) => route.abort());
 });
 
-const changedSnapshot = () => {
+const bumped = (bump: number) => {
   const snapshot = structuredClone(mockSnapshot);
   snapshot.updatedAt = '2026-10-28T12:01:00Z';
   snapshot.matches = snapshot.matches.map((match) =>
-    match.status === 'live' ? { ...match, homeScore: (match.homeScore ?? 0) + 1 } : match,
+    match.id === 'demo-1' ? { ...match, homeScore: (match.homeScore ?? 0) + bump } : match,
   );
   return snapshot;
 };
@@ -22,17 +22,24 @@ const changedSnapshot = () => {
 const pushSnapshot = (page: import('@playwright/test').Page, snapshot: unknown) =>
   page.evaluate((value) => window.dispatchEvent(new CustomEvent('test:set-snapshot', { detail: value })), snapshot);
 
+const card = (page: import('@playwright/test').Page) => page.locator('[data-match-id="demo-1"]');
+const cue = (page: import('@playwright/test').Page) => card(page).locator('.scores strong.score-cue');
+const flipRuns = (page: import('@playwright/test').Page) =>
+  card(page)
+    .locator('.scores strong')
+    .evaluateAll((digits) => digits.some((digit) => getComputedStyle(digit).animationName === 'score-digit-flip'));
+
 test('the changed score digit flips only while the OS preference allows motion', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await installBridge(page);
   await page.goto('/');
-  await pushSnapshot(page, changedSnapshot());
-  const digit = page.locator('.match-card.score-changed .scores strong.just-changed').first();
-  await expect(digit).toBeVisible();
-  await expect(digit).toHaveCSS('animation-name', 'score-digit-flip');
+  await pushSnapshot(page, bumped(1));
+  const changed = card(page).locator('.scores strong.just-changed');
+  await expect(changed).toHaveCount(1);
+  expect(await flipRuns(page)).toBe(true);
   // The media-query blanket rule must cut the same animation when the OS asks.
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await expect(digit).toHaveCSS('animation-name', 'none');
+  expect(await flipRuns(page)).toBe(false);
 });
 
 test('the in-app Reduce motion setting stops the same animation', async ({ page }) => {
@@ -44,8 +51,48 @@ test('the in-app Reduce motion setting stops the same animation', async ({ page 
   await expect(page.locator('.shell.reduced')).toHaveCount(1);
   // A pushed snapshot's settings replace the confirmed ones, so the fixture
   // must carry the flag it is testing.
-  await pushSnapshot(page, { ...changedSnapshot(), settings: inApp.settings });
-  const digit = page.locator('.match-card.score-changed .scores strong.just-changed').first();
-  await expect(digit).toBeVisible();
-  await expect(digit).toHaveCSS('animation-name', 'none');
+  await pushSnapshot(page, { ...bumped(1), settings: inApp.settings });
+  await expect(card(page).locator('.scores strong.just-changed')).toHaveCount(1);
+  expect(await flipRuns(page)).toBe(false);
+  await expect(card(page).locator('.score-mark')).toHaveCount(1);
+  await expect(card(page).locator('.score-mark')).toBeVisible();
+  await expect(cue(page)).toHaveCount(0);
+});
+
+test('a second goal on the same side cues again, and never replays on return', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await installBridge(page);
+  await page.goto('/');
+  await pushSnapshot(page, bumped(1));
+  await expect(cue(page)).toHaveCount(1);
+  const first = await cue(page).getAttribute('data-score-cue');
+  expect(first).not.toBeNull();
+  await page.waitForTimeout(800);
+  await pushSnapshot(page, bumped(2));
+  expect(await cue(page).evaluate((digit) => digit.getAnimations().length)).toBeGreaterThan(0);
+  await expect(cue(page)).toHaveCount(1);
+  const second = await cue(page).getAttribute('data-score-cue');
+  expect(second).not.toBe(first);
+  expect(await cue(page).evaluate((digit) => getComputedStyle(digit).animationName)).toBe('score-digit-flip');
+  await card(page)
+    .getByRole('button', { name: /Match details:/ })
+    .click();
+  await expect(page.getByRole('heading', { name: 'Match details' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(cue(page)).toHaveCount(0);
+  await expect(card(page).locator('.scores strong.just-changed')).toHaveCount(1);
+  await expect(card(page).locator('.score-mark')).toBeVisible();
+});
+
+test('a corrected score moves the marker down instead of cueing a goal', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await installBridge(page);
+  await page.goto('/');
+  await pushSnapshot(page, bumped(1));
+  await expect(cue(page)).toHaveCount(1);
+  await page.waitForTimeout(800);
+  await pushSnapshot(page, bumped(-1));
+  await expect(card(page).locator('.scores strong.just-changed .score-mark.is-down')).toHaveCount(1);
+  await expect(cue(page)).toHaveCount(0);
+  await expect(card(page).locator('.match-open')).toHaveAttribute('title', /just corrected/);
 });

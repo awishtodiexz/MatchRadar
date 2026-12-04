@@ -35,7 +35,7 @@ test('Following combines with every view and its counts, including historical re
   );
 });
 
-test('ticker prioritizes followed clubs, cycles, locks across updates, and fits the slim window', async ({ page }) => {
+test('ticker prioritizes followed clubs, cycles, pins across updates, and fits the slim window', async ({ page }) => {
   const snapshot = structuredClone(mockSnapshot);
   snapshot.settings.favorites = ['364'];
   await installBridge(page, { snapshot });
@@ -47,9 +47,14 @@ test('ticker prioritizes followed clubs, cycles, locks across updates, and fits 
     page.getByRole('region', { name: 'Match ticker' }).getByRole('button', { name: 'Next ticker match' }),
   ).toBeVisible();
   await expect(page.locator('.ticker-team.home')).toHaveText('LIV');
-  const lock = page.getByRole('button', { name: 'Lock ticker match' });
-  await lock.click();
-  await expect(lock).toHaveAttribute('aria-pressed', 'true');
+  const pin = page.locator('.ticker-pin');
+  await expect(pin.locator('span[aria-hidden="true"]')).toHaveText('Pin');
+  await expect(pin).toHaveAccessibleName('Pin this match on screen');
+  await expect(pin).toHaveAttribute('aria-pressed', 'false');
+  await pin.click();
+  await expect(pin.locator('span[aria-hidden="true"]')).toHaveText('Pinned');
+  await expect(pin).toHaveAccessibleName('Pinned: updates keep this match on screen');
+  await expect(pin).toHaveAttribute('aria-pressed', 'true');
   const saved = structuredClone(snapshot);
   saved.matches = saved.matches.map((match) => (match.id === 'demo-2' ? { ...match, scoreStale: true } : match));
   await page.evaluate(
@@ -82,7 +87,7 @@ test('ticker prioritizes followed clubs, cycles, locks across updates, and fits 
   await page.getByRole('button', { name: 'Next ticker match' }).click();
   await expect(page.locator('.ticker-team.home')).toHaveText('ARS');
   await page.getByRole('button', { name: 'Previous ticker match' }).click();
-  await expect(lock).toHaveAttribute('aria-pressed', 'true');
+  await expect(pin).toHaveAttribute('aria-pressed', 'true');
   const overflow = await page.locator('.shell').evaluate((shell) =>
     [...shell.querySelectorAll('button')].some((button) => {
       const rect = button.getBoundingClientRect();
@@ -96,8 +101,9 @@ test('ticker prioritizes followed clubs, cycles, locks across updates, and fits 
   );
   await page.locator('.shell').hover({ position: { x: 5, y: 80 } });
   await page.screenshot({ path: 'verification/artifacts/ticker.png' });
-  await lock.click();
-  await expect(lock).toHaveAttribute('aria-pressed', 'false');
+  await pin.click();
+  await expect(pin.locator('span[aria-hidden="true"]')).toHaveText('Pin');
+  await expect(pin).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('.ticker-team.home')).toHaveText('ARS');
   // The ticker card opens the match it shows; Back returns to the list.
   await page.getByTitle('Open this match in MatchRadar').click();
@@ -221,7 +227,149 @@ test('ticker browsing honors Following only and does not implicitly lock', async
   await expect(page.locator('.ticker-team.home')).toHaveText('LIV');
   await page.getByRole('button', { name: 'Next ticker match' }).click();
   await expect(page.locator('.ticker-team.home')).not.toHaveText('ARS');
-  await expect(page.getByRole('button', { name: 'Lock ticker match' })).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('.ticker-pin span[aria-hidden="true"]')).toHaveText('Pin');
+  await expect(page.locator('.ticker-pin')).toHaveAttribute('aria-pressed', 'false');
+});
+
+const seededRows = [
+  { id: '359', name: 'Arsenal', short: 'ARS', rank: 1, zone: 'ucl', points: 29 },
+  { id: 'seed-liv', name: 'Liverpool', short: 'LIV', rank: 2, zone: 'ucl', points: 27 },
+  { id: 'seed-bha', name: 'Brighton', short: 'BHA', rank: 5, zone: 'uel', points: 21 },
+  { id: 'seed-mun', name: 'Manchester United', short: 'MUN', rank: 6, zone: 'playoff', points: 20 },
+  { id: 'seed-avl', name: 'Aston Villa', short: 'AVL', rank: 7, zone: 'uecl', points: 19 },
+  { id: 'seed-bur', name: 'Burnley', short: 'BUR', rank: 20, zone: 'relegation', points: 8 },
+  {
+    id: 'seed-ips',
+    name: 'Ipswich',
+    short: 'IPS',
+    rank: 18,
+    zone: null,
+    points: null,
+    played: null,
+    goalDifference: null,
+  },
+].map(({ id, name, short, rank, zone, points, played, goalDifference }) => ({
+  team: { id, name, short },
+  rank,
+  played: played === undefined ? 12 : played,
+  wins: 3,
+  draws: 2,
+  losses: 5,
+  goalsFor: 14,
+  goalsAgainst: 18,
+  goalDifference: goalDifference === undefined ? -4 : goalDifference,
+  points: points === null ? null : points,
+  note: null,
+  zone,
+  form: ['W', 'L', 'D', 'W', 'L'],
+}));
+
+const seedStandings = (page: import('@playwright/test').Page, rows: unknown[], mode = 'ok') =>
+  page.evaluate(
+    ({ rows, mode }) => {
+      const bridge = Reflect.get(window, '__TAURI_INTERNALS__');
+      const invoke = bridge.invoke;
+      Reflect.set(window, '__STANDINGS_MODE__', mode);
+      bridge.invoke = (command: string, args: { league?: string }) =>
+        command === 'get_standings'
+          ? Reflect.get(window, '__STANDINGS_MODE__') === 'error'
+            ? Promise.reject('Standings connection interrupted')
+            : Promise.resolve({
+                league: args.league,
+                name: args.league === 'championsLeague' ? 'Champions League' : 'Premier League',
+                season: '2026-27',
+                updatedAt: new Date().toISOString(),
+                stale: false,
+                error: null,
+                rows,
+              })
+          : invoke(command, args);
+    },
+    { rows, mode },
+  );
+
+test('a populated table stays legible and keyboard-reachable at 320 with zones in words', async ({ page }) => {
+  const snapshot = structuredClone(mockSnapshot);
+  snapshot.settings.favorites = ['359'];
+  await installBridge(page, { snapshot });
+  await page.goto('/');
+  await seedStandings(page, seededRows);
+  await page.getByRole('button', { name: 'Table', exact: true }).click();
+
+  await expect(page.getByRole('columnheader', { name: 'Played' })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'Goal difference' })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'Form, oldest to newest, latest last' })).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: 'Points' })).toBeVisible();
+  await expect(page.locator('.league-table-head [title]')).toHaveCount(0);
+
+  const legend = page.getByRole('group', { name: 'Table zones' });
+  await expect(legend).toContainText('Champions League 1–2');
+  await expect(legend).toContainText('Relegation 20');
+  await expect(page.getByRole('cell', { name: '1 Champions League' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: '6 Knockout play-offs' })).toBeVisible();
+
+  await expect(page.getByRole('cell', { name: 'Points not available' })).toBeVisible();
+  await expect(page.locator('.league-table')).not.toContainText('NaN');
+
+  const follow = page.getByRole('button', { name: 'Unfollow Arsenal' });
+  await follow.focus();
+  await expect(follow).toHaveCSS('opacity', '1');
+  await expect.poll(() => follow.evaluate((node) => node.getBoundingClientRect().width)).toBeGreaterThan(0);
+
+  const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+  expect(overflow).toBe(false);
+  const accessibility = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  expect(accessibility.violations.filter((rule) => rule.impact === 'serious' || rule.impact === 'critical')).toEqual(
+    [],
+  );
+
+  const clubToggle = page.locator('.lt-name').first();
+  await expect(clubToggle).toHaveAccessibleName('ARS breakdown');
+  await clubToggle.click();
+  const detail = page.locator('.league-table-detail');
+  await expect(detail).toContainText('14 scored');
+  await expect(detail).toContainText('18 conceded');
+});
+
+test('an empty table that loaded is not reported as an outage, and a failed load is', async ({ page }) => {
+  await installBridge(page);
+  await page.goto('/');
+  await seedStandings(page, []);
+  await page.getByRole('button', { name: 'Table', exact: true }).click();
+  const state = page.locator('.standings-view .empty');
+  await expect(state).toHaveAttribute('role', 'status');
+  await expect(state).toContainText('No table yet');
+  await expect(state).toContainText('Last checked');
+  await expect(state).toContainText('Check again');
+  await expect(page.locator('.standings-view [role="alert"]')).toHaveCount(0);
+
+  await page.evaluate(() => Reflect.set(window, '__STANDINGS_MODE__', 'error'));
+  await page.getByRole('button', { name: 'Check again' }).click();
+  await expect(state).toHaveAttribute('role', 'alert');
+  await expect(state).toContainText('Table unavailable');
+  await expect(state).toContainText('Standings connection interrupted');
+  await expect(state).toContainText('Retry');
+});
+
+test('the pin is operable and self-describing from the keyboard in the 320x112 strip', async ({ page }) => {
+  await installBridge(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Ticker mode' }).click();
+  await page.setViewportSize({ width: 320, height: 112 });
+  const pin = page.locator('.ticker-pin');
+  await pin.focus();
+  await expect(pin).toBeFocused();
+  const box = await pin.boundingBox();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(320);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(112);
+  await page.keyboard.press('Enter');
+  await expect(pin.locator('span[aria-hidden="true"]')).toHaveText('Pinned');
+  await expect(pin).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Space');
+  await expect(pin.locator('span[aria-hidden="true"]')).toHaveText('Pin');
+  await expect(pin).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('.ticker-empty')).toHaveCount(0);
 });
 
 test('footer refresh bypasses the Results cache instead of refreshing the fixture feed', async ({ page }) => {

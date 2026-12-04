@@ -9,17 +9,12 @@
     display: flex;
     flex: 1 1 auto;
     min-width: 0;
-    flex-wrap: nowrap;
+    flex-wrap: wrap;
     align-items: center;
     gap: 4px;
-    overflow-x: auto;
-    scrollbar-width: thin;
-    scroll-padding-inline: 12px;
-    scroll-snap-type: x proximity;
-    -webkit-overflow-scrolling: touch;
+    row-gap: 5px;
   }
   .match-centre .commentary-filter-chips button {
-    scroll-snap-align: start;
     flex: 0 0 auto;
     white-space: nowrap;
   }
@@ -118,7 +113,7 @@
   }
   .match-centre .commentary .event.away > .event-team {
     background: var(--ov-away-soft);
-    color: var(--ov-away);
+    color: var(--ov-away-text, var(--ov-away));
   }
   .match-centre .commentary-controls {
     padding: 6px 0 4px;
@@ -212,6 +207,10 @@
   @media (max-width: 340px) {
     .match-centre .commentary-controls .timeline-toolbar {
       gap: 5px;
+    }
+    .match-centre .commentary-filter-chips button {
+      min-height: 25px;
+      padding-inline: 8px;
     }
     .match-centre .commentary .event {
       grid-template-columns: 36px 14px minmax(0, 1fr) auto auto;

@@ -88,7 +88,7 @@ it('orders a five-player defence and falls back to formation slots for ambiguous
 
 it('preserves compound surnames and persists player inspection until toggled or dismissed', () => {
   const { container } = renderLineups();
-  const player = screen.getByRole('button', { name: /#29 Maxim De Cuyper/ });
+  const player = screen.getByRole('button', { name: /Maxim De Cuyper/ });
   expect(within(player).getByText('M. De Cuyper')).toBeTruthy();
   expect(screen.getByRole('button', { name: /Chema Andrés/ }).textContent).toContain('C. Andrés');
   fireEvent.click(player);
@@ -132,7 +132,7 @@ it('keeps one compact legend and clear roster labels across both teams', () => {
   expect(legend()).toContain('Card');
   expect(legend()).toContain('Subbed off');
   expect(legend()).toContain('GK');
-  expect(screen.getByRole('button', { name: /Bart Verbruggen · Goalkeeper/ })).toBeTruthy();
+  expect(screen.getByRole('button', { name: /Bart Verbruggen.*Goalkeeper/ })).toBeTruthy();
   expect(screen.getByText('Starting XI details')).toBeTruthy();
   expect(container.querySelector('.bench-list li.is-unused')?.textContent).not.toContain('Unused');
   expect(container.querySelector('.lineup-tab.is-home')).toBeTruthy();
@@ -141,7 +141,7 @@ it('keeps one compact legend and clear roster labels across both teams', () => {
   const homeLegend = legend();
   fireEvent.click(screen.getByRole('tab', { name: /Brentford/ }));
   expect(legend()).toBe(homeLegend);
-  expect(screen.getByRole('button', { name: /Caoimhín Kelleher · Goalkeeper/ })).toBeTruthy();
+  expect(screen.getByRole('button', { name: /Caoimhín Kelleher.*Goalkeeper/ })).toBeTruthy();
 });
 
 it('mirrors goals and cards in the full roster and separates used from unused substitutes', () => {
@@ -207,7 +207,9 @@ it('uses a singular player count on a team tab', () => {
 
 it('explains an unavailable squad without inventing players or a formation', () => {
   const { container } = renderLineups({ players: [], formations: {} });
-  expect(screen.getByText('Lineup unavailable')).toBeTruthy();
+  expect(screen.getByText('Lineup unavailable').closest('p')?.textContent).toContain(
+    'No lineup was published for this match.',
+  );
   expect(screen.getAllByRole('tab').every((tab) => tab.textContent?.includes('No lineup'))).toBe(true);
   expect(container.querySelector('.pitch-player')).toBeNull();
 });

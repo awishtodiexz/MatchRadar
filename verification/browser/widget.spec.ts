@@ -102,7 +102,7 @@ test('theme changes and demo controls are absent from settings', async ({ page }
 test('upcoming match shows supplied venue and keeps detail tabs available', async ({ page }, info) => {
   await page.getByRole('button', { name: 'Upcoming', exact: true }).click();
   await page.getByRole('button', { name: /Match details:.*Manchester City.*Manchester United/ }).click();
-  await expect(page.getByText('Lineups typically appear ~1 hour before kick-off.')).toBeVisible();
+  await expect(page.getByText('Lineups usually appear about an hour before kick-off.')).toBeVisible();
   await expect(page.getByText('Test Stadium')).toBeVisible();
   await page.screenshot({ path: info.outputPath('upcoming-details.png'), animations: 'disabled' });
   for (const name of ['Stats', 'Lineups', 'Commentary']) {

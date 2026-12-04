@@ -6,8 +6,7 @@ import { teamCode } from '../teams';
 import { isInProgress } from '../fixtures';
 import ChevronLeft from 'lucide-react/icons/chevron-left';
 import ChevronRight from 'lucide-react/icons/chevron-right';
-import Lock from 'lucide-react/icons/lock';
-import Unlock from 'lucide-react/icons/unlock';
+import Pin from 'lucide-react/icons/pin';
 import { awaitingKickoffUpdate } from '../countdown';
 
 export function TickerView({
@@ -38,7 +37,7 @@ export function TickerView({
   if (!match)
     return (
       <section className="ticker" aria-label="Match ticker" data-tauri-drag-region>
-        <p className="ticker-empty" role={feedError ? 'alert' : undefined}>
+        <p className="ticker-empty" role={feedError ? 'alert' : 'status'}>
           {feedError ??
             (checking
               ? 'Checking matches…'
@@ -47,7 +46,7 @@ export function TickerView({
                 : 'No recent, live or upcoming matches')}
         </p>
         <button className="ticker-card ticker-card-empty" onClick={onExpand} title="Expand MatchRadar">
-          Open MatchRadar
+          Expand MatchRadar
         </button>
       </section>
     );
@@ -103,6 +102,7 @@ export function TickerView({
       </>
     );
   const showCount = (navigation?.total ?? 0) > 1 && navigation?.index !== undefined;
+  const pinned = !!navigation?.pinned;
   return (
     <section className="ticker" aria-label="Match ticker" data-tauri-drag-region>
       <div className="ticker-stage">
@@ -149,11 +149,16 @@ export function TickerView({
               disabled={!navigation.canCycle}
               onClick={navigation.onPrevious}
             >
-              <ChevronLeft size={14} />
+              <ChevronLeft size={14} aria-hidden="true" />
             </button>
             {showCount && (
-              <span className="ticker-pos" aria-label={`Match ${navigation.index! + 1} of ${navigation.total}`}>
-                {navigation.index! + 1}/{navigation.total}
+              <span className="ticker-pos">
+                <span aria-hidden="true">
+                  {navigation.index! + 1}/{navigation.total}
+                </span>
+                <span className="sr-only">
+                  Match {navigation.index! + 1} of {navigation.total}
+                </span>
               </span>
             )}
             <button
@@ -163,18 +168,25 @@ export function TickerView({
               disabled={!navigation.canCycle}
               onClick={navigation.onNext}
             >
-              <ChevronRight size={14} />
+              <ChevronRight size={14} aria-hidden="true" />
             </button>
             {navigation.onTogglePin && (
               <button
-                className={'ticker-step ticker-pin' + (navigation.pinned ? ' is-pinned' : '')}
-                aria-label="Lock ticker match"
-                aria-pressed={!!navigation.pinned}
-                title={navigation.pinned ? 'Unlock · automatically follow live matches' : 'Keep this match on screen'}
+                type="button"
+                className={'ticker-step ticker-pin' + (pinned ? ' is-pinned' : '')}
+                aria-pressed={pinned}
+                title={
+                  pinned
+                    ? 'Pinned. MatchRadar stops changing the visible match on its own; press again to follow live matches.'
+                    : 'Pin the visible match so updates stop replacing it'
+                }
                 onClick={navigation.onTogglePin}
               >
-                {navigation.pinned ? <Lock size={11} /> : <Unlock size={11} />}
-                <span>Lock</span>
+                <Pin size={11} fill={pinned ? 'currentColor' : 'none'} aria-hidden="true" />
+                <span aria-hidden="true">{pinned ? 'Pinned' : 'Pin'}</span>
+                <span className="sr-only">
+                  {pinned ? 'Pinned: updates keep this match on screen' : 'Pin this match on screen'}
+                </span>
               </button>
             )}
           </div>

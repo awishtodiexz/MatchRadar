@@ -60,13 +60,14 @@ export function competitionStatus(snapshot: Snapshot | null, view: CompetitionVi
     statuses.map((status) => status?.scoreError),
   );
   const errors = [fixtureError, scoreError].filter(Boolean);
+  const partial = !!errors.length && !statuses.every((status) => !!(status?.fixtureError || status?.scoreError));
   return {
     updatedAt,
     fixtureUpdatedAt,
     fixtureError,
     scoreError,
     error: errors.length ? errors.join('; ') : null,
-    partial: !!errors.length && !!(updatedAt || fixtureUpdatedAt),
+    partial,
     hasData,
   };
 }
@@ -91,6 +92,33 @@ export function resultsStatus(
   return { updatedAt, error };
 }
 
+const failureLine = (leagues: Competition[], failed: (league: Competition) => string[]) => {
+  const parts = leagues.flatMap((league) => {
+    const scopes = failed(league);
+    return scopes.length ? [`${competitionName(league)} ${scopes.join(' and ')}`] : [];
+  });
+  return parts.length ? `${parts.join(', ')} unavailable` : null;
+};
+
+export function failureDetail(snapshot: Snapshot | null, view: CompetitionView = 'premierLeague'): string | null {
+  const leagueStatus = snapshot?.leagueStatus;
+  if (!leagueStatus) return null;
+  return failureLine(competitionLeagues(view), (league) => {
+    const status = leagueStatus[competitionSlug(league)];
+    return [...(status?.fixtureError ? ['fixtures'] : []), ...(status?.scoreError ? ['scores'] : [])];
+  });
+}
+
+export function resultsFailureDetail(
+  results: { leagues?: Record<string, LeagueResults> },
+  view: CompetitionView = 'premierLeague',
+): string | null {
+  if (!results.leagues) return null;
+  return failureLine(competitionLeagues(view), (league) =>
+    results.leagues?.[competitionSlug(league)]?.error ? ['results'] : [],
+  );
+}
+
 /** The host-wide ESPN rate-limit deadline while it is still in the future. */
 export function rateLimitedUntil(snapshot: Snapshot | null, now = Date.now()): string | null {
   const until = snapshot?.rateLimitedUntil;
@@ -101,6 +129,7 @@ export function updateStatus(
   snapshot: Snapshot | null,
   view: CompetitionView = 'premierLeague',
   now = Date.now(),
+  refreshFailed = false,
 ): { label: string; timestamp?: string | null } {
   if (snapshot?.refreshing) return { label: 'Updating…' };
   // A manual refresh cannot bypass the provider's cooldown; say so instead of
@@ -118,6 +147,10 @@ export function updateStatus(
       label,
       timestamp: status.updatedAt ?? status.fixtureUpdatedAt,
     };
+  }
+  if (refreshFailed) {
+    const saved = status.updatedAt ?? status.fixtureUpdatedAt;
+    return { label: saved ? 'Refresh failed · showing saved' : 'Refresh failed', timestamp: saved };
   }
   if (status.updatedAt) return { label: 'Updated', timestamp: status.updatedAt };
   if (status.fixtureUpdatedAt) return { label: 'Fixtures updated', timestamp: status.fixtureUpdatedAt };

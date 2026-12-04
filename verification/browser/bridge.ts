@@ -6,6 +6,7 @@ import type { NotificationTarget } from '../../src/useNotificationNavigation';
 
 /** Deterministic transport-failure plan for a mocked journey. Counts are consumed once. */
 export interface BridgeFailures {
+  details?: number;
   load?: number;
   refresh?: number;
   save?: number;
@@ -55,6 +56,7 @@ export async function installBridge(page: Page, options: BridgeOptions = {}) {
       let nextCallback = 0,
         nextListener = 0;
       const remaining = {
+        details: failures?.details ?? 0,
         load: failures?.load ?? 0,
         refresh: failures?.refresh ?? 0,
         save: failures?.save ?? 0,
@@ -253,6 +255,10 @@ export async function installBridge(page: Page, options: BridgeOptions = {}) {
           }
           if (command === 'get_match_details') {
             if (args.force) stats.detailsForced++;
+            if (remaining.details > 0) {
+              remaining.details--;
+              throw new Error('Unavailable');
+            }
             if (details === 'error') throw new Error('Unavailable');
             if (details === 'pending') return new Promise(() => {});
             if (summary) return { ...summary, matchId: args.id };

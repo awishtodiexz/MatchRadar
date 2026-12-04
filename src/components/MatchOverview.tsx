@@ -119,6 +119,25 @@ const pressureMinute = (event: SummaryEvent) => {
   if (displayMinute) return Number(displayMinute[1]) + Number(displayMinute[2] ?? 0);
   return Number.isFinite(event.seconds) ? event.seconds / 60 : 0;
 };
+const pressureBinIndex = (minute: number, periods: typeof PRESSURE_PERIODS) => {
+  let base = 0;
+  for (const period of periods) {
+    if (minute <= period.startsAt + period.length) {
+      const progress = Math.max(0, Math.min(1, (minute - period.startsAt) / period.length));
+      return base + Math.max(0, Math.min(period.bins - 1, Math.ceil(progress * period.bins) - 1));
+    }
+    base += period.bins;
+  }
+  return base - 1;
+};
+const elapsedMinute = (status: Match['status'], detail: string, latestEventMinute: number | null) => {
+  if (status === 'fulltime') return null;
+  if (status === 'halftime') return 45;
+  const clock = /(\d{1,3})\s*[′'’]?\s*(?:\+\s*(\d{1,2}))?/.exec(detail);
+  if (!clock) return latestEventMinute;
+  const fromClock = Number(clock[1]) + Number(clock[2] ?? 0);
+  return latestEventMinute === null ? fromClock : Math.max(fromClock, latestEventMinute);
+};
 const numericStatistic = (name: string, stat?: MatchSummary['statistics'][number]) => {
   if (!stat) return null;
   const cleaned = stat.value.trim().replace(/[,\s%]/g, '');
@@ -177,23 +196,23 @@ export function MatchOverview({
           : 'away';
   const finishingTeam = standOut === 'home' ? match.home : match.away;
   const finishingDelta = standOut === 'home' ? homeFinishing : awayFinishing;
+  const finishingGoals = standOut === 'home' ? (match.homeScore ?? 0) : (match.awayScore ?? 0);
+  const finishingXg = standOut === 'home' ? homeXg : awayXg;
   const finishingLine = !scoresKnown
     ? null
     : Math.abs(finishingDelta) >= 0.5
-      ? `${finishingTeam.name} scored ${Math.abs(finishingDelta).toFixed(2)} ${finishingDelta > 0 ? 'more' : 'fewer'} goals than expected.`
-      : 'Neither side out-finished its chances';
+      ? `${finishingTeam.name}: ${finishingGoals} ${finishingGoals === 1 ? 'goal' : 'goals'} from ${finishingXg.toFixed(2)} xG`
+      : 'Both teams finished close to their xG';
   const xgWinner = Math.abs(homeXg - awayXg) >= 0.3 ? (homeXg > awayXg ? match.home : match.away) : null;
   const xgOpeningLine = xgWinner
-    ? `${xgWinner.name} created the better openings`
-    : 'Both teams created similar openings';
-  const sameTeamXgStory =
-    xgWinner && scoresKnown && Math.abs(finishingDelta) >= 0.5 && xgWinner.id === finishingTeam.id;
+    ? `${xgWinner.name} had the better chances (${Math.max(homeXg, awayXg).toFixed(2)} xG to ${Math.min(homeXg, awayXg).toFixed(2)})`
+    : `Both teams had similar chances (${Math.min(homeXg, awayXg).toFixed(2)} to ${Math.max(homeXg, awayXg).toFixed(2)} xG)`;
   const xgStory =
     playing && Number.isFinite(homeXg) && Number.isFinite(awayXg) && (homeXg > 0 || awayXg > 0 || actualGoals > 0)
-      ? sameTeamXgStory
-        ? `${xgWinner.name} created the better openings and scored ${Math.abs(finishingDelta).toFixed(2)} ${finishingDelta > 0 ? 'more' : 'fewer'} goals than expected.`
-        : [xgOpeningLine, finishingLine].filter(Boolean).join(' · ')
+      ? [xgOpeningLine, finishingLine].filter(Boolean).join(' · ')
       : null;
+  const pressureStatus = match.status;
+  const pressureDetail = match.detail ?? '';
   const pressure = useMemo(() => {
     const source = data?.events ?? [];
     const extraTime = source.some((event) => event.period >= 3 && event.period <= 4);
@@ -207,6 +226,9 @@ export function MatchOverview({
         peak: 0,
         peakWindow: '',
         totalBins,
+        playedBins: totalBins,
+        coverage: 100,
+        playedTo: null,
       };
     const bins = Array.from({ length: totalBins }, () => ({ home: 0, away: 0 }));
     const periodProgress = (event: SummaryEvent) => {
@@ -222,6 +244,12 @@ export function MatchOverview({
       if (!loc) return null;
       return loc.base + Math.min(loc.period.bins - 1, Math.floor(loc.progress * loc.period.bins));
     };
+    const latestEventMinute = source.reduce<number | null>((latest, event) => {
+      const minute = pressureMinute(event);
+      return Number.isFinite(minute) ? Math.max(latest ?? minute, minute) : latest;
+    }, null);
+    const elapsed = elapsedMinute(pressureStatus, pressureDetail, latestEventMinute);
+    const playedBins = elapsed === null ? totalBins : Math.min(totalBins, pressureBinIndex(elapsed, periods) + 1);
     const rawGoals: Array<{
       id: string;
       side: 'home' | 'away';
@@ -234,6 +262,7 @@ export function MatchOverview({
       const weight = PRESSURE_WEIGHTS[eventIconKey(event.kind)] ?? 0;
       const teamId = eventTeamId(event, match.home, match.away);
       const index = slotFor(event);
+      if (index !== null && index >= playedBins) continue;
       if (isMatchGoal(event)) {
         const loc = periodProgress(event);
         if (loc && (teamId === match.home.id || teamId === match.away.id)) {
@@ -277,10 +306,11 @@ export function MatchOverview({
       }
       return { id: g.id, side: g.side, position, ownGoal: g.ownGoal, title: g.title };
     });
-    const peak = Math.max(...bins.flatMap((bin) => [bin.home, bin.away]));
+    const played = bins.slice(0, playedBins);
+    const peak = Math.max(...played.flatMap((bin) => [bin.home, bin.away]));
     let peakIndex = 0;
     let peakCombined = -1;
-    bins.forEach((bin, index) => {
+    played.forEach((bin, index) => {
       const top = Math.max(bin.home, bin.away);
       const combined = bin.home + bin.away;
       if (top === peak && combined > peakCombined) {
@@ -291,7 +321,7 @@ export function MatchOverview({
     const peakWindow = `${Math.round(peakIndex * 7.5)}'–${Math.round((peakIndex + 1) * 7.5)}'`;
     return {
       bins: peak
-        ? bins.map((bin, index) => ({
+        ? played.map((bin, index) => ({
             index,
             home: bin.home / peak,
             away: bin.away / peak,
@@ -304,8 +334,11 @@ export function MatchOverview({
       peak,
       peakWindow,
       totalBins,
+      playedBins,
+      coverage: (playedBins / totalBins) * 100,
+      playedTo: playedBins < totalBins && elapsed !== null ? `${Math.floor(elapsed)}'` : null,
     };
-  }, [data?.events, match.away, match.home, playing]);
+  }, [data?.events, match.away, match.home, pressureStatus, pressureDetail, playing]);
 
   const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
   const competition = text(match.competition);
@@ -394,7 +427,7 @@ export function MatchOverview({
   }>;
   const note =
     match.status === 'scheduled'
-      ? 'Lineups typically appear ~1 hour before kick-off.'
+      ? 'Lineups usually appear about an hour before kick-off.'
       : match.status === 'postponed'
         ? 'This match has been postponed.'
         : match.status === 'cancelled'
@@ -545,13 +578,14 @@ export function MatchOverview({
           <p className="pressure-caption">
             Event-weighted shots, chances &amp; corners per 7.5 min (incl. stoppage) · Peak:{' '}
             <strong>{pressure.peakWindow}</strong>
+            {pressure.playedTo && <> · Chart covers 0'–{pressure.playedTo}</>}
           </p>
           <div
             className="pressure-strip"
             role="img"
             aria-label={`Event-weighted attacking pressure for ${match.home.name} and ${match.away.name}; busiest 7.5 minute stretch is ${pressure.peakWindow} (${Number(
               pressure.peak.toFixed(1),
-            )} weighted events)`}
+            )} weighted events)${pressure.playedTo ? `; chart covers play up to ${pressure.playedTo} and the rest of the match is unplayed` : ''}`}
             title={`Peak stretch ${pressure.peakWindow} (${Number(pressure.peak.toFixed(1))} weighted events) · scaled to the busiest 7.5-minute window`}
             style={{ gridTemplateColumns: `repeat(${pressure.totalBins}, minmax(0, 1fr))` }}
           >
@@ -561,6 +595,14 @@ export function MatchOverview({
               <span
                 className="pressure-period-line is-regulation"
                 style={{ left: `${(12 / pressure.totalBins) * 100}%` }}
+              />
+            )}
+            {pressure.playedTo && (
+              <span
+                className="pressure-unplayed"
+                style={{ left: `${pressure.coverage}%` }}
+                title={`Not yet played · 0'–${pressure.playedTo} is charted`}
+                aria-hidden="true"
               />
             )}
             {pressure.goals.map((goal) => (
@@ -605,13 +647,25 @@ export function MatchOverview({
             ].map((marker) => (
               <span
                 key={marker.label}
-                className={marker.position === 0 ? 'is-start' : marker.position === 100 ? 'is-end' : undefined}
+                className={
+                  [
+                    marker.position === 0 ? 'is-start' : marker.position === 100 ? 'is-end' : '',
+                    marker.position > pressure.coverage + 0.5 ? 'is-unplayed' : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ') || undefined
+                }
                 style={{ left: `${marker.position}%` }}
               >
                 {marker.label}
               </span>
             ))}
           </div>
+        </OverviewCard>
+      )}
+      {playing && data && !data.error && !pressure.bins.length && (
+        <OverviewCard title="Attacking pressure" label="Attacking pressure" className="pressure-card">
+          <p className="ov-empty">No pressure events in the available match data.</p>
         </OverviewCard>
       )}
       {note && (

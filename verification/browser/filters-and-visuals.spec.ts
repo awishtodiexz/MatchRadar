@@ -52,7 +52,7 @@ test('explores filters, bells, search and details', async ({ page }) => {
   await page.getByRole('button', { name: 'Back to matches' }).click();
   await page.getByRole('button', { name: 'Upcoming', exact: true }).click();
   await page.getByRole('button', { name: /Match details:.*Manchester City.*Manchester United/ }).click();
-  await expect(page.getByText('Lineups typically appear ~1 hour before kick-off.')).toBeVisible();
+  await expect(page.getByText('Lineups usually appear about an hour before kick-off.')).toBeVisible();
   await page.getByRole('tab', { name: 'Stats' }).click();
   await expect(page.getByRole('tabpanel', { name: 'Stats' })).toBeVisible();
 });

@@ -21,3 +21,10 @@ it('distinguishes confirmed quiet, filtered, unavailable and unconfirmed live st
   );
   expect(liveEmptyState({ ...base, view: 'All' })).toBeNull();
 });
+it('points a quiet live view at the next eligible fixture it already knows', () => {
+  expect(liveEmptyState(base)?.message).toBe('');
+  expect(liveEmptyState({ ...base, next: 'Arsenal v Chelsea · Today, 15:00 · starts in 2h 15m' })?.message).toBe(
+    'Next: Arsenal v Chelsea · Today, 15:00 · starts in 2h 15m',
+  );
+  expect(liveEmptyState({ ...base, checking: true, next: 'ignored' })?.message).not.toContain('Next:');
+});

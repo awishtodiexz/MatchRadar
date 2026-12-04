@@ -56,6 +56,13 @@ it('does not duplicate the team code when commentary crest fallback text is need
   );
   expect(container.querySelector('.event-team')?.textContent).toBe(home.short || home.name);
 });
+it('drops a provider goal stub from the commentary body and labels periods at heading level 3', () => {
+  const stub = { ...events[2], participants: [], text: 'A goal is scored.' };
+  const { container } = render(<MatchEvents match={match} events={[stub]} commentary />);
+  expect(container.querySelector('.event-body p')).toBeNull();
+  expect(screen.getByRole('heading', { level: 3, name: /First half/ })).toBeTruthy();
+  expect(screen.getByText('Goal')).toBeTruthy();
+});
 it('orders full commentary newest first across halves without dropping provider text', () => {
   render(<MatchEvents match={match} events={events} commentary />);
   expect(screen.getAllByRole('listitem').map((row) => row.querySelector('.incident-player, p')?.textContent)).toEqual([

@@ -209,6 +209,19 @@ test('lineup pitch annotations, proportions, roster and bench remain compact and
     expect.stringContaining('Costinha'),
   ]);
   await capture(page, 'home-392x756.png');
+  const spoken = await page
+    .locator('.pitch-player')
+    .first()
+    .evaluate((player) => ({
+      label: player.getAttribute('aria-label') ?? '',
+      visible: player.textContent ?? '',
+    }));
+  const squash = (value: string) => value.replace(/[^\p{L}\p{N}]+/gu, '').toLowerCase();
+  expect(squash(spoken.label)).toContain(squash(spoken.visible));
+  const shirtAt392 = await page
+    .locator('.pitch-shirt')
+    .first()
+    .evaluate((shirt) => shirt.getBoundingClientRect().width);
   await expect(page.getByRole('button', { name: /Bart Verbruggen.*Goalkeeper/ })).toBeVisible();
   await expect(page.locator('.lineup-legend')).toContainText('Goal');
   await expect(page.locator('.lineup-legend')).toContainText('Assist');
@@ -278,6 +291,11 @@ test('lineup pitch annotations, proportions, roster and bench remain compact and
     .click();
   await expect(page.getByRole('group', { name: `${match.home.name} starting XI at kickoff` })).toBeVisible();
   expect(await pitchRowCounts(page)).toEqual([1, 3, 2, 4, 1]);
+  const shirtAt600 = await page
+    .locator('.pitch-shirt')
+    .first()
+    .evaluate((shirt) => shirt.getBoundingClientRect().width);
+  expect(shirtAt600).toBeGreaterThan(shirtAt392 + 2);
   await capture(page, 'home-600x1100.png');
   expect(await layoutProblems(page)).toEqual([]);
 

@@ -361,7 +361,7 @@ footer,
 .team-group-title,
 .timeline-period,
 .stat-section-title,
-.lineups h4,
+.lineups .lineup-section-title,
 .match-centre h3,
 .lineup-heading {
   display: flex;
@@ -435,30 +435,6 @@ footer,
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* Finished matches: the losing side steps back so the result reads at a glance. */
-/* A score that changed in the last few minutes: a quiet tint plus a marker on the side that scored. */
-.scores strong.just-changed {
-  position: relative;
-}
-.scores strong.just-changed::before {
-  content: '';
-  position: absolute;
-  left: -9px;
-  top: 50%;
-  width: 5px;
-  height: 5px;
-  margin-top: -2.5px;
-  border-radius: 50%;
-  background: var(--accent);
-}
-@keyframes score-flash {
-  from {
-    background: var(--accent-border);
-  }
-  to {
-    background: var(--accent-soft);
-  }
-}
 .card-menu {
   position: fixed;
   z-index: 40;
@@ -489,6 +465,10 @@ footer,
   background: var(--accent-soft);
   color: var(--accent);
   outline: none;
+}
+.card-menu button:focus-visible {
+  outline: 2px solid var(--focus-outline);
+  outline-offset: -2px;
 }
 .badge {
   flex: none;
@@ -1261,7 +1241,7 @@ footer,
 .pitch-box-bottom {
   border-bottom: 0;
 }
-.lineups h5 {
+.lineups .roster-group-title {
   font-size: var(--font-sm);
   color: var(--muted);
   font-weight: 500;

@@ -133,10 +133,11 @@ test('audit fixes fit the default desktop widget', async ({ page }, info) => {
   await expect(page.locator('.kickoff-countdown')).toHaveText('in 45m');
   const fixtures = page.locator('.match-card');
   await expect(fixtures.locator('.fav')).toHaveCount(8);
-  const alignment = await fixtures.evaluateAll((rows) =>
-    rows.map((row) => row.querySelector('.teams .badge')!.getBoundingClientRect().x),
-  );
-  expect(new Set(alignment).size).toBe(1);
+  for (const status of ['scheduled', 'fulltime']) {
+    const crests = fixtures.and(page.locator(`[data-status="${status}"]`)).locator('.team-line .badge');
+    const positions = await crests.evaluateAll((badges) => badges.map((badge) => badge.getBoundingClientRect().x));
+    expect(new Set(positions).size).toBe(1);
+  }
   expect(await fixtures.evaluateAll((rows) => rows.map((row) => row.getAttribute('data-status')))).toEqual([
     'scheduled',
     'scheduled',

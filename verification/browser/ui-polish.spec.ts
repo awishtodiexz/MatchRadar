@@ -20,7 +20,7 @@ test('a failed first-run save keeps the club selection ready to retry', async ({
   await expect(setup.getByRole('button', { name: 'Arsenal', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await setup.getByRole('button', { name: 'Follow 1 club' }).press('Enter');
   await expect(setup).toHaveCount(0);
-  await expect(page.getByRole('searchbox', { name: 'Search matches' })).toBeFocused();
+  await expect(page.getByRole('status').filter({ hasText: 'Following Arsenal' })).toBeFocused();
   const saved = await page.evaluate(() => Reflect.get(window, '__MATCHRADAR_BRIDGE_STATS__').lastSavedSettings);
   expect(saved).toMatchObject({ onboardingCompleted: true, favorites: ['359'] });
 });
@@ -135,7 +135,7 @@ test('Back returns to the expanded standings club and the match shortcut', async
   await installBridge(page);
   await page.goto('/');
   await page.getByRole('button', { name: 'Table', exact: true }).click();
-  const club = page.getByRole('button', { name: 'Arsenal breakdown' });
+  const club = page.getByRole('button', { name: 'ARS breakdown' });
   await club.click();
   const match = page.locator('.lt-match-link');
   await match.click();

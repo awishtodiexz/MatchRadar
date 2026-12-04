@@ -231,6 +231,13 @@
     width: 1px;
     pointer-events: none;
   }
+  .overview-report .pressure-unplayed {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 0;
+  }
   .overview-report .pressure-axis {
     position: relative;
     height: 15px;
@@ -253,11 +260,13 @@
     --ov-away: #60a5fa;
     --ov-away-soft: rgba(96, 165, 250, 0.12);
     --ov-away-border: rgba(96, 165, 250, 0.34);
+    --ov-away-text: #93c5fd;
   }
   .shell.theme-light .match-centre {
     --ov-away: #0369a1;
     --ov-away-soft: rgba(3, 105, 161, 0.1);
     --ov-away-border: rgba(3, 105, 161, 0.32);
+    --ov-away-text: #044e75;
   }
 
   .overview-report .overview-timeline .ov-timeline-event {
@@ -312,7 +321,7 @@
   }
   .overview-report .ov-event-team.is-away,
   .overview-report .ov-substitution-teams .is-away {
-    color: var(--ov-away);
+    color: var(--ov-away-text);
   }
   .overview-report .overview-timeline .ov-timeline-event.goal {
     padding-block: 6px;
@@ -329,12 +338,12 @@
   }
   .overview-report .overview-timeline .ov-timeline-event.goal.is-away time,
   .overview-report .overview-timeline .ov-timeline-event.goal.is-away .ov-event-icon {
-    color: var(--ov-away);
+    color: var(--ov-away-text);
   }
   .overview-report .overview-timeline .ov-timeline-event.goal.is-away .ov-score-chip {
     border-color: var(--ov-away-border);
     background: var(--ov-away-soft);
-    color: var(--ov-away);
+    color: var(--ov-away-text);
   }
   .overview-report .overview-timeline .ov-timeline-event.is-compact-event {
     padding-block: 3px;
@@ -347,7 +356,7 @@
   .overview-report .pressure-caption {
     margin: -2px 0 6px;
     color: var(--muted);
-    font-size: 10.5px;
+    font-size: var(--font-sm);
     line-height: 1.3;
   }
   .overview-report .overview-timeline .ov-timeline-event.goal .ov-event-primary strong {
@@ -503,7 +512,7 @@
     text-align: right;
   }
   .overview-report .mini-stat-row > strong.is-away.is-leading {
-    color: var(--ov-away);
+    color: var(--ov-away-text);
   }
   .overview-report .mini-stat-row > strong.is-zero {
     color: var(--muted);
@@ -574,12 +583,24 @@
   .overview-report .pressure-period-line.is-regulation {
     background: var(--faint);
   }
+  .overview-report .pressure-unplayed {
+    border-left: 1px dashed var(--border-strong);
+    background: repeating-linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--muted) 15%, transparent) 0 1px,
+      transparent 1px 6px
+    );
+  }
   .overview-report .pressure-axis {
     margin-top: 3px;
     color: var(--faint);
     font-size: 9.5px;
     font-weight: 650;
     letter-spacing: 0.04em;
+  }
+  .overview-report .pressure-axis span.is-unplayed {
+    text-decoration: underline dotted;
+    text-underline-offset: 2px;
   }
 
   @media (max-width: 350px) {

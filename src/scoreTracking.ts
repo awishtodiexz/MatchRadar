@@ -1,15 +1,25 @@
 import type { Match } from './types';
 
 export const SCORE_CHANGE_MS = 3 * 60_000;
-type ScoreChange = { at: number; home: boolean; away: boolean };
+type Scores = [Match['homeScore'], Match['awayScore']];
+export type ScoreChange = {
+  at: number;
+  home: boolean;
+  away: boolean;
+  seq: number;
+  homeDelta: number;
+  awayDelta: number;
+};
 export type ScoreTracking = {
-  previousScores: Map<string, [Match['homeScore'], Match['awayScore']]>;
+  previousScores: Map<string, Scores>;
   scoreChanges: Record<string, ScoreChange>;
+  nextSeq?: number;
 };
 
 export function trackScores(matches: Match[], current: ScoreTracking, now: number): ScoreTracking {
   const previousScores: ScoreTracking['previousScores'] = new Map();
   const scoreChanges: ScoreTracking['scoreChanges'] = {};
+  let nextSeq = current.nextSeq ?? 1;
   let changed = matches.length !== current.previousScores.size;
   for (const match of matches) {
     const previous = current.previousScores.get(match.id);
@@ -28,6 +38,9 @@ export function trackScores(matches: Match[], current: ScoreTracking, now: numbe
         at: now,
         home: previous[0] !== match.homeScore,
         away: previous[1] !== match.awayScore,
+        seq: nextSeq++,
+        homeDelta: match.homeScore - previous[0],
+        awayDelta: match.awayScore - previous[1],
       };
       changed = true;
     }
@@ -39,5 +52,5 @@ export function trackScores(matches: Match[], current: ScoreTracking, now: numbe
       break;
     }
   }
-  return changed ? { previousScores, scoreChanges } : current;
+  return changed ? { previousScores, scoreChanges, nextSeq } : current;
 }

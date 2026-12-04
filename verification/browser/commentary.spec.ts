@@ -160,6 +160,7 @@ const geometry = (page: Page) =>
     return {
       overflow: body ? body.scrollWidth - body.clientWidth : 999,
       controls: box(document.querySelector('.commentary-controls')),
+      chipsBox: box(chipsElement),
       chips: [...document.querySelectorAll('.commentary-filter-chips button')].map((element) => box(element)),
       chipScroll: chipsElement ? chipsElement.scrollWidth - chipsElement.clientWidth : 999,
       sort: box(document.querySelector('.sort-toggle')),
@@ -171,6 +172,15 @@ const geometry = (page: Page) =>
       })),
     };
   });
+
+const expectChipsReachable = (state: Awaited<ReturnType<typeof geometry>>) => {
+  expect(state.chipScroll).toBeLessThanOrEqual(1);
+  for (const chip of state.chips) {
+    expect(chip).not.toBeNull();
+    expect(Math.round(chip!.x)).toBeGreaterThanOrEqual(Math.floor(state.chipsBox!.x) - 1);
+    expect(Math.ceil(chip!.right)).toBeLessThanOrEqual(Math.ceil(state.chipsBox!.right) + 1);
+  }
+};
 
 test('commentary formats provider events and keeps wrapped filters, sort and columns aligned at 392x756', async ({
   page,
@@ -191,7 +201,7 @@ test('commentary formats provider events and keeps wrapped filters, sort and col
 
   const before = await geometry(page);
   expect(before.overflow).toBe(0);
-  expect(new Set(before.chips.map((chip) => Math.round(chip?.y ?? 0))).size).toBe(1);
+  expectChipsReachable(before);
   expect((before.sort?.y ?? 0) - (before.chips[0]?.y ?? 99)).toBeGreaterThanOrEqual(27);
   expect(new Set(before.rows.map((row) => row.time?.x)).size).toBe(1);
   expect(new Set(before.rows.map((row) => row.icon?.x)).size).toBe(1);
@@ -201,7 +211,7 @@ test('commentary formats provider events and keeps wrapped filters, sort and col
   await expect(page.getByText('2 of 15 events')).toBeVisible();
   await expect(page.locator('.commentary .event')).toHaveCount(2);
   const filtered = await geometry(page);
-  expect(new Set(filtered.chips.map((chip) => Math.round(chip?.y ?? 0))).size).toBe(1);
+  expectChipsReachable(filtered);
   expect((filtered.sort?.y ?? 0) - (filtered.chips[0]?.y ?? 99)).toBeGreaterThanOrEqual(27);
   await page.getByRole('button', { name: /^All/ }).click();
   await page.getByRole('button', { name: 'Newest first' }).click();
@@ -215,8 +225,7 @@ test('commentary uses the wider supported layout without clipping controls at 60
   await openCommentary(page, 600, 900);
   const wide = await geometry(page);
   expect(wide.overflow).toBe(0);
-  expect(wide.chipScroll).toBeLessThanOrEqual(1);
-  expect(new Set(wide.chips.map((chip) => Math.round(chip?.y ?? 0))).size).toBe(1);
+  expectChipsReachable(wide);
   expect((wide.sort?.y ?? 0) - (wide.chips[0]?.y ?? 99)).toBeGreaterThanOrEqual(27);
   await expect(
     page.getByText(
@@ -240,4 +249,15 @@ test('commentary totals use displayed incidents and ruled-out goals stay outside
   await expect.soft(page.locator('.commentary-filter-chips button').first()).toHaveText(`All (${displayed})`);
   await page.getByRole('button', { name: /^Goals/ }).click();
   await expect(page.locator('.commentary .event')).toHaveCount(2);
+});
+
+test('every commentary filter is reachable with an ordinary pointer at the minimum window', async ({ page }, info) => {
+  await openCommentary(page, 320, 460);
+  const state = await geometry(page);
+  expect(state.overflow).toBe(0);
+  expectChipsReachable(state);
+  await page.getByRole('button', { name: 'Shots' }).click();
+  await expect(page.getByRole('button', { name: 'Shots' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText('2 of 15 events')).toBeVisible();
+  await page.screenshot({ path: info.outputPath('commentary-320x460.png'), animations: 'disabled' });
 });

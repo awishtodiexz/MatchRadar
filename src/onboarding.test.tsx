@@ -16,14 +16,15 @@ async function load(snapshot: Snapshot) {
   await useApp.getState().load();
 }
 const saved = () => useApp.getState().snapshot?.settings;
+const card = () => screen.getByRole('region', { name: 'Pick your clubs' });
 afterEach(cleanup);
 
 describe('first-run onboarding', () => {
   it('offers a skippable card only while nothing is followed and setup is pending', async () => {
     await load(structuredClone(firstRunSnapshot));
     const first = render(<App />);
-    expect(screen.getByRole('region', { name: 'Pick your clubs' })).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Skip' })).toBeTruthy();
+    expect(card()).toBeTruthy();
+    expect(within(card()).getByRole('button', { name: 'Skip' })).toBeTruthy();
     first.unmount();
 
     // An install that already finished setup never sees the card again.
@@ -40,12 +41,26 @@ describe('first-run onboarding', () => {
     expect(screen.queryByRole('region', { name: 'Pick your clubs' })).toBeNull();
   });
 
+  it('offers the commit action only once a club is picked, and names it for the count', async () => {
+    await load(structuredClone(firstRunSnapshot));
+    render(<App />);
+    expect(within(card()).queryByRole('button', { name: /^Follow \d/ })).toBeNull();
+    expect(within(card()).queryByRole('button', { name: 'Continue' })).toBeNull();
+    expect(within(card()).getByText(/Pick at least one club/)).toBeTruthy();
+
+    fireEvent.click(within(card()).getByRole('button', { name: 'Arsenal' }));
+    expect(within(card()).getByRole('button', { name: 'Follow 1 club' })).toBeTruthy();
+    fireEvent.click(within(card()).getByRole('button', { name: 'Chelsea' }));
+    expect(within(card()).getByRole('button', { name: 'Follow 2 clubs' })).toBeTruthy();
+    fireEvent.click(within(card()).getByRole('button', { name: 'Follow 2 clubs' }));
+    await waitFor(() => expect(saved()?.onboardingCompleted).toBe(true));
+  });
+
   it('persists the chosen clubs with their identity and finishes setup', async () => {
     await load(structuredClone(firstRunSnapshot));
     render(<App />);
-    const card = screen.getByRole('region', { name: 'Pick your clubs' });
-    fireEvent.click(within(card).getByRole('button', { name: /Arsenal/ }));
-    fireEvent.click(within(card).getByRole('button', { name: /Follow 1 club/ }));
+    fireEvent.click(within(card()).getByRole('button', { name: 'Arsenal' }));
+    fireEvent.click(within(card()).getByRole('button', { name: 'Follow 1 club' }));
 
     await waitFor(() => expect(saved()?.onboardingCompleted).toBe(true));
     expect(saved()?.favorites).toEqual(['359']);
@@ -56,37 +71,106 @@ describe('first-run onboarding', () => {
   it('skipping finishes setup without following anything', async () => {
     await load(structuredClone(firstRunSnapshot));
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'Skip' }));
+    fireEvent.click(within(card()).getByRole('button', { name: 'Skip' }));
     await waitFor(() => expect(saved()?.onboardingCompleted).toBe(true));
     expect(saved()?.favorites).toEqual([]);
     expect(saved()?.favoriteClubs).toEqual({});
     expect(screen.queryByRole('region', { name: 'Pick your clubs' })).toBeNull();
   });
 
+  it('asks before a skip throws away picked clubs', async () => {
+    await load(structuredClone(firstRunSnapshot));
+    render(<App />);
+    fireEvent.click(within(card()).getByRole('button', { name: 'Arsenal' }));
+    fireEvent.click(within(card()).getByRole('button', { name: 'Skip' }));
+    expect(saved()?.onboardingCompleted).not.toBe(true);
+
+    fireEvent.click(within(card()).getByRole('button', { name: 'Keep picking' }));
+    await waitFor(() => expect(document.activeElement).toBe(within(card()).getByRole('button', { name: 'Skip' })));
+    expect(within(card()).getByRole('button', { name: 'Arsenal' }).getAttribute('aria-pressed')).toBe('true');
+
+    fireEvent.click(within(card()).getByRole('button', { name: 'Skip' }));
+    fireEvent.click(within(card()).getByRole('button', { name: 'Discard 1 pick' }));
+    await waitFor(() => expect(saved()?.onboardingCompleted).toBe(true));
+    expect(saved()?.favorites).toEqual([]);
+  });
+
   it('stores the competition picked during setup and filters the club list by it', async () => {
     await load(structuredClone(firstRunSnapshot));
     render(<App />);
-    const card = screen.getByRole('region', { name: 'Pick your clubs' });
-    fireEvent.click(within(card).getByRole('button', { name: 'Champions League' }));
-    expect(within(card).getByRole('button', { name: 'Champions League' }).getAttribute('aria-pressed')).toBe('true');
-    expect(within(card).getByRole('button', { name: /Real Madrid/ })).toBeTruthy();
-    fireEvent.click(within(card).getByRole('button', { name: 'Continue' }));
+    fireEvent.click(within(card()).getByRole('button', { name: 'Champions League' }));
+    expect(within(card()).getByRole('button', { name: 'Champions League' }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(card()).getByRole('button', { name: /Real Madrid/ })).toBeTruthy();
+    fireEvent.click(within(card()).getByRole('button', { name: 'Skip' }));
     await waitFor(() => expect(saved()?.onboardingCompleted).toBe(true));
     expect(saved()?.competitionView).toBe('championsLeague');
   });
 
-  it('searches clubs outside the featured eight', async () => {
+  it('searches every bundled club and states how many match', async () => {
     await load(structuredClone(firstRunSnapshot));
     render(<App />);
-    const card = screen.getByRole('region', { name: 'Pick your clubs' });
-    fireEvent.change(within(card).getByRole('searchbox', { name: 'Search clubs to follow' }), {
-      target: { value: 'Benfica' },
-    });
-    expect(within(card).getByRole('button', { name: /Benfica/ })).toBeTruthy();
-    fireEvent.change(within(card).getByRole('searchbox', { name: 'Search clubs to follow' }), {
-      target: { value: 'no such club' },
-    });
-    expect(within(card).queryByRole('button', { name: /Benfica/ })).toBeNull();
-    expect(within(card).getByRole('button', { name: 'Continue' })).toBeTruthy();
+    const input = within(card()).getByRole('searchbox', { name: 'Search clubs to follow' });
+    fireEvent.change(input, { target: { value: 'united' } });
+    expect(within(card()).getByText('3 clubs match “united”')).toBeTruthy();
+    for (const name of ['Manchester United', 'Newcastle United', 'Leeds United']) {
+      expect(within(card()).getByRole('button', { name })).toBeTruthy();
+    }
+    fireEvent.change(input, { target: { value: 'Benfica' } });
+    expect(within(card()).getByRole('button', { name: 'Benfica' })).toBeTruthy();
+    fireEvent.change(input, { target: { value: 'no such club' } });
+    expect(within(card()).getByText('No clubs match “no such club”.')).toBeTruthy();
+    expect(within(card()).queryByRole('button', { name: 'Benfica' })).toBeNull();
+  });
+
+  it('browses the whole club list on request instead of stopping at the featured eight', async () => {
+    await load(structuredClone(firstRunSnapshot));
+    render(<App />);
+    expect(within(card()).queryByRole('button', { name: 'Everton' })).toBeNull();
+    fireEvent.click(within(card()).getByRole('button', { name: /^Browse all \d+ clubs$/ }));
+    expect(within(card()).getByRole('button', { name: 'Everton' })).toBeTruthy();
+    expect(within(card()).getByText(/^All \d+ clubs$/)).toBeTruthy();
+    expect(within(card()).getByRole('button', { name: 'Show featured clubs' })).toBeTruthy();
+  });
+
+  it('summarises the selection and removes a pick from the summary', async () => {
+    await load(structuredClone(firstRunSnapshot));
+    render(<App />);
+    fireEvent.click(within(card()).getByRole('button', { name: 'Arsenal' }));
+    fireEvent.click(within(card()).getByRole('button', { name: 'Champions League' }));
+    expect(within(card()).getByText('Selected (1)')).toBeTruthy();
+    expect(within(card()).getByRole('button', { name: 'Follow 1 club' })).toBeTruthy();
+    fireEvent.click(within(card()).getByRole('button', { name: 'Remove Arsenal from your selection' }));
+    expect(within(card()).queryByText('Selected (1)')).toBeNull();
+    expect(within(card()).queryByRole('button', { name: /^Follow \d/ })).toBeNull();
+    fireEvent.click(within(card()).getByRole('button', { name: 'Skip' }));
+    await waitFor(() => expect(saved()?.onboardingCompleted).toBe(true));
+  });
+
+  it('keeps picks while the app opens Settings and comes back', async () => {
+    await load(structuredClone(firstRunSnapshot));
+    render(<App />);
+    fireEvent.click(within(card()).getByRole('button', { name: 'Arsenal' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    expect(screen.queryByRole('region', { name: 'Pick your clubs' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to matches' }));
+    expect(within(card()).getByRole('button', { name: 'Arsenal' }).getAttribute('aria-pressed')).toBe('true');
+    expect(within(card()).getByRole('button', { name: 'Follow 1 club' })).toBeTruthy();
+
+    fireEvent.click(within(card()).getByRole('button', { name: 'Follow 1 club' }));
+    await waitFor(() => expect(saved()?.onboardingCompleted).toBe(true));
+  });
+
+  it('does not restore a draft after setup finished', async () => {
+    await load(structuredClone(firstRunSnapshot));
+    const first = render(<App />);
+    fireEvent.click(within(card()).getByRole('button', { name: 'Arsenal' }));
+    fireEvent.click(within(card()).getByRole('button', { name: 'Follow 1 club' }));
+    await waitFor(() => expect(saved()?.onboardingCompleted).toBe(true));
+    first.unmount();
+
+    await load(structuredClone(firstRunSnapshot));
+    render(<App />);
+    expect(within(card()).getByRole('button', { name: 'Arsenal' }).getAttribute('aria-pressed')).toBe('false');
+    expect(within(card()).queryByText('Selected (1)')).toBeNull();
   });
 });

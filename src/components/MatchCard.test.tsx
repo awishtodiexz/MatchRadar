@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { MatchAlertsButton, MatchCard } from './MatchCard';
 import { MatchDetails } from './MatchDetails';
@@ -208,4 +208,143 @@ it('auto-closes the alert menu after saving and announces status', async () => {
   fireEvent.click(screen.getByRole('button', { name: /^On$/ }));
   expect(await screen.findByText('Match alerts: On.')).toBeTruthy();
   expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('reads the row from its own visible text so the name cannot drift from the label', () => {
+  const { container } = render(<MatchCard match={mockMatches[0]} settings={defaults} onOpen={() => {}} />);
+  expect(
+    screen.getByRole('button', { name: /^Match details:\s*67′\s*(?:ARS\s*)?Arsenal\s*(?:CHE\s*)?Chelsea\s*2\s*1$/ }),
+  ).toBeTruthy();
+  const hiddenText = [...container.querySelectorAll('.match-open [aria-hidden="true"]')]
+    .map((element) => element.textContent?.trim())
+    .filter(Boolean);
+  expect(hiddenText).toEqual([]);
+  cleanup();
+  render(<MatchCard match={mockMatches[2]} settings={defaults} onOpen={() => {}} />);
+  expect(
+    screen.getByRole('button', { name: /^Match details: .*Manchester City\s*(?:MUN\s*)?Manchester United$/ }),
+  ).toBeTruthy();
+});
+
+it('spells out an unavailable fixture while the clock column stays compact', () => {
+  const postponed = mockMatches[5];
+  const { container } = render(<MatchCard match={postponed} settings={defaults} onOpen={() => {}} />);
+  const button = screen.getByRole('button', { name: /^Match details: PPD / });
+  expect(container.querySelector('.fixture-time')?.textContent).toContain('PPD');
+  expect(container.querySelector('.fixture-time span')?.getAttribute('title')).toBe('Postponed');
+  expect(document.getElementById(button.getAttribute('aria-describedby') ?? '')?.textContent).toContain('Postponed');
+});
+
+it('cues each goal once and never replays one on arrival', () => {
+  vi.useFakeTimers();
+  try {
+    const match = mockMatches[0];
+    const change = (seq: number, homeDelta = 1) => ({
+      home: homeDelta !== 0,
+      away: false,
+      seq,
+      homeDelta,
+      awayDelta: 0,
+    });
+    const card = (seq: number, homeDelta = 1) => (
+      <MatchCard match={match} settings={defaults} onOpen={() => {}} scoreChange={change(seq, homeDelta)} />
+    );
+    const { container, rerender, unmount } = render(card(1));
+    const cues = () => container.querySelectorAll('.scores strong.score-cue');
+    expect(cues()).toHaveLength(0);
+    expect(container.querySelectorAll('.score-mark')).toHaveLength(1);
+    expect(container.querySelectorAll('.just-changed')).toHaveLength(1);
+    rerender(card(2));
+    expect(cues()).toHaveLength(1);
+    expect(cues()[0].getAttribute('data-score-cue')).toBe('2');
+    act(() => vi.advanceTimersByTime(620));
+    expect(cues()).toHaveLength(0);
+    expect(container.querySelectorAll('.just-changed')).toHaveLength(1);
+    rerender(card(3));
+    expect(cues()).toHaveLength(1);
+    expect(cues()[0].getAttribute('data-score-cue')).toBe('3');
+    rerender(card(4, -1));
+    expect(cues()).toHaveLength(0);
+    expect(container.querySelector('.score-mark')?.classList.contains('is-down')).toBe(true);
+    expect(container.querySelector('.match-open')?.getAttribute('title')).toMatch(/just corrected/);
+    unmount();
+    const again = render(card(4, -1));
+    expect(again.container.querySelectorAll('.score-cue')).toHaveLength(0);
+    expect(again.container.querySelectorAll('.just-changed')).toHaveLength(1);
+    expect(again.container.querySelector('.score-mark')?.classList.contains('is-down')).toBe(true);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('keeps a static, non-colour marker instead of a cue under reduced motion', () => {
+  const settings = { ...defaults, reducedMotion: true };
+  const change = (seq: number) => ({ home: false, away: true, seq, homeDelta: 0, awayDelta: 1 });
+  const card = (seq: number) => (
+    <MatchCard match={mockMatches[0]} settings={settings} onOpen={() => {}} scoreChange={change(seq)} />
+  );
+  const { container, rerender } = render(card(1));
+  rerender(card(2));
+  expect(container.querySelectorAll('.score-cue')).toHaveLength(0);
+  const mark = container.querySelector('.scores strong.just-changed .score-mark');
+  expect(mark).toBeTruthy();
+  expect(mark?.getAttribute('aria-hidden')).toBe('true');
+  expect(mark?.querySelector('svg')).toBeTruthy();
+});
+
+it('confirms a copied score inside the row after the menu that asked for it closes', async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+  Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+  try {
+    const { container } = render(<MatchCard match={mockMatches[0]} settings={defaults} onOpen={() => {}} />);
+    fireEvent.contextMenu(screen.getByRole('button', { name: /Match details:/ }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Copy score' }));
+    expect(screen.queryByRole('menu')).toBeNull();
+    const note = container.querySelector('.match-note');
+    expect(note?.getAttribute('role')).toBe('status');
+    expect(note?.getAttribute('aria-live')).toBe('polite');
+    await waitFor(() => expect(note?.textContent).toBe('Score copied.'));
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('Arsenal 2–1 Chelsea'));
+  } finally {
+    if (original) Object.defineProperty(navigator, 'clipboard', original);
+    else Reflect.deleteProperty(navigator, 'clipboard');
+  }
+});
+
+it('names a missing clipboard and leaves focus on the control that can retry', async () => {
+  const original = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+  Reflect.deleteProperty(navigator, 'clipboard');
+  try {
+    const { container } = render(<MatchCard match={mockMatches[0]} settings={defaults} onOpen={() => {}} />);
+    const more = screen.getByRole('button', { name: /More actions:/ });
+    fireEvent.click(more);
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Copy score' }));
+    expect(screen.queryByRole('menu')).toBeNull();
+    const note = container.querySelector('.match-note');
+    await waitFor(() => expect(note?.textContent).toMatch(/clipboard unavailable/));
+    expect(note?.getAttribute('data-tone')).toBe('error');
+    expect(document.activeElement).toBe(more);
+  } finally {
+    if (original) Object.defineProperty(navigator, 'clipboard', original);
+  }
+});
+
+it('describes the per-match override the way the native delivery works', () => {
+  const match = mockMatches[2];
+  const { rerender } = render(<MatchAlertsButton match={match} settings={{ ...defaults, fullTime: false }} />);
+  fireEvent.click(screen.getByRole('button', { name: /Match alerts:/ }));
+  expect(screen.getByText(/even for unfollowed clubs/)).toBeTruthy();
+  expect(screen.getByText(/Full-time is off in Settings/)).toBeTruthy();
+  rerender(<MatchAlertsButton match={match} settings={{ ...defaults, fullTime: true }} />);
+  expect(screen.getByText(/goals and full-time/)).toBeTruthy();
+  expect(screen.queryByText(/Full-time is off in Settings/)).toBeNull();
+  expect(screen.getByText('No alerts, even for a followed club.')).toBeTruthy();
+});
+
+it('says alerts pause while the score is unconfirmed', () => {
+  const match = { ...mockMatches[0], scoreStale: true };
+  render(<MatchAlertsButton match={match} settings={defaults} />);
+  fireEvent.click(screen.getByRole('button', { name: /Match alerts:/ }));
+  expect(screen.getByText(/Alerts pause while the score is unconfirmed/)).toBeTruthy();
 });

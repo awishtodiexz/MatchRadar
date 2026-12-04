@@ -74,6 +74,21 @@ it('shows the empty message when there is no match', () => {
   expect(screen.getByText('No recent, live or upcoming matches')).toBeTruthy();
 });
 
+it('announces a calm empty strip politely and offers the one action the strip can take', () => {
+  render(<TickerView match={null} onExpand={vi.fn()} />);
+  expect(screen.getByRole('status').textContent).toContain('No recent, live or upcoming matches');
+  expect(screen.queryByRole('alert')).toBeNull();
+  const action = screen.getByRole('button', { name: 'Expand MatchRadar' });
+  expect(action.getAttribute('title')).toBe('Expand MatchRadar');
+  expect(screen.queryByText('Open MatchRadar')).toBeNull();
+});
+
+it('reports a dead feed as an alert instead of a calm empty strip', () => {
+  render(<TickerView match={null} feedError="Could not load matches." onExpand={vi.fn()} />);
+  expect(screen.getByRole('alert').textContent).toBe('Could not load matches.');
+  expect(screen.getByRole('button', { name: 'Expand MatchRadar' })).toBeTruthy();
+});
+
 it('expands the full widget when the card is clicked', () => {
   const onExpand = vi.fn();
   render(<TickerView match={live} onExpand={onExpand} />);
@@ -118,50 +133,37 @@ it('shows that a pinned scheduled game is awaiting a provider update after kicko
   expect(screen.getByText('Awaiting update')).toBeTruthy();
 });
 
-it('locks the visible match beside the step controls and counts the position', () => {
+it('pins the visible match with a label that states the state, beside the step controls', () => {
   const onTogglePin = vi.fn();
-  const { rerender } = render(
-    <TickerView
-      match={live}
-      onExpand={vi.fn()}
-      navigation={{
-        canCycle: true,
-        index: 1,
-        total: 4,
-        pinned: false,
-        onTogglePin,
-        onPrevious: vi.fn(),
-        onNext: vi.fn(),
-      }}
-    />,
-  );
-  const lock = screen.getByRole('button', { name: 'Lock ticker match' });
-  expect(lock.getAttribute('aria-pressed')).toBe('false');
-  expect(screen.getByLabelText('Match 2 of 4').textContent).toBe('2/4');
-  // The lock control sits with the step buttons rather than in the card body.
-  expect(lock.closest('.ticker-nav-end')).toBeTruthy();
-  fireEvent.click(lock);
+  const navigation = (pinned: boolean) => ({
+    canCycle: true,
+    index: 1,
+    total: 4,
+    pinned,
+    onTogglePin,
+    onPrevious: vi.fn(),
+    onNext: vi.fn(),
+  });
+  const { rerender } = render(<TickerView match={live} onExpand={vi.fn()} navigation={navigation(false)} />);
+  const pin = screen.getByRole('button', { name: 'Pin this match on screen' });
+  expect(pin.getAttribute('aria-pressed')).toBe('false');
+  expect(pin.querySelector('span[aria-hidden="true"]')?.textContent).toBe('Pin');
+  expect(pin.getAttribute('title')).toMatch(/updates stop replacing it/);
+  expect(screen.getByText('Match 2 of 4')).toBeTruthy();
+  expect(screen.getByText('2/4').getAttribute('aria-hidden')).toBe('true');
+  expect(pin.closest('.ticker-nav-end')).toBeTruthy();
+  fireEvent.click(pin);
   expect(onTogglePin).toHaveBeenCalledTimes(1);
 
-  rerender(
-    <TickerView
-      match={live}
-      onExpand={vi.fn()}
-      navigation={{
-        canCycle: true,
-        index: 1,
-        total: 4,
-        pinned: true,
-        onTogglePin,
-        onPrevious: vi.fn(),
-        onNext: vi.fn(),
-      }}
-    />,
-  );
-  expect(screen.getByRole('button', { name: 'Lock ticker match' }).getAttribute('aria-pressed')).toBe('true');
+  rerender(<TickerView match={live} onExpand={vi.fn()} navigation={navigation(true)} />);
+  const pinned = screen.getByRole('button', { name: 'Pinned: updates keep this match on screen' });
+  expect(pinned.getAttribute('aria-pressed')).toBe('true');
+  expect(pinned.querySelector('span[aria-hidden="true"]')?.textContent).toBe('Pinned');
+  expect(pinned.classList.contains('is-pinned')).toBe(true);
+  expect(pinned.getAttribute('title')).toMatch(/^Pinned\./);
 });
 
-it('hides the lock and counter when there is nowhere to navigate', () => {
+it('hides the pin and counter when there is nowhere to navigate', () => {
   render(
     <TickerView
       match={live}
@@ -169,7 +171,7 @@ it('hides the lock and counter when there is nowhere to navigate', () => {
       navigation={{ canCycle: false, index: 0, total: 1, pinned: false, onPrevious: vi.fn(), onNext: vi.fn() }}
     />,
   );
-  expect(screen.queryByRole('button', { name: 'Lock ticker match' })).toBeNull();
-  expect(screen.queryByLabelText(/^Match \d+ of/)).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Pin/ })).toBeNull();
+  expect(screen.queryByText(/^Match \d+ of/)).toBeNull();
   expect(screen.getByRole('button', { name: 'Next ticker match' }).hasAttribute('disabled')).toBe(true);
 });

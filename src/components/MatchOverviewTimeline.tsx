@@ -76,10 +76,10 @@ function IncidentRow({ match, event, score }: { match: Match; event: Event; scor
   const minute = eventMinute(event);
   const varRow = isVarReview(event.kind);
   const action = varRow ? varLabel(event.kind, event.text) : eventLabel(event.kind);
-  const primary = varRow ? action : names[0] || event.shortText || (event.text.length <= 65 ? event.text : action);
+  const primary = varRow ? action : names[0] || action;
   const isRoutineYellow = isCard(event.kind) && !/red|second-yellow/i.test(event.kind);
   const details: string[] = [];
-  if (event.kind === 'own-goal') details.push(team ? `Own goal for ${team.name}` : 'Own goal');
+  if (event.kind === 'own-goal' && names.length > 0) details.push(team ? `Own goal for ${team.name}` : 'Own goal');
   if (assist) details.push(`Assist: ${assist}`);
   if (isCard(event.kind) && !isRoutineYellow) details.push(`${action}${event.reason ? ` · ${event.reason}` : ''}`);
   if (varRow && (names.length > 0 || event.text.length <= 90))

@@ -7,6 +7,7 @@ type Store = {
   snapshot: Snapshot | null;
   loading: boolean;
   error: string | null;
+  refreshFailed: boolean;
   opacityPreview: number | null;
   setOpacityPreview: (value: number | null) => void;
   load: () => Promise<void>;
@@ -38,6 +39,9 @@ let feed: Snapshot | null = null;
 const loadError = 'Could not load the widget state.';
 const refreshError = 'Could not refresh matches.';
 const recoveredError = (error: string | null) => (error === loadError || error === refreshError ? null : error);
+const dataStamp = (snapshot: Snapshot | null) =>
+  snapshot ? `${snapshot.updatedAt ?? ''}|${snapshot.fixtureUpdatedAt ?? ''}` : '';
+let failedStamp = '';
 // Paint hints only; Rust remains the authoritative preference store. Without
 // them the shell would boot dark and unreduced on every launch, then flip when
 // the snapshot lands.
@@ -60,6 +64,7 @@ export const useApp = create<Store>((set, get) => ({
   snapshot: null,
   loading: true,
   error: null,
+  refreshFailed: false,
   opacityPreview: null,
   setOpacityPreview: (value) => set({ opacityPreview: value }),
   load: async () => {
@@ -79,7 +84,12 @@ export const useApp = create<Store>((set, get) => ({
         if (postFailure) settingsUnverified = false;
         rememberAppearance(confirmed);
       }
-      set((state) => ({ snapshot: projected(), loading: false, error: recoveredError(state.error) }));
+      set((state) => ({
+        snapshot: projected(),
+        loading: false,
+        error: recoveredError(state.error),
+        refreshFailed: state.refreshFailed && dataStamp(snapshot) === failedStamp,
+      }));
     } catch {
       if (sequence > acceptedRead)
         set((state) => ({
@@ -92,14 +102,18 @@ export const useApp = create<Store>((set, get) => ({
     try {
       if (isTauri()) {
         await invoke('refresh');
+        const previousRead = acceptedRead;
         await get().load();
+        if (acceptedRead === previousRead) throw new Error(loadError);
       } else {
         if (feed) feed = { ...feed, updatedAt: new Date().toISOString() };
         set((state) => ({ snapshot: projected(), error: recoveredError(state.error) }));
       }
+      set({ refreshFailed: false });
       return true;
     } catch {
-      set((state) => ({ error: state.error ?? refreshError }));
+      failedStamp = dataStamp(feed);
+      set((state) => ({ error: state.error ?? refreshError, refreshFailed: true }));
       return false;
     }
   },

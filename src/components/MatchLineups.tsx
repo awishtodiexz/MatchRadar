@@ -254,14 +254,14 @@ function LineupPitch({
           const top = lines.length === 1 ? 50 : 11 + (index * 76) / (lines.length - 1);
           const maxNameWidth =
             line.length <= 1
-              ? '180px'
+              ? 'clamp(180px, 56cqw, 250px)'
               : line.length === 2
-                ? '140px'
+                ? 'clamp(140px, 43cqw, 190px)'
                 : line.length === 3
-                  ? '112px'
+                  ? 'clamp(112px, 30cqw, 130px)'
                   : line.length === 4
-                    ? '88px'
-                    : '74px';
+                    ? 'clamp(88px, 22cqw, 96px)'
+                    : 'clamp(74px, 18cqw, 78px)';
           return (
             <div
               className="pitch-row"
@@ -271,7 +271,15 @@ function LineupPitch({
               {line.map((player) => {
                 const marks = marksFor(player.name);
                 const position = positionName(player.position) ?? (player.position || 'Position unavailable');
-                const label = `${team.name} · #${player.jersey || '–'} ${player.name} · ${position}${marks.notes.length ? ` · ${marks.notes.join(', ')}` : ''}`;
+                const badges = [
+                  marks.ownGoals ? `OG${marks.ownGoals > 1 ? marks.ownGoals : ''}` : '',
+                  marks.goals > 1 ? String(marks.goals) : '',
+                  marks.assists ? `A${marks.assists > 1 ? marks.assists : ''}` : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ');
+                const shirt = [player.jersey || '–', badges, pitchLabel(player)].filter(Boolean).join(' ');
+                const label = `${shirt}${marks.off ? ` ${formatMinute(marks.off)}` : ''} · ${player.name} · ${team.name} · ${position}${marks.notes.length ? ` · ${marks.notes.join(', ')}` : ''}`;
                 const cardTitle = [
                   marks.yellow > 0 ? `Yellow card ${marks.yellowMinutes.join(', ')}` : '',
                   marks.red ? `Red card ${marks.redMinute}` : '',
@@ -469,13 +477,14 @@ function PlayerList({
   marksFor: (name: string) => PlayerMarks;
   compactPitchDetails?: boolean;
 }) {
+  const GroupHeading = compactPitchDetails ? 'h5' : 'h4';
   return (
     <>
       {groups.map((group) => {
         const list = players.filter((player) => positionGroup(player.position) === group).sort(byPlace);
         return list.length ? (
           <div className="lineup-group" key={group}>
-            <h5>{group}</h5>
+            <GroupHeading className="roster-group-title">{group}</GroupHeading>
             <ul className="lineup-list">
               {list.map((player, index) => {
                 const on = substitutions.find((sub) => sub.playerIn === player.name);
@@ -597,6 +606,10 @@ export function MatchLineups({
     .map((coach) => coach.name);
   const lineupCount = (id: string) =>
     totals[id] ? `${totals[id]} ${totals[id] === 1 ? 'player' : 'players'}` : 'No lineup';
+  const missingLineupNote =
+    match.status === 'scheduled'
+      ? 'Lineups usually appear about an hour before kick-off.'
+      : 'No lineup was published for this match.';
   const bench = benchRows(substitutes, teamSubs, selected);
   const usedBench = bench.filter((row) => row.used);
   const unusedBench = bench.filter((row) => !row.used);
@@ -736,8 +749,17 @@ export function MatchLineups({
             </p>
           </>
         )}
-        {!pitch && starters.length === 11 && <p className="field-note">Formation pitch unavailable for this lineup.</p>}
-        {!selected.length && <p className="field-note">Lineup unavailable</p>}
+        {!pitch && starters.length === 11 && (
+          <p className="field-note">
+            <strong>Formation pitch unavailable for this lineup.</strong> The provider has not published this team's
+            shape; every starter is listed below.
+          </p>
+        )}
+        {!selected.length && (
+          <p className="field-note">
+            <strong>Lineup unavailable</strong> {missingLineupNote}
+          </p>
+        )}
         {starters.length > 0 &&
           (pitch ? (
             <details className="lineup-roster" key={active.id}>
@@ -745,34 +767,35 @@ export function MatchLineups({
                 <ChevronRight size={14} className="disclosure-chevron" aria-hidden="true" />
                 <span>Starting XI details</span>
               </summary>
+              <h4 className="sr-only">Starting XI players by position</h4>
               <PlayerList players={starters} substitutions={teamSubs} marksFor={marksFor} compactPitchDetails />
             </details>
           ) : (
             <>
-              <h4>
+              <h3 className="lineup-section-title">
                 Starting XI <small className="kickoff-note">at kickoff</small>
-              </h4>
+              </h3>
               <PlayerList players={starters} substitutions={teamSubs} marksFor={marksFor} />
             </>
           ))}
         {starters.length === 0 && selected.length > 0 && (
           <>
-            <h4>Squad</h4>
+            <h3 className="lineup-section-title">Squad</h3>
             <PlayerList players={selected} substitutions={teamSubs} marksFor={marksFor} />
           </>
         )}
         {bench.length > 0 && (
           <>
-            <h4>Substitutes</h4>
+            <h3 className="lineup-section-title">Substitutes</h3>
             {usedBench.length > 0 && (
               <>
-                <h5>Used substitutes · {usedBench.length}</h5>
+                <h4 className="roster-group-title">Used substitutes · {usedBench.length}</h4>
                 <BenchList rows={usedBench} marksFor={marksFor} />
               </>
             )}
             {unusedBench.length > 0 && (
               <>
-                <h5>Unused substitutes · {unusedBench.length}</h5>
+                <h4 className="roster-group-title">Unused substitutes · {unusedBench.length}</h4>
                 <BenchList rows={unusedBench} marksFor={marksFor} />
               </>
             )}

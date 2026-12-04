@@ -195,7 +195,10 @@ function LeaderSide({
     return (
       <>
         <div className={'leader-player ' + side}>
-          <span className="leader-missing">—</span>
+          <span className="leader-missing">
+            <span aria-hidden="true">—</span>
+            <span className="sr-only">No player ranked</span>
+          </span>
           <small aria-hidden="true">{' '}</small>
         </div>
         <b className={'leader-value ' + side} />

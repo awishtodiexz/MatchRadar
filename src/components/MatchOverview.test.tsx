@@ -144,9 +144,9 @@ it('names the side that out-finished its chances instead of averaging both teams
     },
   );
   const story = document.querySelector('.overview-story')?.textContent ?? '';
-  expect(story).toContain(`${base.home.name} created the better openings`);
-  expect(story).toContain(`${base.away.name} scored 0.90 more goals than expected.`);
-  expect(story).not.toMatch(/matched the chances|outran the chances/);
+  expect(story).toContain(`${base.home.name} had the better chances (1.93 xG to 1.10)`);
+  expect(story).toContain(`${base.away.name}: 2 goals from 1.10 xG`);
+  expect(story).not.toMatch(/goals than expected/);
 });
 
 it('does not claim an over-performance when both sides finish within half a goal of their xG', () => {
@@ -161,7 +161,7 @@ it('does not claim an over-performance when both sides finish within half a goal
     },
   );
   const story = document.querySelector('.overview-story')?.textContent ?? '';
-  expect(story).toContain('Neither side out-finished its chances');
+  expect(story).toContain('Both teams finished close to their xG');
 });
 
 it('highlights an under-finishing side even when the opponent finished on par', () => {
@@ -176,7 +176,7 @@ it('highlights an under-finishing side even when the opponent finished on par', 
     },
   );
   const story = document.querySelector('.overview-story')?.textContent ?? '';
-  expect(story).toContain(`${base.away.name} scored 1.08 fewer goals than expected.`);
+  expect(story).toContain(`${base.away.name}: 0 goals from 1.08 xG`);
 });
 
 it('includes red cards as compact incidents rather than commentary paragraphs', () => {
@@ -568,10 +568,103 @@ it('keeps first-half stoppage pressure before the halftime baseline instead of m
     ],
   });
   const bins = [...document.querySelectorAll('.pressure-bin')];
-  expect(bins).toHaveLength(12);
+  expect(bins).toHaveLength(9);
   expect(bins[5].querySelector('.pressure-home')?.getAttribute('style')).toContain('20px');
   expect(bins[5].querySelector('.pressure-away')?.getAttribute('style') ?? '').not.toContain('20px');
   expect(bins[6].querySelector('.pressure-away')?.getAttribute('style')).toContain('20px');
+});
+
+it('stops the pressure plot at the live clock instead of plotting unplayed time as zero', () => {
+  const { container } = show(base, {
+    ...data,
+    events: [
+      { id: 'c1', teamId: base.home.id, minute: "10'", period: 1, seconds: 600, kind: 'corner', text: 'Corner.' },
+    ],
+  });
+  const card = screen.getByRole('region', { name: 'Attacking pressure' });
+  expect(container.querySelectorAll('.pressure-bin')).toHaveLength(9);
+  const unplayed = container.querySelector<HTMLElement>('.pressure-unplayed');
+  expect(unplayed?.style.left).toBe(`${(9 / 12) * 100}%`);
+  expect(unplayed?.getAttribute('title')).toContain('Not yet played');
+  expect(card.querySelector('.pressure-caption')?.textContent).toContain("Chart covers 0'–67'");
+  expect(card.querySelector('.pressure-strip')?.getAttribute('aria-label')).toContain(
+    "chart covers play up to 67' and the rest of the match is unplayed",
+  );
+  expect([...container.querySelectorAll('.pressure-axis span.is-unplayed')].map((mark) => mark.textContent)).toEqual([
+    "75'",
+    "90+'",
+  ]);
+});
+
+it('charts the whole match after full-time and only the first half at half-time', () => {
+  show(
+    { ...base, status: 'halftime', detail: 'Half-time' },
+    {
+      ...data,
+      events: [
+        { id: 'c1', teamId: base.home.id, minute: "10'", period: 1, seconds: 600, kind: 'corner', text: 'Corner.' },
+      ],
+    },
+  );
+  expect(document.querySelectorAll('.pressure-bin')).toHaveLength(6);
+  expect(document.querySelector('.pressure-caption')?.textContent).toContain("Chart covers 0'–45'");
+  cleanup();
+  show(
+    { ...base, status: 'fulltime', detail: 'Full-time' },
+    {
+      ...data,
+      events: [
+        { id: 'c1', teamId: base.home.id, minute: "10'", period: 1, seconds: 600, kind: 'corner', text: 'Corner.' },
+      ],
+    },
+  );
+  expect(document.querySelectorAll('.pressure-bin')).toHaveLength(12);
+  expect(document.querySelector('.pressure-unplayed')).toBeNull();
+});
+
+it('says a thin summary has no pressure events yet instead of drawing a flat match', () => {
+  show({ ...base, status: 'suspended', detail: 'Suspended' }, { ...data, events: [] });
+  const card = screen.getByRole('region', { name: 'Attacking pressure' });
+  expect(card.textContent).toContain('No pressure events in the available match data.');
+  expect(document.querySelector('.pressure-strip')).toBeNull();
+});
+
+it('never promotes a provider goal sentence into a key moment headline', () => {
+  const { container } = show(base, {
+    ...data,
+    events: [
+      {
+        id: 'stub-goal',
+        teamId: base.home.id,
+        minute: "30'",
+        period: 1,
+        seconds: 1800,
+        kind: 'goal',
+        text: 'A goal is scored.',
+      },
+    ],
+  });
+  const row = container.querySelector('.ov-timeline-event');
+  expect(row?.querySelector('.ov-event-primary')?.textContent).toBe('Goal');
+  expect(row?.textContent).not.toContain('A goal is scored');
+});
+
+it('keeps the provider sentence for incidents that carry a fact', () => {
+  const { container } = show(base, {
+    ...data,
+    events: [
+      {
+        id: 'var',
+        teamId: base.away.id,
+        minute: "52'",
+        period: 2,
+        seconds: 3120,
+        kind: 'var-review',
+        text: 'possible offside in the build-up',
+      },
+    ],
+  });
+  expect(container.querySelector('.ov-timeline-event')?.textContent).toContain('possible offside in the build-up');
 });
 
 it('deduplicates broadcast channels case-insensitively after name normalization', () => {
@@ -618,7 +711,7 @@ it('omits the finishing comparison when match scores are unavailable', () => {
     },
   );
   const story = document.querySelector('.overview-story')?.textContent;
-  expect(story).toBe(`${base.home.name} created the better openings`);
+  expect(story).toBe(`${base.home.name} had the better chances (1.85 xG to 0.40)`);
 });
 
 it('combines xG and finishing into one clause when the same team led both and omits trailing HT dividers at full-time', () => {
@@ -645,7 +738,9 @@ it('combines xG and finishing into one clause when the same team led both and om
     },
   );
   const story = document.querySelector('.overview-story')?.textContent;
-  expect(story).toBe(`${base.home.name} created the better openings and scored 0.92 more goals than expected.`);
+  expect(story).toBe(
+    `${base.home.name} had the better chances (1.08 xG to 0.40) · ${base.home.name}: 2 goals from 1.08 xG`,
+  );
   expect(container.querySelector('.ov-timeline-phase')).toBeNull();
   const goalMarker = container.querySelector<HTMLElement>('.pressure-goal');
   expect(goalMarker?.style.left).toBe(`${((5 + 0.5) / 12) * 100}%`);

@@ -125,7 +125,9 @@ export function MatchCentreView({
                 : (data?.events.length ?? 0) > 0);
           const upcoming = match.status === 'scheduled' && !available;
           const hint =
-            name === 'Lineups' ? 'Available about 1 hour before kick-off' : 'Available once the match starts';
+            name === 'Lineups'
+              ? 'Lineups usually appear about an hour before kick-off.'
+              : 'Available once the match starts';
           return (
             <button
               key={name}
@@ -319,7 +321,7 @@ export function MatchCentreView({
           <p className="field-note">
             {match.status === 'scheduled'
               ? tab === 'Lineups'
-                ? 'Lineups typically appear about 1 hour before kick-off.'
+                ? 'Lineups usually appear about an hour before kick-off.'
                 : 'Statistics will be available once the match starts.'
               : `No ${tab.toLowerCase()} are available for this match.`}
           </p>

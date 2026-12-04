@@ -52,7 +52,7 @@ it('keeps the refresh icon still during the fixture cooldown when no update is i
   const refresh = screen.getByRole('button', { name: 'Refresh' });
   fireEvent.click(refresh);
   await waitFor(() => expect(refresh.title).toContain('Just refreshed'));
-  expect(refresh.hasAttribute('disabled')).toBe(true);
+  expect(refresh.getAttribute('aria-disabled')).toBe('true');
   expect(refresh.getAttribute('aria-busy')).toBe('false');
   expect(refresh.querySelector('svg')?.classList.contains('spin')).toBe(false);
 });
@@ -70,7 +70,7 @@ it('clears the fixture cooldown as soon as an asynchronous refresh failure lands
       snapshot: { ...snapshot, refreshing: false, error: 'HTTP 500', scoreError: 'HTTP 500' },
     }),
   );
-  await waitFor(() => expect(refresh.hasAttribute('disabled')).toBe(false));
+  await waitFor(() => expect(refresh.getAttribute('aria-disabled')).toBe('false'));
 });
 
 it('disables Settings and its shortcut when settings did not load', () => {
@@ -82,6 +82,34 @@ it('disables Settings and its shortcut when settings did not load', () => {
   expect(settings.getAttribute('aria-pressed')).toBe('false');
   fireEvent.keyDown(document.body, { key: '/' });
   expect(screen.queryByRole('searchbox', { name: 'Search clubs' })).toBeNull();
+});
+
+it('reports a failed refresh as stale saved data until a refresh succeeds', async () => {
+  bridge.native = true;
+  bridge.invoke.mockImplementation((command: string) => {
+    if (command === 'get_snapshot') return Promise.resolve(structuredClone(mockSnapshot));
+    if (command === 'refresh') return Promise.reject(new Error('IPC unavailable'));
+    return Promise.resolve(null);
+  });
+  render(<App />);
+  const refresh = await screen.findByRole('button', { name: 'Refresh' });
+  await waitFor(() => expect(useApp.getState().snapshot).not.toBeNull());
+  fireEvent.click(refresh);
+  await waitFor(() => expect(useApp.getState().refreshFailed).toBe(true));
+  expect(screen.getByText('Refresh failed · showing saved')).toBeTruthy();
+  expect(document.querySelector('.connection')?.classList.contains('is-stale')).toBe(true);
+  expect(document.querySelector('.status-copy time')?.textContent).toMatch(/just now|ago/);
+
+  bridge.invoke.mockImplementation((command: string) => {
+    if (command === 'get_snapshot') return Promise.resolve(structuredClone(mockSnapshot));
+    return Promise.resolve(null);
+  });
+  await act(async () => {
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+  });
+  await waitFor(() => expect(useApp.getState().refreshFailed).toBe(false));
+  expect(screen.queryByText('Refresh failed · showing saved')).toBeNull();
+  expect(screen.getByText('Updated')).toBeTruthy();
 });
 
 it('registers native listeners before reading the first snapshot', async () => {

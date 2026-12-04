@@ -68,7 +68,15 @@ function useCrestTheme(): 'light' | 'dark' {
   return preference === 'system' ? system : preference;
 }
 
-export function Badge({ team, fallback = true }: { team: Team; fallback?: boolean }) {
+export function Badge({
+  team,
+  fallback = true,
+  decorative = true,
+}: {
+  team: Team;
+  fallback?: boolean;
+  decorative?: boolean;
+}) {
   const theme = useCrestTheme();
   const candidates = useMemo(() => usableCandidates(crestCandidates(team, theme)), [team, theme]);
   const [index, setIndex] = useState(0);
@@ -80,7 +88,10 @@ export function Badge({ team, fallback = true }: { team: Team; fallback?: boolea
   // Keep the layout slot, but leave it blank when the caller already shows the code.
   if (!src && !fallback) return <span className="badge badge-blank" aria-hidden="true" />;
   return (
-    <span className={'badge ' + (loaded || (src && !fallback) ? 'has-crest' : '')} aria-hidden="true">
+    <span
+      className={'badge ' + (loaded || (src && !fallback) ? 'has-crest' : '')}
+      aria-hidden={decorative ? 'true' : undefined}
+    >
       {src ? (
         <>
           {fallback && !loaded && <span>{initials}</span>}

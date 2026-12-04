@@ -33,7 +33,7 @@ test('opens a specific fixture directly in a locked ticker at minimum window siz
   await page.getByRole('menuitem', { name: 'Watch in ticker' }).click();
   await page.setViewportSize({ width: 320, height: 112 });
   await expect(page.locator('.ticker-team.home')).toHaveText('LIV');
-  await expect(page.getByRole('button', { name: 'Lock ticker match' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: /^Pinned:/ })).toHaveAttribute('aria-pressed', 'true');
   const centre = await page.locator('.ticker-centre').boundingBox();
   expect(Math.abs(centre!.x + centre!.width / 2 - 160)).toBeLessThan(2);
   await expect(page.getByRole('button', { name: 'Next ticker match' })).toBeInViewport({ ratio: 1 });
