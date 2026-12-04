@@ -1123,7 +1123,9 @@ export default function App() {
     } else if (key === '/' && view === 'home') {
       event.preventDefault();
       if (tableView) setMatchView('All');
-      requestAnimationFrame(() => matchSearchRef.current?.focus());
+      requestAnimationFrame(() =>
+        root.current?.querySelector<HTMLInputElement>('.match-list input[type="search"]')?.focus(),
+      );
     } else if (
       view === 'detail' &&
       (key === '[' ||

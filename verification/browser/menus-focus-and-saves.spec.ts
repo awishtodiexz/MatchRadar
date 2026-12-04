@@ -193,7 +193,9 @@ test('first run keeps both first-run actions reachable in the minimum window', a
   await expect(setup).toBeVisible();
   await expect(setup.getByRole('button', { name: 'Skip' })).toBeInViewport();
 
-  await setup.getByRole('searchbox', { name: 'Search clubs to follow' }).fill('Arsenal');
+  await page.keyboard.press('/');
+  await expect(setup.getByRole('searchbox', { name: 'Search clubs to follow' })).toBeFocused();
+  await page.keyboard.type('Arsenal');
   await setup.getByRole('button', { name: 'Arsenal', exact: true }).click();
   const cta = setup.getByRole('button', { name: 'Follow 1 club' });
   await expect(cta).toBeInViewport();
@@ -203,6 +205,9 @@ test('first run keeps both first-run actions reachable in the minimum window', a
   await expect(setup).toHaveCount(0);
   const saved = await page.evaluate(() => Reflect.get(window, '__MATCHRADAR_BRIDGE_STATS__').lastSavedSettings);
   expect(saved).toMatchObject({ onboardingCompleted: true, favorites: ['359'] });
+  await page.getByRole('button', { name: 'Table', exact: true }).click();
+  await page.keyboard.press('/');
+  await expect(page.getByRole('searchbox', { name: 'Search matches' })).toBeFocused();
 });
 
 test('first-run search states its scope and a skip cannot discard picks silently', async ({ page }) => {
