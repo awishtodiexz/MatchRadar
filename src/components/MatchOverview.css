@@ -566,6 +566,9 @@
     line-height: 1.35;
     text-align: left;
   }
+  .overview-report .mini-stat-bars {
+    --away: var(--ov-away);
+  }
 
   .overview-report .pressure-key > span {
     display: inline-flex;

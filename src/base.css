@@ -317,6 +317,7 @@ footer,
 .detail-body {
   overflow-y: auto;
   overflow-x: hidden;
+  scrollbar-gutter: stable;
   flex: 1;
   min-height: 0;
   min-width: 0;
@@ -520,6 +521,26 @@ footer,
   border-radius: 0;
   color: var(--muted);
   white-space: nowrap;
+}
+.centre-tabs button .tab-label,
+.settings-tabs button .tab-label {
+  display: inline-grid;
+  place-items: center;
+}
+.centre-tabs button .tab-label > span,
+.settings-tabs button .tab-label > span {
+  grid-area: 1 / 1;
+}
+.centre-tabs button .tab-label::after,
+.settings-tabs button .tab-label::after {
+  content: attr(data-label);
+  content: attr(data-label) / '';
+  grid-area: 1 / 1;
+  height: 0;
+  visibility: hidden;
+  overflow: hidden;
+  pointer-events: none;
+  user-select: none;
 }
 .centre-tabs button:hover,
 .settings-tabs button:hover {

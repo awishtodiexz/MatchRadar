@@ -127,8 +127,8 @@
     border-radius: var(--radius-pill);
   }
   .match-centre .commentary-controls .sort-toggle {
-    min-height: 27px;
-    padding: 2px 7px;
+    min-height: 24px;
+    padding: 1px 7px;
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
     background: transparent;

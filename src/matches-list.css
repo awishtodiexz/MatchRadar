@@ -8,21 +8,11 @@
     min-width: 0;
   }
   .shell .match-list .kickoff-head {
-    position: sticky;
-    top: 27px;
-    z-index: 3;
-    container-type: scroll-state;
+    position: static;
     display: flex;
     align-items: baseline;
     gap: 6px;
     min-width: 0;
-  }
-  .shell .match-list .kickoff-head::before {
-    content: '';
-    position: absolute;
-    inset: 0;
-    z-index: -1;
-    pointer-events: none;
   }
   .shell .match-list .empty-up-next .kickoff-head {
     position: static;
@@ -282,12 +272,6 @@
     letter-spacing: 0.04em;
     line-height: 1.2;
     white-space: nowrap;
-  }
-  @container scroll-state(stuck: top) {
-    .shell .match-list .kickoff-head::before {
-      background: var(--sticky-band-bg);
-      backdrop-filter: blur(14px);
-    }
   }
   .shell .match-list .kickoff-head .meridiem {
     margin-left: 1px;

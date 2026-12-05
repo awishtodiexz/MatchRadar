@@ -280,7 +280,7 @@ export function StandingsTable({
                       {row.zone && <span className="sr-only"> {zoneLabel(row.zone)}</span>}
                     </span>
                     <span role="cell" className="lt-club">
-                      <Badge team={row.team} fallback={false} />
+                      <Badge team={row.team} />
                       <button
                         type="button"
                         className="lt-name"

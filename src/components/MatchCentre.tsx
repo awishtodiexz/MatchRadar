@@ -158,7 +158,9 @@ export function MatchCentreView({
                 document.getElementById(sectionId + '-' + tabs[next])?.focus();
               }}
             >
-              {name}
+              <span className="tab-label" data-label={name}>
+                <span>{name}</span>
+              </span>
             </button>
           );
         })}

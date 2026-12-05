@@ -48,9 +48,9 @@
   --live-band-solid: #13281d;
   --live-band-bg: rgba(34, 197, 94, 0.14);
   --live-band-fg: #4ade80;
-  --sticky-chrome-bg: color-mix(in srgb, var(--surface-solid) calc(var(--panel-opacity) * 100%), transparent);
-  --sticky-band-bg: color-mix(in srgb, var(--bg-subtle) calc(var(--panel-opacity) * 100%), transparent);
-  --sticky-live-band-bg: color-mix(in srgb, var(--live-band-solid) calc(var(--panel-opacity) * 100%), transparent);
+  --sticky-chrome-bg: var(--surface-solid);
+  --sticky-band-bg: var(--bg-subtle);
+  --sticky-live-band-bg: var(--live-band-solid);
   --focus-outline: #22c55e;
   --focus-ring: rgba(34, 197, 94, 0.28);
   --selection-bg: rgba(34, 197, 94, 0.28);
@@ -176,6 +176,9 @@
 .shell.transparent-panel {
   --muted: #cfd5df;
   --faint: #b8c1ce;
+  --sticky-chrome-bg: color-mix(in srgb, var(--surface-solid) calc(var(--panel-opacity) * 100%), transparent);
+  --sticky-band-bg: color-mix(in srgb, var(--bg-subtle) calc(var(--panel-opacity) * 100%), transparent);
+  --sticky-live-band-bg: color-mix(in srgb, var(--live-band-solid) calc(var(--panel-opacity) * 100%), transparent);
 }
 .shell.theme-light.transparent-panel {
   --muted: #374151;
@@ -379,6 +382,10 @@
 .settings-tabs button[aria-selected='true'] {
   color: var(--accent);
   border-bottom-color: var(--accent);
+  font-weight: 700;
+}
+.centre-tabs button .tab-label::after,
+.settings-tabs button .tab-label::after {
   font-weight: 700;
 }
 .centre-tabs button .tab-count {
@@ -665,11 +672,11 @@ footer {
     content: '';
     position: sticky;
     right: 0;
-    flex: 0 0 20px;
+    flex: 0 0 32px;
     align-self: stretch;
-    margin-left: -24px;
+    margin-left: -36px;
     pointer-events: none;
-    background: linear-gradient(to right, transparent, var(--sticky-chrome-bg));
+    background: linear-gradient(to right, transparent 0%, var(--sticky-chrome-bg) 82%);
   }
 }
 .connection.is-stale {
@@ -3168,6 +3175,9 @@ select {
   .lt-short {
     display: inline;
   }
+  .lt-club .badge:not(:has(img.is-loaded)) {
+    display: none;
+  }
   .lt-form {
     gap: 1px;
     font-size: 8px;
@@ -3654,7 +3664,10 @@ select {
   gap: 5px;
   margin: 0;
 }
-.commentary-toolbar-meta .sort-toggle {
+.commentary-toolbar-meta:not(:has(.timeline-count)) {
+  justify-content: flex-end;
+}
+.commentary-toolbar-meta:has(.timeline-count) .sort-toggle {
   margin-left: auto;
 }
 @media (max-width: 365px) {

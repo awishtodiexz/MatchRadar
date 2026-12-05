@@ -310,7 +310,9 @@ export function SettingsPanel({
             onKeyDown={(e) => tabKey(e, index)}
             onClick={() => activate(name)}
           >
-            {name}
+            <span className="tab-label" data-label={name}>
+              <span>{name}</span>
+            </span>
           </button>
         ))}
       </div>

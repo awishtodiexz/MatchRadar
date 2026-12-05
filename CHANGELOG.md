@@ -37,6 +37,12 @@ All notable changes to MatchRadar are documented here. This project follows sema
 - Lineups and Commentary headings no longer skip a level, so screen readers can move through them in order.
 - The statistics count, the Match Centre mini score status and the alert override badges are no longer smaller than 11px, and the override remove button is a full 24px target.
 - The scrollbar thumb is visible again in the light theme.
+- Selected fixture, Match Centre and Settings tabs reserve their bold width, so switching tabs no longer moves counts or the content below.
+- Overview match statistics use the same away accent for bars and values.
+- Standings rows show club initials while crests load; compact rows no longer leave a placeholder gap when no crest is available.
+- The first-run completion message now receives focus reliably after saving.
+- Stable scrollbar gutters and opaque sticky headers keep compact match, detail and settings views from shifting or showing blank overlap artifacts.
+- Commentary and lineup controls keep usable spacing and alignment at compact widths.
 
 ## [1.1.2] - 2026-12-03
 

@@ -389,3 +389,19 @@ test('a thin live summary says there is no pressure to plot yet', async ({ page 
   await expect(card).toContainText('No pressure events in the available match data.');
   await expect(card.locator('.pressure-strip')).toHaveCount(0);
 });
+
+test('overview match stats away bars match the overview away accent color', async ({ page }) => {
+  await page.route('https://**/*', (route) => route.abort());
+  await installBridge(page, { snapshot: { ...mockSnapshot, matches: [match] }, summary });
+  await page.goto('/');
+  await page.getByRole('button', { name: /Match details:.*Everton.*Coventry City/ }).click();
+  const barAway = page.locator('.overview-report .mini-stat-bars .bar-away').first();
+  const pressureAway = page.locator('.overview-report .pressure-key-away').first();
+  await expect(barAway).toBeVisible();
+  await expect(pressureAway).toBeVisible();
+  const [barColor, pressureColor] = await Promise.all([
+    barAway.evaluate((el) => getComputedStyle(el).backgroundColor),
+    pressureAway.evaluate((el) => getComputedStyle(el).backgroundColor),
+  ]);
+  expect(barColor).toBe(pressureColor);
+});

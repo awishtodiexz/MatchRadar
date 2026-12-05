@@ -195,3 +195,48 @@ test('Match Centre steps in the order of the visible fixture rows across competi
   await page.getByRole('button', { name: /Next match/ }).click();
   await expect(page.locator('.detail-hero')).toContainText(next!.home.name);
 });
+
+test('switching between All and Upcoming keeps tab and list alignment stable', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  const now = Date.now();
+  const matches = Array.from({ length: 12 }, (_, index) => ({
+    ...mockSnapshot.matches[index % 2],
+    id: `align-${index}`,
+    kickoff: new Date(now + (index - 10) * 6 * 3600_000).toISOString(),
+    status: index < 10 ? ('fulltime' as const) : ('scheduled' as const),
+    detail: index < 10 ? 'Full-time' : 'Scheduled',
+    homeScore: index < 10 ? 2 : undefined,
+    awayScore: index < 10 ? 1 : undefined,
+  }));
+  await installBridge(page, { snapshot: { ...mockSnapshot, matches } });
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'All', exact: true })).toHaveAttribute('aria-pressed', 'true');
+
+  const snapshotLayout = () =>
+    page.evaluate(() => {
+      const tabs = [...document.querySelectorAll('.fixture-tabs button')].map((button) => {
+        const rect = button.getBoundingClientRect();
+        return { left: rect.left, width: rect.width };
+      });
+      const list = document.querySelector<HTMLElement>('.match-list');
+      const following = document.querySelector<HTMLElement>('.following-filter')?.getBoundingClientRect();
+      return {
+        tabs,
+        listClientWidth: list?.clientWidth ?? 0,
+        followingLeft: following?.left ?? 0,
+      };
+    });
+
+  const before = await snapshotLayout();
+  await page.getByRole('button', { name: 'Upcoming', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Upcoming', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  const after = await snapshotLayout();
+
+  expect(after.tabs).toHaveLength(before.tabs.length);
+  for (let i = 0; i < before.tabs.length; i++) {
+    expect(after.tabs[i].left).toBeCloseTo(before.tabs[i].left, 1);
+    expect(after.tabs[i].width).toBeCloseTo(before.tabs[i].width, 1);
+  }
+  expect(after.listClientWidth).toBe(before.listClientWidth);
+  expect(after.followingLeft).toBeCloseTo(before.followingLeft, 1);
+});

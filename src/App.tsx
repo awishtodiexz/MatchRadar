@@ -92,6 +92,7 @@ export default function App() {
   const [savingOnboarding, setSavingOnboarding] = useState(false);
   const [onboardingSaved, setOnboardingSaved] = useState<string[] | null>(null);
   const onboardingSavedRef = useRef<HTMLDivElement>(null);
+  const onboardingSavedTrigger = useRef<HTMLButtonElement | null>(null);
   const lastScoreSequence = useRef(0);
   const [scoreAnnouncement, setScoreAnnouncement] = useState('');
   const [themeHint] = useState<'dark' | 'light'>(() => {
@@ -1174,7 +1175,16 @@ export default function App() {
   }, [onboardingSaved, settings?.favoriteClubs, allMatches, competitionMatches]);
   useEffect(() => {
     setOnboardingSaved(null);
+    onboardingSavedTrigger.current = null;
   }, [view, matchView]);
+  useEffect(() => {
+    if (showOnboarding || !onboardingSaved || !onboardingSavedTrigger.current) return;
+    const trigger = onboardingSavedTrigger.current;
+    onboardingSavedTrigger.current = null;
+    if (document.activeElement === trigger || document.activeElement === document.body) {
+      onboardingSavedRef.current?.focus();
+    }
+  }, [showOnboarding, onboardingSaved]);
   return (
     <main
       ref={root}
@@ -1334,7 +1344,9 @@ export default function App() {
                   onClick={() => selectMatchView(name)}
                 >
                   {showLiveDot && <i className="dot tab-live-dot" aria-hidden="true" />}
-                  {name}
+                  <span className="tab-label" data-label={name}>
+                    <span>{name}</span>
+                  </span>
                   {(count !== undefined ||
                     (name === 'Results' && viewResults.error) ||
                     (name === 'Live' && viewStatus.scoreError)) && (
@@ -1403,12 +1415,8 @@ export default function App() {
                   const saved = await save(patch);
                   setSavingOnboarding(false);
                   if (!saved) return;
+                  onboardingSavedTrigger.current = trigger;
                   setOnboardingSaved(savedFavorites);
-                  requestAnimationFrame(() => {
-                    if (document.activeElement === trigger || document.activeElement === document.body) {
-                      onboardingSavedRef.current?.focus();
-                    }
-                  });
                 }}
               />
             )}
