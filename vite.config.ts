@@ -5,6 +5,7 @@ export default defineConfig({
   clearScreen: false,
   test: {
     include: ['src/**/*.test.{ts,tsx}'],
+    setupFiles: ['src/testSetup.ts'],
   },
   server: {
     port: 1420,
