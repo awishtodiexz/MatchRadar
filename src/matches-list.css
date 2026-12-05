@@ -26,7 +26,14 @@
   .shell .match-list .match-card {
     --list-status-track: calc(36px * var(--text-scale, 1));
     --list-actions-track: 56px;
-    min-height: 54px;
+    --list-row-floor: 54px;
+    --list-live-score-size: 23px;
+    --list-row-frame: 11px;
+    min-height: var(--list-row-floor);
+    min-height: max(
+      var(--list-row-floor),
+      round(up, calc((var(--list-live-score-size) * var(--text-scale, 1)) * 1.8 + var(--list-row-frame)), 1px)
+    );
   }
   .shell .match-list.is-dense .match-card {
     contain-intrinsic-size: auto 54px;
@@ -262,6 +269,8 @@
     box-shadow: inset 2px 0 0 var(--border-strong);
   }
   .shell .match-list .kickoff-head {
+    min-height: 26px;
+    min-height: round(up, calc(1.2em + 10px), 1px);
     padding: 5px var(--gutter) 4px;
     border-bottom: 1px solid color-mix(in srgb, var(--border) 62%, transparent);
     background: var(--band-bg);
@@ -333,7 +342,9 @@
   }
 
   .shell.compact-view .match-list .match-card {
-    min-height: 46px;
+    --list-row-floor: 46px;
+    --list-live-score-size: 20px;
+    --list-row-frame: 9px;
   }
   .shell.compact-view .match-list.is-dense .match-card {
     contain-intrinsic-size: auto 46px;
@@ -399,7 +410,8 @@
     .shell .match-list .match-card {
       --list-status-track: calc(46px * var(--text-scale, 1));
       --list-actions-track: 60px;
-      min-height: 56px;
+      --list-row-floor: 56px;
+      --list-live-score-size: 25px;
     }
     .shell .match-list.is-dense .match-card {
       contain-intrinsic-size: auto 56px;

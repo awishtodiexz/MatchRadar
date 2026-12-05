@@ -240,3 +240,29 @@ test('switching between All and Upcoming keeps tab and list alignment stable', a
   expect(after.listClientWidth).toBe(before.listClientWidth);
   expect(after.followingLeft).toBeCloseTo(before.followingLeft, 1);
 });
+
+for (const textSize of [100, 150]) {
+  test(`switching between All and Upcoming keeps match text on the same raster grid at ${textSize}%`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 390, height: 700 });
+    await installBridge(page, {
+      snapshot: { ...mockSnapshot, settings: { ...mockSnapshot.settings, textSize } },
+    });
+    await page.goto('/');
+    const teamName = page.locator('[data-match-id="demo-3"] .team-line .team-name').first();
+    await expect(teamName).toBeVisible();
+    const verticalPhase = () =>
+      teamName.evaluate((element) => {
+        const top = element.getBoundingClientRect().y;
+        return top - Math.floor(top);
+      });
+
+    const before = await verticalPhase();
+    await page.getByRole('button', { name: 'Upcoming', exact: true }).click();
+    await expect(page.getByRole('button', { name: 'Upcoming', exact: true })).toHaveAttribute('aria-pressed', 'true');
+    const after = await verticalPhase();
+
+    expect(Math.abs(after - before)).toBeLessThan(0.01);
+  });
+}

@@ -437,6 +437,8 @@
 .match-list > section > .group-title {
   top: 0;
   margin-top: 0;
+  min-height: 27px;
+  min-height: round(up, calc(1.2em + 13px), 1px);
   padding: 6px var(--gutter) 5px;
   background: var(--band-bg);
   font-size: var(--font-xs);
