@@ -25,7 +25,7 @@
 @layer scoreboard {
   .shell .match-list .match-card {
     --list-status-track: calc(36px * var(--text-scale, 1));
-    --list-actions-track: 56px;
+    --list-actions-track: 60px;
     --list-row-floor: 54px;
     --list-live-score-size: 23px;
     --list-row-frame: 11px;
@@ -123,7 +123,7 @@
   .shell .match-list .badge {
     width: 20px;
     height: 20px;
-    font-size: 10px;
+    font-size: calc(11px * var(--text-scale, 1));
   }
   .shell .match-list .scores {
     justify-items: end;
@@ -190,7 +190,7 @@
     line-height: 1.1;
   }
   .shell .match-list .match-row-actions {
-    grid-template-columns: repeat(2, 24px);
+    grid-template-columns: repeat(2, 26px);
     justify-content: end;
     gap: 2px;
     width: var(--list-actions-track);
@@ -200,17 +200,17 @@
   .shell .match-list .match-row-actions .card-more {
     grid-column: 2;
     grid-row: 1;
-    width: 24px;
-    height: 30px;
-    opacity: 0.68;
+    width: 26px;
+    height: 32px;
+    opacity: 0;
   }
   .shell .match-list .match-row-actions .alert-control {
     grid-column: 1;
     grid-row: 1;
   }
   .shell .match-list .match-row-actions .match-bell {
-    width: 24px;
-    height: 30px;
+    width: 26px;
+    height: 32px;
     margin-left: 0;
   }
   .shell .match-list .match-card:hover .card-more,
@@ -259,11 +259,11 @@
     letter-spacing: 0.08em;
     text-transform: uppercase;
   }
-  .shell .match-list .kickoff-cluster .match-row {
-    border-bottom: 1px solid color-mix(in srgb, var(--border) 62%, transparent);
+  .shell .match-list .kickoff-cluster .match-row::after {
+    background: color-mix(in srgb, var(--border) 62%, transparent);
   }
-  .shell .match-list .kickoff-cluster:last-child .match-row:last-child {
-    border-bottom: 0;
+  .shell .match-list .kickoff-cluster:last-child .match-row:last-child::after {
+    content: none;
   }
   .shell .match-list .kickoff-cluster.is-shared .kickoff-cluster-matches {
     box-shadow: inset 2px 0 0 var(--border-strong);
@@ -326,7 +326,7 @@
   }
   .shell .match-list .match-card .alert-trigger[data-alert-state='off'] {
     color: var(--muted);
-    opacity: 0.68;
+    opacity: 0;
   }
   .shell .match-list .match-card .alert-trigger[data-alert-state='on'] {
     color: var(--text);
@@ -337,8 +337,15 @@
     opacity: 1;
   }
   .shell .match-list .match-card:hover .alert-trigger[data-alert-state='off'],
-  .shell .match-list .match-card:focus-within .alert-trigger[data-alert-state='off'] {
+  .shell .match-list .match-card:focus-within .alert-trigger[data-alert-state='off'],
+  .shell .match-list .alert-trigger[data-alert-state='off'][aria-expanded='true'] {
     opacity: 0.85;
+  }
+  .shell .match-list .match-card.has-followed {
+    background: var(--favorite-soft);
+  }
+  .shell .match-list .match-card.has-followed:hover {
+    background: color-mix(in srgb, var(--favorite-soft) 72%, var(--surface-hover));
   }
 
   .shell.compact-view .match-list .match-card {
@@ -381,13 +388,13 @@
   @media (max-width: 350px) {
     .shell .match-list .match-card {
       --list-status-track: calc(32px * var(--text-scale, 1));
-      --list-actions-track: 54px;
+      --list-actions-track: 58px;
     }
     .shell .match-list .match-open {
       column-gap: 6px;
     }
     .shell .match-list .match-row-actions {
-      grid-template-columns: repeat(2, 24px);
+      grid-template-columns: repeat(2, 26px);
       padding-right: 4px;
     }
     .shell .match-list .scores strong {
@@ -395,7 +402,7 @@
     }
     .shell .match-list .match-row-actions .card-more,
     .shell .match-list .match-row-actions .match-bell {
-      width: 24px;
+      width: 26px;
     }
     .shell .match-list .match-note {
       left: calc(var(--gutter) + var(--list-status-track) + 6px);
@@ -464,7 +471,7 @@
       --list-actions-track: 64px;
     }
     .shell .match-list .match-row-actions {
-      grid-template-columns: repeat(2, 28px);
+      grid-template-columns: repeat(2, 30px);
     }
     .shell .match-list .match-row-actions .card-more,
     .shell .match-list .match-row-actions .match-bell {

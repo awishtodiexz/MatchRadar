@@ -147,7 +147,7 @@ export function useMatchSummary(id: string, active: boolean, finished = false) {
               },
               Math.max(0, 600 - (Date.now() - started)),
             );
-          if ((active || (finished && !settledFinal)) && isAppVisible()) timer = setTimeout(() => void read(), 60000);
+          if (!settledFinal && isAppVisible()) timer = setTimeout(() => void read(), 60000);
         }
       }
     };

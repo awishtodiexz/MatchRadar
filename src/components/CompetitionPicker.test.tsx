@@ -33,7 +33,7 @@ describe('competition picker', () => {
     ).toBe('false');
     expect(
       within(listbox)
-        .getByRole('option', { name: /All competitions/ })
+        .getByRole('option', { name: /Both competitions/ })
         .getAttribute('aria-selected'),
     ).toBe('false');
   });
@@ -47,7 +47,7 @@ describe('competition picker', () => {
     expect(screen.queryByRole('listbox')).toBeNull();
 
     fireEvent.click(trigger);
-    fireEvent.click(screen.getByRole('option', { name: /All competitions/ }));
+    fireEvent.click(screen.getByRole('option', { name: /Both competitions/ }));
     expect(onChange).toHaveBeenCalledWith('both');
   });
 
@@ -58,7 +58,7 @@ describe('competition picker', () => {
     const listbox = screen.getByRole('listbox', { name: 'Competition' });
     const pl = within(listbox).getByRole('option', { name: /Premier League/ });
     const ucl = within(listbox).getByRole('option', { name: /Champions League/ });
-    const all = within(listbox).getByRole('option', { name: /All competitions/ });
+    const all = within(listbox).getByRole('option', { name: /Both competitions/ });
     expect(document.activeElement).toBe(pl);
 
     fireEvent.keyDown(pl, { key: 'ArrowDown' });
@@ -74,8 +74,8 @@ describe('competition picker', () => {
 
   it('shows compact short labels while preserving full accessible name and one combined-competitions mark', () => {
     const trigger = setup('both', vi.fn(), { compact: true });
-    expect(screen.getByRole('button', { name: 'Competition: All competitions (All)' })).toBe(trigger);
-    expect(trigger.querySelector('.competition-trigger-label')?.textContent).toBe('All');
+    expect(screen.getByRole('button', { name: 'Competition: Both competitions (PL+UCL)' })).toBe(trigger);
+    expect(trigger.querySelector('.competition-trigger-label')?.textContent).toBe('PL+UCL');
     expect(trigger.querySelectorAll('.competition-trigger-mark svg')).toHaveLength(1);
     expect(trigger.querySelector('.mark-pair')).toBeNull();
   });

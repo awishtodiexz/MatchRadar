@@ -115,13 +115,20 @@ const chronological = (events: Event[]) =>
   );
 
 export function FootballIcon({ size = 14, ownGoal = false }: { size?: number; ownGoal?: boolean }) {
-  const seam = ownGoal ? '#7f1d1d' : '#59666d';
+  const seam = ownGoal ? 'var(--own-goal-seam)' : 'var(--football-seam)';
   return (
     <svg className="football-icon" width={size} height={size} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-      <circle cx="12" cy="12" r="10.5" fill={ownGoal ? '#f87171' : '#f3f6f7'} stroke={seam} strokeWidth="1" />
+      <circle
+        cx="12"
+        cy="12"
+        r="10.5"
+        fill={ownGoal ? 'var(--own-goal-fill)' : 'var(--football-fill)'}
+        stroke={seam}
+        strokeWidth="1"
+      />
       <path
         d="M12 7 16.8 10.5 15 16H9l-1.8-5.5Z M8.5 2.1l1.2 3h4.6l1.2-3 M21.4 7.3l-3.2.5-1.4 4.4 2.5 2.2 3.1-1 M18.8 20.1l-.6-3.2-3.7 2.7-.4 2.7 M5.2 20.1l.6-3.2 3.7 2.7.4 2.7 M2.6 7.3l3.2.5 1.4 4.4-2.5 2.2-3.1-1"
-        fill={ownGoal ? '#7f1d1d' : '#172128'}
+        fill={ownGoal ? 'var(--own-goal-seam)' : 'var(--football-mark)'}
       />
       <path
         d="m12 7 0-2 M16.8 10.5l1.4-2.7 M15 16l-.5 3.6 M9 16l.5 3.6 M7.2 10.5 5.8 7.8"

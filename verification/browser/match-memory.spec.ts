@@ -158,11 +158,11 @@ test('expanded statistics and their category survive leaving the section and reo
   await page.getByRole('tab', { name: 'Stats', exact: true }).click();
   await expect(page.getByRole('button', { name: /^All/ })).toHaveAttribute('aria-pressed', 'true');
   await expect(body).toHaveJSProperty('scrollTop', settledScroll);
-  await page.getByRole('button', { name: 'Other' }).click();
+  await page.getByRole('combobox', { name: 'Statistic category' }).selectOption('Other');
   await page.getByRole('button', { name: 'Back to matches', exact: true }).click();
   await card.click();
   await expect(page.getByRole('tab', { name: 'Stats', exact: true })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('button', { name: 'Other' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('combobox', { name: 'Statistic category' })).toHaveValue('Other');
   await expect(page.getByRole('row', { name: /Provider metric 24/ })).toHaveCount(1);
 });
 

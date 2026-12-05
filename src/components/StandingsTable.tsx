@@ -143,8 +143,7 @@ export function StandingsTable({
         }
         const form = completed
           .filter((match) => match.home.id === row.team.id || match.away.id === row.team.id)
-          .slice(0, 5)
-          .reverse()
+          .slice(-5)
           .map((match) => {
             const home = match.home.id === row.team.id;
             const scored = home ? match.homeScore! : match.awayScore!;

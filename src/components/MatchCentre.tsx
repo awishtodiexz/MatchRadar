@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useState } from 'react';
+import { useCallback, useId, useLayoutEffect, useState } from 'react';
 import ArrowDown from 'lucide-react/icons/arrow-down';
 import ArrowUp from 'lucide-react/icons/arrow-up';
 import RefreshCw from 'lucide-react/icons/refresh-cw';
@@ -104,6 +104,21 @@ export function MatchCentreView({
         ]
       : visibleEvents;
   const filtered = eventType !== 'all';
+  const sectionAvailable = useCallback(
+    (name: MatchSection) =>
+      name === 'Overview' ||
+      (name === 'Stats'
+        ? (data?.statistics.length ?? 0) > 0
+        : name === 'Lineups'
+          ? (data?.players.length ?? 0) > 0
+          : (data?.events.length ?? 0) > 0),
+    [data?.statistics.length, data?.players.length, data?.events.length],
+  );
+  const upcomingSection = useCallback(
+    (name: MatchSection) => match.status === 'scheduled' && !sectionAvailable(name),
+    [match.status, sectionAvailable],
+  );
+  const enabledTabs = tabs.filter((name) => !upcomingSection(name));
   const select = (name: MatchSection) => {
     setView((current) => ({ ...current, section: name }));
     onSectionChange?.(name);
@@ -113,18 +128,16 @@ export function MatchCentreView({
       if (body) body.scrollTo({ top: 0 });
     });
   };
+  useLayoutEffect(() => {
+    if (!upcomingSection(tab)) return;
+    setView((current) => ({ ...current, section: 'Overview' }));
+    onSectionChange?.('Overview');
+  }, [tab, onSectionChange, upcomingSection]);
   return (
     <section className="match-centre" aria-label="Match centre" aria-busy={loading}>
       <div className="centre-tabs scoped-tabs" role="tablist" aria-label="Match centre sections">
-        {tabs.map((name, index) => {
-          const available =
-            name === 'Overview' ||
-            (name === 'Stats'
-              ? (data?.statistics.length ?? 0) > 0
-              : name === 'Lineups'
-                ? (data?.players.length ?? 0) > 0
-                : (data?.events.length ?? 0) > 0);
-          const upcoming = match.status === 'scheduled' && !available;
+        {tabs.map((name) => {
+          const upcoming = upcomingSection(name);
           const hint =
             name === 'Lineups'
               ? 'Lineups usually appear about an hour before kick-off.'
@@ -139,28 +152,31 @@ export function MatchCentreView({
               aria-selected={tab === name}
               aria-description={upcoming ? hint : undefined}
               title={upcoming ? hint : undefined}
+              disabled={upcoming}
               tabIndex={tab === name ? 0 : -1}
               onClick={() => select(name)}
               onKeyDown={(event) => {
+                const current = Math.max(0, enabledTabs.indexOf(tab));
                 const next =
                   event.key === 'ArrowRight'
-                    ? (index + 1) % tabs.length
+                    ? (current + 1) % enabledTabs.length
                     : event.key === 'ArrowLeft'
-                      ? (index + tabs.length - 1) % tabs.length
+                      ? (current + enabledTabs.length - 1) % enabledTabs.length
                       : event.key === 'Home'
                         ? 0
                         : event.key === 'End'
-                          ? tabs.length - 1
+                          ? enabledTabs.length - 1
                           : undefined;
-                if (next === undefined) return;
+                if (next === undefined || !enabledTabs.length) return;
                 event.preventDefault();
-                select(tabs[next]);
-                document.getElementById(sectionId + '-' + tabs[next])?.focus();
+                select(enabledTabs[next]);
+                document.getElementById(sectionId + '-' + enabledTabs[next])?.focus();
               }}
             >
               <span className="tab-label" data-label={name}>
                 <span>{name}</span>
               </span>
+              {upcoming && <small className="tab-soon">Soon</small>}
             </button>
           );
         })}

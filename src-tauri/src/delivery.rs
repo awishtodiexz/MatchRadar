@@ -240,13 +240,25 @@ fn queue_candidates(
         };
         // A newer confirmed scoreline makes an older undelivered goal obsolete.
         // Delivering both after a pause would replay stale scores for the same match.
-        if matches!(event.kind, NotificationKind::Goal { .. }) {
-            snapshot.pending_notifications.retain(|pending| {
-                !(pending.match_id == event.match_id
-                    && matches!(pending.kind, NotificationKind::Goal { .. }))
-            });
-        }
-        if snapshot.pending_notifications.len() < MAX_PENDING {
+        let replaced_goals = if matches!(event.kind, NotificationKind::Goal { .. }) {
+            snapshot
+                .pending_notifications
+                .iter()
+                .filter(|pending| {
+                    pending.match_id == event.match_id
+                        && matches!(pending.kind, NotificationKind::Goal { .. })
+                })
+                .count()
+        } else {
+            0
+        };
+        if snapshot.pending_notifications.len() - replaced_goals < MAX_PENDING {
+            if replaced_goals > 0 {
+                snapshot.pending_notifications.retain(|pending| {
+                    !(pending.match_id == event.match_id
+                        && matches!(pending.kind, NotificationKind::Goal { .. }))
+                });
+            }
             snapshot.pending_notifications.push(event);
         } else {
             overflow += 1;

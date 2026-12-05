@@ -28,7 +28,7 @@ test('a new fixture view or competition starts the list at the top', async ({ pa
   });
   expect(await list.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
   await page.getByRole('button', { name: /^Competition:/ }).click();
-  await page.getByRole('option', { name: /All competitions/ }).click();
+  await page.getByRole('option', { name: /Both competitions/ }).click();
   await expect.poll(() => list.evaluate((element) => element.scrollTop)).toBe(0);
 });
 

@@ -7,13 +7,30 @@ import { isInProgress } from '../fixtures';
 import ChevronLeft from 'lucide-react/icons/chevron-left';
 import ChevronRight from 'lucide-react/icons/chevron-right';
 import Pin from 'lucide-react/icons/pin';
+import RefreshCw from 'lucide-react/icons/refresh-cw';
+import Star from 'lucide-react/icons/star';
 import { awaitingKickoffUpdate } from '../countdown';
+
+type TickerFreshness = {
+  label: string;
+  time?: string;
+  state?: string;
+  title?: string;
+  refreshing?: boolean;
+  refreshDisabled?: boolean;
+  onRefresh?: () => void;
+};
+
+const competitionCode = (competition: string) => (/champions/i.test(competition) ? 'UCL' : 'PL');
 
 export function TickerView({
   match,
   followedOnly,
   checking,
   feedError,
+  freshness,
+  homeFavorite = false,
+  awayFavorite = false,
   onExpand,
   onOpen,
   navigation,
@@ -22,6 +39,9 @@ export function TickerView({
   followedOnly?: boolean;
   checking?: boolean;
   feedError?: string | null;
+  freshness?: TickerFreshness;
+  homeFavorite?: boolean;
+  awayFavorite?: boolean;
   onExpand: () => void;
   onOpen?: () => void;
   navigation?: {
@@ -48,6 +68,18 @@ export function TickerView({
         <button className="ticker-card ticker-card-empty" onClick={onExpand} title="Expand MatchRadar">
           Expand MatchRadar
         </button>
+        {feedError && freshness?.onRefresh && (
+          <button
+            type="button"
+            className="ticker-retry"
+            onClick={freshness.onRefresh}
+            disabled={freshness.refreshDisabled}
+            aria-busy={freshness.refreshing || undefined}
+          >
+            <RefreshCw size={12} className={freshness.refreshing ? 'spin' : ''} aria-hidden="true" />
+            Retry
+          </button>
+        )}
       </section>
     );
   const home = teamCode(match.home) || match.home.name;
@@ -103,11 +135,12 @@ export function TickerView({
     );
   const showCount = (navigation?.total ?? 0) > 1 && navigation?.index !== undefined;
   const pinned = !!navigation?.pinned;
+  const freshnessState = freshness?.state ? ` is-${freshness.state.replace(/^is-/, '')}` : '';
   return (
     <section className="ticker" aria-label="Match ticker" data-tauri-drag-region>
       <div className="ticker-stage">
         <button
-          className="ticker-card"
+          className={'ticker-card' + (homeFavorite || awayFavorite ? ' has-followed' : '')}
           onClick={onOpen ?? onExpand}
           onContextMenu={(event) => {
             if (!navigation?.onTogglePin) return;
@@ -116,13 +149,15 @@ export function TickerView({
           }}
           title={onOpen ? 'Open this match in MatchRadar' : 'Expand MatchRadar'}
         >
-          <span className="ticker-team home">
+          <span className={'ticker-team home' + (homeFavorite ? ' is-followed' : '')}>
             <Badge team={match.home} fallback={false} />
             <span>{home}</span>
+            {homeFavorite && <Star size={10} className="ticker-fav" aria-hidden="true" />}
           </span>
           <span className={'ticker-centre' + (live && !match.scoreStale ? ' is-live' : '')}>{centre}</span>
-          <span className="ticker-team away">
+          <span className={'ticker-team away' + (awayFavorite ? ' is-followed' : '')}>
             <span>{away}</span>
+            {awayFavorite && <Star size={10} className="ticker-fav" aria-hidden="true" />}
             <Badge team={match.away} fallback={false} />
           </span>
           <span className="sr-only">
@@ -134,6 +169,7 @@ export function TickerView({
                   ? `score ${score}, ${match.detail || match.status}`
                   : `status ${match.detail || match.status}`) +
               (shootout ? `, ${shootout.outcome}` : '') +
+              (homeFavorite || awayFavorite ? ', followed club' : '') +
               (match.scoreStale ? ', saved score' : '') +
               (onOpen ? '. Open this match' : '. Expand MatchRadar')
             }`}
@@ -141,7 +177,17 @@ export function TickerView({
         </button>
         {navigation && (
           <div className="ticker-nav-end">
-            <span className="ticker-competition">{match.competition}</span>
+            <span
+              className={'ticker-freshness' + freshnessState}
+              title={freshness?.title}
+              role={freshness ? 'status' : undefined}
+            >
+              <span className="ticker-freshness-label">
+                {checking ? 'Checking…' : (freshness?.label ?? match.competition)}
+              </span>
+              {freshness?.time && <time>{freshness.time}</time>}
+              <span className="ticker-competition">{competitionCode(match.competition)}</span>
+            </span>
             <button
               className="ticker-step"
               aria-label="Previous ticker match"
@@ -170,6 +216,19 @@ export function TickerView({
             >
               <ChevronRight size={14} aria-hidden="true" />
             </button>
+            {freshness?.onRefresh && (
+              <button
+                type="button"
+                className="ticker-step ticker-refresh"
+                aria-label="Refresh scores"
+                title={freshness.refreshDisabled ? 'Updating or cooling down' : 'Refresh scores'}
+                disabled={freshness.refreshDisabled}
+                aria-busy={freshness.refreshing || undefined}
+                onClick={freshness.onRefresh}
+              >
+                <RefreshCw size={13} className={freshness.refreshing ? 'spin' : ''} aria-hidden="true" />
+              </button>
+            )}
             {navigation.onTogglePin && (
               <button
                 type="button"

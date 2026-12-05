@@ -63,6 +63,17 @@
     font-size: var(--font-xs);
     line-height: 1.15;
   }
+  .stats-view .stats-category-picker {
+    flex: 0 1 auto;
+    min-width: 96px;
+  }
+  .stats-view .stats-category-picker select {
+    width: 100%;
+    min-height: 25px;
+    padding: 1px 24px 1px 7px;
+    font-size: var(--font-xs);
+    line-height: 1.15;
+  }
   .stats-view .stats-count {
     font-weight: 500;
   }

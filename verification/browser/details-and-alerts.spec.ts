@@ -53,7 +53,7 @@ test('keyboard bell and details stay synchronized with team preferences', async 
   const bell = page.getByRole('button', { name: /Match alerts: Arsenal versus Chelsea/ });
   await bell.focus();
   await page.keyboard.press('Space');
-  await expect(page.getByRole('button', { name: 'Team default', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Club default', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'On', exact: true }).click();
   await expect(bell).toHaveAttribute('data-alert-state', 'on');
   await page.getByRole('button', { name: /Match details:.*Arsenal.*Chelsea/ }).click();
@@ -63,7 +63,7 @@ test('keyboard bell and details stay synchronized with team preferences', async 
   await expect(page.getByRole('button', { name: /^Match alerts: / })).toHaveAttribute('data-alert-state', 'muted');
   await page.getByRole('button', { name: /^Match alerts: / }).click();
   await expect(page.getByRole('button', { name: 'Muted', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: 'Team default', exact: true }).click();
+  await page.getByRole('button', { name: 'Club default', exact: true }).click();
   await page.keyboard.press('Escape');
   await expect(bell).toHaveAttribute('data-alert-state', 'team-active');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
@@ -122,7 +122,7 @@ for (const details of ['pending', 'error'] as const) {
       await expect(page.getByText('Match information is unavailable right now.')).toHaveCount(0);
     }
     await page.getByRole('button', { name: /^Match alerts: / }).click();
-    await expect(page.getByRole('button', { name: 'Team default', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Club default', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'On', exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Muted', exact: true })).toBeVisible();
     await page.screenshot({ path: info.outputPath(`${details}.png`), animations: 'disabled' });
@@ -213,13 +213,13 @@ test('alert override copy states what native delivery does with the override', a
   await page.getByRole('button', { name: /Match alerts: Arsenal versus Chelsea/ }).click();
   const menu = page.getByRole('dialog', { name: 'Match alerts' });
   await expect(menu.getByRole('button', { name: 'On', exact: true })).toHaveAccessibleDescription(
-    'This match only: reminders, kick-off and goals — even for unfollowed clubs. Full-time is off in Settings.',
+    'Always alert for this match. Full-time needs the Full-time result setting.',
   );
   await expect(menu.getByRole('button', { name: 'Muted', exact: true })).toHaveAccessibleDescription(
     'No alerts, even for a followed club.',
   );
-  await expect(menu.getByRole('button', { name: 'Team default', exact: true })).toHaveAccessibleDescription(
-    'Active (15m reminder, kick-off) via Arsenal & Chelsea · No goal alerts',
+  await expect(menu.getByRole('button', { name: 'Club default', exact: true })).toHaveAccessibleDescription(
+    'Club alerts for Arsenal & Chelsea: 15m reminder, kick-off.',
   );
 });
 

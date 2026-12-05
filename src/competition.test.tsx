@@ -17,7 +17,7 @@ async function load(snapshot: Snapshot) {
   await useApp.getState().load();
 }
 const compTrigger = () => screen.getByRole('button', { name: /^Competition:/ });
-const selectCompetition = (name: 'Premier League' | 'Champions League' | 'All competitions') => {
+const selectCompetition = (name: 'Premier League' | 'Champions League' | 'Both competitions') => {
   fireEvent.click(compTrigger());
   fireEvent.click(screen.getByRole('option', { name: new RegExp(`^${name}`) }));
 };
@@ -73,8 +73,8 @@ describe('competition selector', () => {
 
   it('shows both competitions chronologically under competition group headings', async () => {
     render(<App />);
-    selectCompetition('All competitions');
-    await waitFor(() => expect(compTrigger().textContent).toContain('All competitions'));
+    selectCompetition('Both competitions');
+    await waitFor(() => expect(compTrigger().textContent).toContain('Both competitions'));
     expect(screen.getByRole('button', { name: /Match details:.*Real Madrid.*Bayern Munich/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /Match details:.*Arsenal.*Chelsea/ })).toBeTruthy();
     expect(document.querySelectorAll('.competition-group-title').length).toBeGreaterThan(0);
@@ -116,7 +116,7 @@ describe('competition selector', () => {
     expect(screen.getByRole('button', { name: 'Live' }).textContent).toContain('2');
     selectCompetition('Champions League');
     await waitFor(() => expect(screen.getByRole('button', { name: 'Live' }).textContent).toContain('1'));
-    selectCompetition('All competitions');
+    selectCompetition('Both competitions');
     await waitFor(() => expect(screen.getByRole('button', { name: 'Live' }).textContent).toContain('3'));
   });
 

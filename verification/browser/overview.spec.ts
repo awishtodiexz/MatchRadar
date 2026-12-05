@@ -201,8 +201,8 @@ for (const [width, theme] of [
     await page.getByRole('button', { name: /Match details:.*Manchester United.*Aston Villa/ }).click();
     await expect(page.getByRole('heading', { name: 'Match information' })).toBeVisible();
     await expect(page.getByLabel('Win against Aston Villa, 2–0')).toBeVisible();
-    await page.getByRole('tab', { name: 'Stats', exact: true }).click();
-    await expect(page.getByRole('tabpanel', { name: 'Stats' })).toBeVisible();
+    await expect(page.getByRole('tab', { name: /Stats/ })).toBeDisabled();
+    await expect(page.getByRole('tab', { name: 'Overview', exact: true })).toHaveAttribute('aria-selected', 'true');
     await page.screenshot({ path: info.outputPath('prematch-overview.png') });
     await installBridge(page, {
       snapshot: {

@@ -328,18 +328,38 @@ export function MatchStats({
     <div className="stats-view">
       {filterOptions.length > 1 && (
         <div ref={wheelScrollX} className="stats-toolbar chip-strip" role="group" aria-label="Statistic category">
-          {filterOptions.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              className={active === option.value ? 'is-active' : undefined}
-              aria-pressed={active === option.value}
-              onClick={() => selectGroup(option.value)}
-            >
-              {option.label}
-              {option.count !== undefined && <span className="stats-count"> ({option.count})</span>}
-            </button>
-          ))}
+          {filterOptions
+            .filter((option) => option.value === 'Key' || option.value === 'All')
+            .map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                className={active === option.value ? 'is-active' : undefined}
+                aria-pressed={active === option.value}
+                onClick={() => selectGroup(option.value)}
+              >
+                {option.label}
+                {option.count !== undefined && <span className="stats-count"> ({option.count})</span>}
+              </button>
+            ))}
+          {sectionGroups.length > 0 && (
+            <label className="stats-category-picker">
+              <span className="sr-only">Statistic category</span>
+              <select
+                value={sectionGroups.includes(active) ? active : ''}
+                onChange={(event) => selectGroup(event.target.value)}
+              >
+                <option value="" disabled>
+                  Category
+                </option>
+                {sectionGroups.map((title) => (
+                  <option key={title} value={title}>
+                    {title}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
       )}
       <div className="stat-comparison" role="table" aria-label="Team statistics">

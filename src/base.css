@@ -1456,13 +1456,31 @@ footer {
   }
 }
 .reduced * {
-  animation: none !important;
   transition: none !important;
+}
+.reduced .spin,
+.reduced .mini-score,
+.reduced .detail-league,
+.reduced .scores strong.score-cue,
+.reduced .switch:after,
+.reduced .pitch-shirt,
+.reduced .disclosure-chevron,
+.reduced .competition-chevron {
+  animation: none !important;
 }
 @media (prefers-reduced-motion: reduce) {
   * {
-    animation: none !important;
     transition: none !important;
+  }
+  .spin,
+  .mini-score,
+  .detail-league,
+  .scores strong.score-cue,
+  .switch:after,
+  .pitch-shirt,
+  .disclosure-chevron,
+  .competition-chevron {
+    animation: none !important;
   }
 }
 .coach-row {
@@ -1977,6 +1995,20 @@ footer {
   justify-content: center;
   min-width: 0;
 }
+.ticker-freshness {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  margin-right: auto;
+}
+.ticker-freshness-label,
+.ticker-freshness time {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .ticker-step {
   display: grid;
   place-items: center;
@@ -2113,6 +2145,10 @@ footer {
 }
 .match-centre > .centre-tabs.scoped-tabs {
   gap: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
 }
 .fixture-tabs {
   overflow-x: auto;
@@ -2124,9 +2160,8 @@ footer {
 .match-centre > .centre-tabs.scoped-tabs button {
   min-width: max-content;
 }
-/* Upcoming sections stay selectable (they render honest "not available" copy),
-   so dimming them below contrast floors is not an option; the lighter weight
-   carries the "nothing here yet" cue instead, matching is-empty. */
+/* Upcoming sections are disabled rather than dropped below contrast floors;
+   the lighter weight carries the "nothing here yet" cue instead, matching is-empty. */
 .centre-tabs button.tab-upcoming:not([aria-selected='true']) {
   font-weight: 400;
 }

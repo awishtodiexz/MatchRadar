@@ -64,7 +64,7 @@ it('shows red cards in Key when a card was issued and keeps 0-0 in Discipline', 
   renderStats([...pair('yellowCards', '2', '1'), ...pair('redCards', '0', '0'), ...pair('totalShots', '9', '6')]);
   expect(screen.getByRole('row', { name: /Yellow cards/ })).toBeTruthy();
   expect(screen.queryByRole('row', { name: /Red cards/ })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Discipline' }));
+  fireEvent.change(screen.getByRole('combobox', { name: 'Statistic category' }), { target: { value: 'Discipline' } });
   const redRow = screen.getByRole('row', { name: /Red cards/ });
   expect(redRow.querySelector('.comparison-bar')).toBeTruthy();
 });

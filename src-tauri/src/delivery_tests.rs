@@ -775,6 +775,30 @@ fn full_queue_stays_bounded_and_rescheduled_reminders_are_discarded() {
 }
 
 #[test]
+fn a_full_queue_replaces_an_older_pending_goal_with_its_newer_scoreline() {
+    let mut s = goal();
+    s.settings.favorites.push(s.matches[0].home.id.clone());
+    s.settings.goals = true;
+    for i in 1..MAX_PENDING {
+        let mut event = s.pending_notifications[0].clone();
+        event.match_id = format!("extra-{i}");
+        event.id = id(&event.match_id, &event.kind);
+        s.pending_notifications.push(event);
+    }
+    s.matches[0].home_score = Some(2);
+    assert_eq!(enqueue(&mut s, &["match-1".into()], now()), 0);
+    assert_eq!(s.pending_notifications.len(), MAX_PENDING);
+    assert!(!s
+        .pending_notifications
+        .iter()
+        .any(|event| event.id == "match-1:score:1:0"));
+    assert!(s
+        .pending_notifications
+        .iter()
+        .any(|event| event.id == "match-1:score:2:0"));
+}
+
+#[test]
 fn enabling_a_match_bell_inside_the_reminder_window_queues_immediately() {
     let mut s = subscribed("scheduled");
     s.matches[0].kickoff = (now() + Duration::minutes(4)).to_rfc3339();

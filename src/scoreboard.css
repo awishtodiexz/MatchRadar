@@ -82,6 +82,17 @@
   --card-red: #e5484d;
   --card-yellow: #facc15;
   --card-yellow-border: #8a6509;
+  --football-fill: #f3f6f7;
+  --football-seam: #59666d;
+  --football-mark: #172128;
+  --own-goal-fill: #f87171;
+  --own-goal-seam: #7f1d1d;
+  --incident-og-bg: #991b1b;
+  --incident-og-fg: #ffffff;
+  --pitch-sub-badge-bg: #ffffff;
+  --pitch-sub-badge-fg: #c2410c;
+  --pitch-sub-badge-border: rgba(194, 65, 12, 0.45);
+  --pitch-goal-badge-border: rgba(23, 33, 40, 0.22);
   --card-icon-edge: rgba(0, 0, 0, 0.4);
   --pitch-bg: #164b36;
   --pitch-stripe: #19553b;
@@ -306,7 +317,7 @@
 }
 .brand h1 {
   font-family: var(--font-ui);
-  font-size: var(--font-base);
+  font-size: var(--font-label);
   font-weight: 800;
   letter-spacing: 0.05em;
   line-height: 1;
@@ -480,12 +491,21 @@
 }
 .match-row {
   position: relative;
-  border-bottom: 1px solid var(--border);
   background: transparent;
 }
-.match-list > section > .match-row:last-child,
-.match-list .competition-group > .match-row:last-child {
-  border-bottom: 0;
+.match-row::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  height: 1px;
+  background: var(--border);
+  pointer-events: none;
+}
+.match-list > section > .match-row:last-child::after,
+.match-list .competition-group > .match-row:last-child::after {
+  content: none;
 }
 .match-row:hover {
   background: var(--surface-hover);
@@ -627,7 +647,7 @@
   margin: 16px var(--gutter) 6px;
   padding-top: 10px;
   border-top: 1px solid var(--border);
-  font-size: var(--font-xs);
+  font-size: var(--font-body);
 }
 .offline-banner {
   margin: 10px var(--gutter) 0;
@@ -1001,6 +1021,16 @@ footer {
   color: var(--muted);
   opacity: 1;
   font-weight: 500;
+}
+.centre-tabs button.tab-upcoming:disabled {
+  cursor: default;
+  opacity: 0.68;
+}
+.centre-tabs .tab-soon {
+  color: var(--faint);
+  font-size: var(--font-xs);
+  font-weight: 650;
+  line-height: 1;
 }
 .match-centre > .centre-tabs.scoped-tabs button.tab-upcoming:not([aria-selected='true']):hover {
   color: var(--text);
@@ -3009,7 +3039,8 @@ select {
 .lt-name {
   flex: 0 1 auto;
   min-width: 0;
-  padding: 0;
+  margin: -4px -3px;
+  padding: 4px 3px;
   border: 0;
   background: none;
   color: inherit;
@@ -3285,14 +3316,50 @@ select {
   min-height: 27px;
   padding-inline: 5px;
 }
-.ticker-competition {
-  margin-right: auto;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.ticker-freshness {
   color: var(--muted);
   font-size: var(--font-xs);
-  font-weight: 600;
+  font-weight: 650;
+  line-height: 1.2;
+}
+.ticker-freshness time {
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+.ticker-freshness.is-stale {
+  color: var(--warning);
+}
+.ticker-fav {
+  flex: none;
+  color: var(--favorite);
+  fill: currentColor;
+}
+.ticker-competition {
+  flex: none;
+  color: var(--faint);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.ticker-competition::before {
+  content: '·';
+  margin-right: 4px;
+  color: var(--muted);
+}
+.ticker-retry {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 0 9px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-control);
+  color: var(--text);
+  font-size: var(--font-body);
+  font-weight: 650;
+}
+.ticker-retry:hover:not(:disabled) {
+  background: var(--surface-hover);
 }
 .ticker-nav-end .ticker-step {
   min-height: 25px;
@@ -3307,8 +3374,8 @@ select {
   align-items: center;
   justify-content: center;
   gap: 4px;
-  flex: 0 0 62px;
-  margin-left: 6px;
+  flex: 0 0 56px;
+  margin-left: 4px;
   font-size: var(--font-xs);
 }
 .ticker-nav-end .ticker-pin::before {
@@ -3817,8 +3884,8 @@ button.form-pill.is-selected {
 }
 .pitch-badge.badge-og {
   left: -9px;
-  background: #991b1b;
-  color: #ffffff;
+  background: var(--incident-og-bg);
+  color: var(--incident-og-fg);
 }
 .pitch-badge.badge-assist {
   right: auto;

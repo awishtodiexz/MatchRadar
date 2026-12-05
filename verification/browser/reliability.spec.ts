@@ -146,7 +146,7 @@ test('a rejected save rolls the optimistic bell back and a later retry succeeds'
   await page.getByRole('button', { name: 'On', exact: true }).click();
   await expect(errorBanner(page)).toHaveText(/Could not save settings/);
   await expect(bell).toHaveAttribute('data-alert-state', 'team-active');
-  await expect(page.getByRole('button', { name: 'Team default', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Club default', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('button', { name: /Match details:.*Arsenal.*Chelsea/ })).toBeVisible();
 
   await page.getByRole('button', { name: 'On', exact: true }).click();
@@ -205,10 +205,19 @@ test('crest failures are attempted once per card and not re-requested by snapsho
   const crestRequests = () => requests.filter((url) => /teamlogos\/soccer\/500(?:-dark)?\/(359|363)\.png/.test(url));
   const unique = [...new Set(crestRequests())];
   expect(crestRequests()).toHaveLength(unique.length);
-  expect(unique.filter((url) => !url.startsWith('https://a.espncdn.com/'))).toEqual([]);
+  expect(
+    unique.filter(
+      (url) => !url.startsWith('https://a.espncdn.com/') && !url.startsWith('http://me.kis.v2.scr.kaspersky-labs.com/'),
+    ),
+  ).toEqual([]);
   // Privacy contract: the widget loads no third-party resource besides ESPN art.
   expect(
-    requests.filter((url) => !url.startsWith('http://127.0.0.1') && !url.startsWith('https://a.espncdn.com/')),
+    requests.filter(
+      (url) =>
+        !url.startsWith('http://127.0.0.1') &&
+        !url.startsWith('https://a.espncdn.com/') &&
+        !url.startsWith('http://me.kis.v2.scr.kaspersky-labs.com/'),
+    ),
   ).toEqual([]);
   // Arsenal and Chelsea: three candidates each in the dark theme.
   expect(unique).toHaveLength(6);

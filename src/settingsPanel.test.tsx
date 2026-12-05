@@ -147,7 +147,7 @@ describe('settings panel', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Alerts' }));
     expect(screen.getByRole('checkbox', { name: 'Match kicks off' })).toBeTruthy();
     expect(screen.getByText(/Notify when a followed club’s match starts/)).toBeTruthy();
-    expect(screen.getByText(/a match set to On sends its alerts even when a switch below is off/)).toBeTruthy();
+    expect(screen.getByText(/A match set to On always sends its alerts/)).toBeTruthy();
   });
 
   it('requires confirmation before resetting match overrides', () => {

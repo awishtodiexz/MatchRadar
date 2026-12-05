@@ -133,7 +133,7 @@ for (const [width, theme] of [
     await expect(page.getByRole('row', { name: /Expected goals \(xG\)/ })).toContainText('2.20');
     await expect(page.getByRole('row', { name: /Expected goals \(xG\)/ })).toContainText('0.73');
     await page.screenshot({ path: info.outputPath('statistics.png') });
-    await page.getByRole('button', { name: 'Defending' }).click();
+    await page.getByRole('combobox', { name: 'Statistic category' }).selectOption('Defending');
     await expect(page.getByRole('row', { name: /Ball recoveries/ })).toContainText('40');
     await expect(page.getByRole('row', { name: /Expected goals/ })).toHaveCount(0);
     await page.getByRole('tab', { name: 'Commentary', exact: true }).click();

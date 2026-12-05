@@ -834,8 +834,9 @@ export default function App() {
   const listEndLabel = `${listEndScope} · ${matches.length} ${matches.length === 1 ? 'match' : 'matches'}${
     settings?.followedOnly ? ' · followed clubs' : ''
   }`;
-  const refreshSpinning =
-    view === 'detail'
+  const refreshSpinning = ticker
+    ? busy
+    : view === 'detail'
       ? busy || detailBusy
       : view === 'home' && tableView
         ? standings.loading
@@ -843,7 +844,8 @@ export default function App() {
           ? recent.loading
           : busy;
   const refreshBusy =
-    refreshSpinning || (view !== 'detail' && !(view === 'home' && (historyView || tableView)) && refreshCooling);
+    refreshSpinning ||
+    ((ticker || (view !== 'detail' && !(view === 'home' && (historyView || tableView)))) && refreshCooling);
   const refreshLabel =
     view === 'detail'
       ? 'Refresh match details and scores'
@@ -856,9 +858,9 @@ export default function App() {
   const limitedUntil = rateLimitedUntil(snapshot);
   const viewingCompletedDetail = view === 'detail' && detailMatch?.status === 'fulltime';
   const sectionSource =
-    view === 'detail'
+    !ticker && view === 'detail'
       ? { name: 'Details', ...detailSource, loading: detailBusy }
-      : view === 'home' && tableView
+      : !ticker && view === 'home' && tableView
         ? {
             name: 'Standings',
             updatedAt: standings.data?.updatedAt,
@@ -866,7 +868,7 @@ export default function App() {
             stale: standings.data?.stale,
             loading: standings.loading,
           }
-        : view === 'home' && historyView
+        : !ticker && view === 'home' && historyView
           ? { name: 'Results', ...viewResults, stale: !!viewResults.error, loading: recent.loading }
           : null;
   const effectiveError = sectionSource ? sectionSource.error : viewStatus.error;
@@ -930,9 +932,23 @@ export default function App() {
     if (!(await save({ followedOnly: false }))) return;
     requestAnimationFrame(() => matchSearchRef.current?.focus({ preventScroll: true }));
   };
+  const refreshFeed = () => {
+    if (!ticker && view === 'home' && matchView === 'All' && native) recent.retry();
+    void doRefresh().then((ok) => {
+      if (!ok || !mounted.current) return;
+      if (refreshCooldownTimer.current) clearTimeout(refreshCooldownTimer.current);
+      setRefreshCooling(true);
+      refreshCooldownTimer.current = setTimeout(() => {
+        refreshCooldownTimer.current = null;
+        setRefreshCooling(false);
+      }, 15_000);
+    });
+  };
   const refreshCurrent = () => {
     if (refreshBusy) return;
-    if (view === 'detail') {
+    if (ticker) {
+      refreshFeed();
+    } else if (view === 'detail') {
       detailRefresh.current?.refresh();
       void doRefresh();
     } else if (view === 'home' && tableView) {
@@ -940,16 +956,7 @@ export default function App() {
     } else if (view === 'home' && historyView) {
       recent.retry();
     } else if (!refreshCooling) {
-      if (view === 'home' && matchView === 'All' && native) recent.retry();
-      void doRefresh().then((ok) => {
-        if (!ok || !mounted.current) return;
-        if (refreshCooldownTimer.current) clearTimeout(refreshCooldownTimer.current);
-        setRefreshCooling(true);
-        refreshCooldownTimer.current = setTimeout(() => {
-          refreshCooldownTimer.current = null;
-          setRefreshCooling(false);
-        }, 15_000);
-      });
+      refreshFeed();
     }
   };
   const retryFeed = (event: MouseEvent<HTMLButtonElement>) => {
@@ -1185,6 +1192,33 @@ export default function App() {
       onboardingSavedRef.current?.focus();
     }
   }, [showOnboarding, onboardingSaved]);
+  const tickerFreshnessLabel = feedUnavailable
+    ? 'Unavailable'
+    : limitedUntil
+      ? 'Paused'
+      : effectiveError || refreshFailed
+        ? 'Saved'
+        : loading || fixturesUnconfirmed
+          ? 'Checking…'
+          : effectiveTimestamp
+            ? 'Updated'
+            : 'Saved';
+  const tickerFreshness = {
+    label: tickerFreshnessLabel,
+    time: statusTime,
+    state: connectionState,
+    title: [
+      statusLabel,
+      statusAbsolute,
+      effectiveError,
+      limitedUntil ? `ESPN is rate limiting requests until ${timeLabel(limitedUntil)}` : undefined,
+    ]
+      .filter(Boolean)
+      .join(' · '),
+    refreshing: refreshSpinning,
+    refreshDisabled: refreshBusy,
+    onRefresh: refreshCurrent,
+  };
   return (
     <main
       ref={root}
@@ -1267,6 +1301,9 @@ export default function App() {
           checking={loading || fixturesUnconfirmed}
           followedOnly={settings?.followedOnly}
           feedError={tickerMatch ? null : feedUnavailable ? (error ?? 'Could not load matches.') : viewStatus.error}
+          freshness={tickerFreshness}
+          homeFavorite={!!settings && !!tickerMatch && settings.favorites.includes(tickerMatch.home.id)}
+          awayFavorite={!!settings && !!tickerMatch && settings.favorites.includes(tickerMatch.away.id)}
           onExpand={() => void toggleTicker()}
           onOpen={() => void openFromTicker()}
           navigation={{

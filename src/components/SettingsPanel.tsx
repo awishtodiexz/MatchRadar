@@ -591,8 +591,8 @@ export function SettingsPanel({
             <div className="section-intro">
               <h3>Alerts for your clubs</h3>
               <p>
-                These apply to clubs you follow. Each match can override them: a match set to On sends its alerts even
-                when a switch below is off. Full-time results always need the Full-time result switch.
+                These are the defaults for clubs you follow. A match set to On always sends its alerts. Full-time alerts
+                also need the Full-time result switch.
               </p>
             </div>
             {settings.favorites.length === 0 && (

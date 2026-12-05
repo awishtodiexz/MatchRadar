@@ -116,10 +116,9 @@ test('a scheduled match centre has no serious accessibility violations in either
       .getByRole('button', { name: /Match details:/ })
       .first()
       .click();
-    const stats = page.getByRole('tab', { name: 'Stats', exact: true });
+    const stats = page.getByRole('tab', { name: /Stats/ });
     await expect(stats).toHaveAccessibleDescription('Available once the match starts');
-    await stats.click();
-    await expect(page.getByRole('tabpanel', { name: 'Stats' })).toBeVisible();
+    await expect(stats).toBeDisabled();
     expect(await violations(page)).toEqual([]);
     await page.getByRole('button', { name: 'Back to matches', exact: true }).click();
   }

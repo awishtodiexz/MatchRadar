@@ -19,7 +19,7 @@ test('explores filters, bells, search and details', async ({ page }) => {
   await page.getByRole('button', { name: 'All', exact: true }).click();
   const bell = page.getByRole('button', { name: /Match alerts: Arsenal versus Chelsea/ });
   await bell.click();
-  await expect(page.getByRole('button', { name: 'Team default', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: 'Club default', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'On', exact: true }).click();
   await expect(bell).toHaveAttribute('data-alert-state', 'on');
   await bell.click();
@@ -27,7 +27,7 @@ test('explores filters, bells, search and details', async ({ page }) => {
   await expect(bell).toHaveAttribute('data-alert-state', 'muted');
   await page.getByRole('button', { name: /Match details:.*Arsenal.*Chelsea/ }).click();
   await page.getByRole('button', { name: /^Match alerts: / }).click();
-  await page.getByRole('button', { name: 'Team default', exact: true }).click();
+  await page.getByRole('button', { name: 'Club default', exact: true }).click();
   for (const name of ['Overview', 'Commentary', 'Stats', 'Lineups']) {
     await page.getByRole('tab', { name, exact: true }).click();
     await expect(page.getByRole('tabpanel', { name })).toBeVisible();
@@ -53,8 +53,7 @@ test('explores filters, bells, search and details', async ({ page }) => {
   await page.getByRole('button', { name: 'Upcoming', exact: true }).click();
   await page.getByRole('button', { name: /Match details:.*Manchester City.*Manchester United/ }).click();
   await expect(page.getByText('Lineups usually appear about an hour before kick-off.')).toBeVisible();
-  await page.getByRole('tab', { name: 'Stats' }).click();
-  await expect(page.getByRole('tabpanel', { name: 'Stats' })).toBeVisible();
+  await expect(page.getByRole('tab', { name: /Stats/ })).toBeDisabled();
 });
 
 test('following-only empty state explains the filter and offers recovery', async ({ page }) => {

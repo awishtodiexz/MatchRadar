@@ -284,7 +284,7 @@ test('a pre-match lineup tab explains the wait and always scrolls back to the fu
     element.scrollTop = element.scrollHeight;
   });
   await expect(page.locator('.mini-score')).toBeVisible();
-  await page.getByRole('tab', { name: 'Lineups', exact: true }).click();
+  await expect(page.getByRole('tab', { name: /Lineups/ })).toBeDisabled();
   await expect(page.locator('.lineup-tabs')).toHaveCount(0);
   await expect(page.locator('.centre-panel')).toContainText('Lineups usually appear about an hour before kick-off.');
   await body.hover();

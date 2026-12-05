@@ -99,15 +99,16 @@ test('theme changes and demo controls are absent from settings', async ({ page }
   await expect(page.getByRole('region', { name: 'Demo controls' })).toHaveCount(0);
 });
 
-test('upcoming match shows supplied venue and keeps detail tabs available', async ({ page }, info) => {
+test('upcoming match shows supplied venue and marks detail sections as coming soon', async ({ page }, info) => {
   await page.getByRole('button', { name: 'Upcoming', exact: true }).click();
   await page.getByRole('button', { name: /Match details:.*Manchester City.*Manchester United/ }).click();
   await expect(page.getByText('Lineups usually appear about an hour before kick-off.')).toBeVisible();
   await expect(page.getByText('Test Stadium')).toBeVisible();
   await page.screenshot({ path: info.outputPath('upcoming-details.png'), animations: 'disabled' });
   for (const name of ['Stats', 'Lineups', 'Commentary']) {
-    await page.getByRole('tab', { name, exact: true }).click();
-    await expect(page.getByRole('tabpanel', { name })).toBeVisible();
+    const tab = page.getByRole('tab', { name: new RegExp(name) });
+    await expect(tab).toBeDisabled();
+    await expect(tab).toContainText('Soon');
   }
 });
 

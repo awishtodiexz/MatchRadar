@@ -21,4 +21,6 @@ The worktree is shared and may contain unrelated agent or user changes. Never re
 
 `src/app.css` declares the cascade order as `base` then `scoreboard`. `src/base.css` owns reset and structural layout; `src/scoreboard.css` owns tokens, theme and visual treatment. Keep that boundary instead of flattening the files mechanically.
 
+Match-row separators stay painted by `.match-row::after`, not `border-bottom`: a real border shrinks the row content box only on rows that show it and moves the centred team lines by half a pixel. Do not move the rule back into layout without re-checking the All/Upcoming raster test.
+
 Do not remove a declaration from a comma-separated CSS rule merely because one selector is overridden later. The removal affects every selector in that rule. Either prove every selector is overridden in the same at-rule context or leave the declaration in place; verify group headings still use `justify-content: space-between` visually.

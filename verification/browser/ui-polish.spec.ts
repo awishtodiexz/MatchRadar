@@ -257,11 +257,25 @@ for (const textSize of [100, 150]) {
         const top = element.getBoundingClientRect().y;
         return top - Math.floor(top);
       });
+    const rowOffsets = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll<HTMLElement>('.match-card')].map((card) => {
+          const name = card.querySelector('.team-name');
+          if (!name) return null;
+          return name.getBoundingClientRect().y - card.getBoundingClientRect().y;
+        }),
+      );
+    const expectOneRowOffset = async () => {
+      const offsets = (await rowOffsets()).filter((offset): offset is number => offset != null);
+      expect(new Set(offsets.map((offset) => Math.round(offset * 1000))).size).toBe(1);
+    };
 
     const before = await verticalPhase();
+    await expectOneRowOffset();
     await page.getByRole('button', { name: 'Upcoming', exact: true }).click();
     await expect(page.getByRole('button', { name: 'Upcoming', exact: true })).toHaveAttribute('aria-pressed', 'true');
     const after = await verticalPhase();
+    await expectOneRowOffset();
 
     expect(Math.abs(after - before)).toBeLessThan(0.01);
   });

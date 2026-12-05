@@ -40,7 +40,7 @@ it('offers the same explicit alert choices from the list and details', () => {
   const { unmount } = render(<MatchCard match={match} settings={defaults} onOpen={() => {}} />);
   fireEvent.click(screen.getByRole('button', { name: /Match alerts:/ }));
   const menu = screen.getByRole('dialog');
-  expect(within(menu).getByRole('button', { name: 'Team default' }).getAttribute('aria-pressed')).toBe('true');
+  expect(within(menu).getByRole('button', { name: 'Club default' }).getAttribute('aria-pressed')).toBe('true');
   fireEvent.click(within(menu).getByRole('button', { name: 'On' }));
   expect(save).toHaveBeenCalledWith({
     matchAlerts: { ...defaults.matchAlerts, [match.id]: expect.objectContaining({ enabled: true }) },
@@ -55,7 +55,7 @@ it('offers the same explicit alert choices from the list and details', () => {
   );
   fireEvent.click(screen.getByRole('button', { name: /Match alerts:/ }));
   expect(screen.getByRole('button', { name: 'Muted' }).getAttribute('aria-pressed')).toBe('true');
-  fireEvent.click(screen.getByRole('button', { name: 'Team default' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Club default' }));
   expect(save).toHaveBeenLastCalledWith({ matchAlerts: {} });
 });
 
@@ -125,21 +125,21 @@ it('explains what team defaults mean for this fixture', () => {
   const match = mockMatches[2];
   const { rerender } = render(<MatchAlertsButton match={match} settings={{ ...defaults, favorites: [] }} />);
   fireEvent.click(screen.getByRole('button', { name: /Match alerts:/ }));
-  expect(screen.getByText(/neither club followed/)).toBeTruthy();
+  expect(screen.getByText(/No club is followed/)).toBeTruthy();
   rerender(
     <MatchAlertsButton
       match={match}
       settings={{ ...defaults, favorites: [match.home.id], reminders: false, starts: false, goals: false }}
     />,
   );
-  expect(screen.getByText(/alerts disabled in Settings/)).toBeTruthy();
+  expect(screen.getByText(/Club alerts are off in Settings/)).toBeTruthy();
   rerender(
     <MatchAlertsButton
       match={match}
       settings={{ ...defaults, favorites: [match.home.id], reminders: false, starts: false, goals: true }}
     />,
   );
-  expect(screen.getByText(`Active (goals) via ${match.home.name}`)).toBeTruthy();
+  expect(screen.getByText(`Club alerts for ${match.home.name}: goals.`)).toBeTruthy();
 });
 
 it('marks all four bell states so silence is never ambiguous', () => {
@@ -334,11 +334,11 @@ it('describes the per-match override the way the native delivery works', () => {
   const match = mockMatches[2];
   const { rerender } = render(<MatchAlertsButton match={match} settings={{ ...defaults, fullTime: false }} />);
   fireEvent.click(screen.getByRole('button', { name: /Match alerts:/ }));
-  expect(screen.getByText(/even for unfollowed clubs/)).toBeTruthy();
-  expect(screen.getByText(/Full-time is off in Settings/)).toBeTruthy();
+  expect(screen.getByText(/Always alert for this match/)).toBeTruthy();
+  expect(screen.getByText(/Full-time needs the Full-time result setting/)).toBeTruthy();
   rerender(<MatchAlertsButton match={match} settings={{ ...defaults, fullTime: true }} />);
-  expect(screen.getByText(/goals and full-time/)).toBeTruthy();
-  expect(screen.queryByText(/Full-time is off in Settings/)).toBeNull();
+  expect(screen.getByText(/including full-time/)).toBeTruthy();
+  expect(screen.queryByText(/Full-time needs the Full-time result setting/)).toBeNull();
   expect(screen.getByText('No alerts, even for a followed club.')).toBeTruthy();
 });
 

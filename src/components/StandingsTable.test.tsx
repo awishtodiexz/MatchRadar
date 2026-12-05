@@ -183,6 +183,27 @@ describe('league table', () => {
     expect(pills[0].classList.contains('is-latest')).toBe(false);
   });
 
+  it('fallback form uses the latest five results oldest first', () => {
+    const t = table();
+    t.rows[0] = { ...t.rows[0], form: [] };
+    const matches = [1, 2, 3, 4, 5, 6].map((day) => ({
+      id: `m${day}`,
+      league: 'premierLeague' as const,
+      competition: 'Premier League',
+      home: { id: '359', name: 'Arsenal', short: 'ARS' },
+      away: { id: '363', name: 'Chelsea', short: 'CHE' },
+      homeScore: day % 2,
+      awayScore: (day + 1) % 2,
+      kickoff: `2026-11-0${day}T15:00:00Z`,
+      status: 'fulltime' as const,
+      detail: 'FT',
+    }));
+    const { container } = view({ table: t, matches });
+    expect(
+      [...container.querySelectorAll('.league-table-row:nth-of-type(2) .lt-form i')].map((el) => el.textContent),
+    ).toEqual(['L', 'W', 'L', 'W', 'L']);
+  });
+
   it('expands a club row to show W/D/L, goals in words and a match shortcut without touching follow', () => {
     const onOpenMatch = vi.fn();
     const clubMatch = {

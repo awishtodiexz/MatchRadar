@@ -123,7 +123,7 @@ test('failed alert saves report failure and retain the inherited state', async (
   const menu = page.getByRole('dialog', { name: 'Match alerts' });
   await menu.getByRole('button', { name: 'On', exact: true }).click();
   await expect(menu.getByRole('status')).toHaveText('Could not save alert preference. Please try again.');
-  await expect(menu.getByRole('button', { name: 'Team default', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(menu.getByRole('button', { name: 'Club default', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('a successful queued alert save reports its own outcome after an earlier failure', async ({ page }) => {

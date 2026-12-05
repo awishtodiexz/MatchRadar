@@ -49,7 +49,17 @@ it('retains cached details during a retry and marks them saved on IPC failure', 
   await waitFor(() => expect(result.current.error).toBeTruthy());
   expect(result.current.data?.stale).toBe(true);
 });
-it('polls only an open active match and stops after unmount', async () => {
+it('polls an open scheduled match so late-arriving details appear', async () => {
+  vi.useFakeTimers();
+  bridge.invoke.mockResolvedValue(detail('1'));
+  renderHook(() => useMatchSummary('1', false));
+  await act(async () => {});
+  expect(bridge.invoke).toHaveBeenCalledTimes(1);
+  await act(async () => vi.advanceTimersByTimeAsync(60000));
+  expect(bridge.invoke).toHaveBeenCalledTimes(2);
+});
+
+it('polls an open active match and stops after unmount', async () => {
   vi.useFakeTimers();
   bridge.invoke.mockResolvedValue(detail('1'));
   const { unmount } = renderHook(() => useMatchSummary('1', true));

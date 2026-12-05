@@ -14,11 +14,22 @@ const bridge = vi.hoisted(() => ({
   listen: vi.fn(),
   hide: vi.fn(),
   isVisible: vi.fn(),
+  innerSize: vi.fn(),
+  scaleFactor: vi.fn(),
+  setMinSize: vi.fn(),
+  setSize: vi.fn(),
 }));
 vi.mock('@tauri-apps/api/core', () => ({ isTauri: () => bridge.native, invoke: bridge.invoke }));
 vi.mock('@tauri-apps/api/event', () => ({ listen: bridge.listen }));
 vi.mock('@tauri-apps/api/window', () => ({
-  getCurrentWindow: () => ({ hide: bridge.hide, isVisible: bridge.isVisible }),
+  getCurrentWindow: () => ({
+    hide: bridge.hide,
+    isVisible: bridge.isVisible,
+    innerSize: bridge.innerSize,
+    scaleFactor: bridge.scaleFactor,
+    setMinSize: bridge.setMinSize,
+    setSize: bridge.setSize,
+  }),
 }));
 vi.mock('@tauri-apps/plugin-autostart', () => ({ isEnabled: vi.fn(), enable: vi.fn(), disable: vi.fn() }));
 
@@ -33,6 +44,10 @@ beforeEach(() => {
   bridge.listen.mockReset().mockResolvedValue(() => {});
   bridge.hide.mockReset().mockResolvedValue(undefined);
   bridge.isVisible.mockReset().mockResolvedValue(true);
+  bridge.innerSize.mockReset().mockResolvedValue({ toLogical: () => ({ width: 390, height: 700 }) });
+  bridge.scaleFactor.mockReset().mockResolvedValue(1);
+  bridge.setMinSize.mockReset().mockResolvedValue(undefined);
+  bridge.setSize.mockReset().mockResolvedValue(undefined);
   setNativeVisible(true);
 });
 afterEach(cleanup);
@@ -71,6 +86,36 @@ it('clears the fixture cooldown as soon as an asynchronous refresh failure lands
     }),
   );
   await waitFor(() => expect(refresh.getAttribute('aria-disabled')).toBe('false'));
+});
+
+it('refreshes the score feed from ticker mode even when the table was selected', async () => {
+  bridge.native = true;
+  const table = {
+    league: 'premierLeague',
+    name: 'Premier League',
+    updatedAt: '2026-01-01T00:00:00Z',
+    stale: false,
+    error: null,
+    rows: [],
+  };
+  bridge.invoke.mockImplementation((command: string) => {
+    if (command === 'get_snapshot') return Promise.resolve(structuredClone(mockSnapshot));
+    if (command === 'get_recent_results')
+      return Promise.resolve({ matches: [], updatedAt: null, error: null, leagues: {} });
+    if (command === 'get_standings') return Promise.resolve(structuredClone(table));
+    return Promise.resolve(null);
+  });
+  await load(structuredClone(mockSnapshot));
+  render(<App />);
+  fireEvent.click(await screen.findByRole('button', { name: /^Table/ }));
+  await waitFor(() => expect(bridge.invoke.mock.calls.some(([command]) => command === 'get_standings')).toBe(true));
+  fireEvent.click(screen.getByRole('button', { name: 'Ticker mode' }));
+  const tickerRefresh = await screen.findByRole('button', { name: 'Refresh scores' });
+  expect(document.querySelector('.ticker-freshness')?.getAttribute('title')).toMatch(/^Updated/);
+  bridge.invoke.mockClear();
+  fireEvent.click(tickerRefresh);
+  await waitFor(() => expect(bridge.invoke.mock.calls.some(([command]) => command === 'refresh')).toBe(true));
+  expect(bridge.invoke.mock.calls.some(([command]) => command === 'get_standings')).toBe(false);
 });
 
 it('disables Settings and its shortcut when settings did not load', () => {

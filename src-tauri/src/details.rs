@@ -603,8 +603,11 @@ fn event_participants(play: &Value, body: &str) -> Vec<String> {
             }
         }
     }
-    if let Some((name, _)) = scorer_from_text(body) {
-        return vec![name];
+    let lower = body.to_ascii_lowercase();
+    if lower.starts_with("goal!") || lower.starts_with("own goal") {
+        if let Some((name, _)) = scorer_from_text(body) {
+            return vec![name];
+        }
     }
     Vec::new()
 }

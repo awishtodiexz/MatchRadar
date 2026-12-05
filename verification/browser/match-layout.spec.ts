@@ -161,8 +161,8 @@ test('audit fixes fit the default desktop widget', async ({ page }, info) => {
   await openMatch();
   await expect(footer.locator('.connection')).not.toHaveClass(/is-live/);
   const moments = page.getByRole('region', { name: 'Key moments' });
-  await expect(moments.locator('.own-goal .football-icon circle')).toHaveAttribute('fill', '#f87171');
-  await expect(moments.locator('.goal .football-icon circle')).toHaveAttribute('fill', '#f3f6f7');
+  await expect(moments.locator('.own-goal .football-icon circle')).toHaveCSS('fill', 'rgb(248, 113, 113)');
+  await expect(moments.locator('.goal .football-icon circle')).toHaveCSS('fill', 'rgb(243, 246, 247)');
   await expect(moments.locator('.own-goal time')).toHaveCSS('color', 'rgb(248, 113, 113)');
   await expect(moments.getByRole('button', { name: /Commentary/ })).toHaveCount(0);
   await expect(moments.locator('.ov-card-icon.is-yellow')).toHaveCSS('background-color', 'rgb(250, 204, 21)');
@@ -196,7 +196,7 @@ test('audit fixes fit the default desktop widget', async ({ page }, info) => {
   await expect(passes.locator('.bar-home')).toHaveAttribute('style', /81\.5%/);
   await expect(passes.locator('.bar-away')).toHaveAttribute('style', /89\.6%/);
   await expect(passes).toHaveClass(/away-higher/);
-  await page.getByRole('button', { name: 'Discipline' }).click();
+  await page.getByRole('combobox', { name: 'Statistic category' }).selectOption('Discipline');
   await expect(page.getByRole('row', { name: /Fouls/ }).getByRole('cell')).toHaveText(['3', 'Fouls', '9']);
   await page.getByRole('button', { name: /^All/ }).click();
   await page.screenshot({ path: info.outputPath('stats.png') });

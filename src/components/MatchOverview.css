@@ -410,7 +410,7 @@
     box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18);
   }
   .overview-report .ov-card-icon.is-yellow {
-    background: #facc15;
+    background: var(--card-yellow);
   }
   .overview-report .ov-card-icon.is-red {
     background: var(--danger);

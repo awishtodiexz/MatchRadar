@@ -54,11 +54,10 @@ function defaultAlertDescription(settings: Settings, match: Match) {
     settings.goals && 'goals',
     settings.fullTime && 'full-time',
   ].filter(Boolean);
-  return followed.length === 0
-    ? 'Off · neither club followed'
-    : defaultTypes.length === 0
-      ? 'Off · alerts disabled in Settings'
-      : `Active (${defaultTypes.join(', ')}) via ${followed.map((team) => team.name).join(' & ')}${settings.goals ? '' : ' · No goal alerts'}`;
+  if (followed.length === 0) return 'No club is followed, so club-default alerts are off.';
+  if (defaultTypes.length === 0) return 'Club alerts are off in Settings.';
+  const clubs = followed.map((team) => team.name).join(' & ');
+  return `Club alerts for ${clubs}: ${defaultTypes.join(', ')}.`;
 }
 
 const MatchTeams = memo(function MatchTeams({
@@ -82,7 +81,12 @@ const MatchTeams = memo(function MatchTeams({
     <span className="teams">
       {[home, away].map((team, index) => (
         <span
-          className={'team-line' + (team.id === winner ? ' is-winner' : '') + (team.id === loser ? ' is-beaten' : '')}
+          className={
+            'team-line' +
+            (team.id === winner ? ' is-winner' : '') +
+            (team.id === loser ? ' is-beaten' : '') +
+            ((index === 0 ? homeFavorite : awayFavorite) ? ' is-followed' : '')
+          }
           key={team.id}
         >
           <Badge team={team} decorative={false} />
@@ -269,7 +273,10 @@ export const MatchCard = memo(function MatchCard({
   return (
     <article
       className={
-        'match-row match-card' + (scheduled && !showClock ? ' no-clock' : '') + (scoreChange ? ' score-changed' : '')
+        'match-row match-card' +
+        (scheduled && !showClock ? ' no-clock' : '') +
+        (scoreChange ? ' score-changed' : '') +
+        (homeFavorite || awayFavorite ? ' has-followed' : '')
       }
       data-match-id={match.id}
       data-status={match.status}
@@ -575,7 +582,7 @@ export function MatchAlertsButton({
         ? 'Muted'
         : activeViaTeam
           ? 'Active via followed club'
-          : 'Off (team default)';
+          : 'Off (club default)';
   const [feedback, setFeedback] = useState('');
   const [announcement, setAnnouncement] = useState('');
   useLayoutEffect(() => {
@@ -588,7 +595,10 @@ export function MatchAlertsButton({
       // error banner sit below it and a popover must never cover their buttons.
       const floor = (trigger.current.closest('.match-list')?.getBoundingClientRect().bottom ?? window.innerHeight) - 12;
       const below = anchor.bottom + 6;
-      const top = below + bounds.height <= floor ? below : anchor.top - bounds.height - 6;
+      const belowRoom = floor - below;
+      const aboveRoom = anchor.top - 18;
+      const openAbove = belowRoom < 160 && aboveRoom > belowRoom;
+      const top = openAbove ? anchor.top - bounds.height - 6 : below;
       setPosition({
         top: Math.max(12, Math.min(top, window.innerHeight - bounds.height - 12)),
         left: Math.max(12, Math.min(anchor.right - bounds.width, window.innerWidth - bounds.width - 12)),
@@ -650,7 +660,7 @@ export function MatchAlertsButton({
   const reset = () => {
     const next = { ...settings.matchAlerts };
     delete next[match.id];
-    void persist(next, 'Team default');
+    void persist(next, 'Club default');
   };
   if (alertsClosed(match)) return null;
   return (
@@ -724,7 +734,7 @@ export function MatchAlertsButton({
                 aria-pressed={state === 'team'}
                 onClick={reset}
               >
-                <strong id={`${menuId}-team`}>Team default</strong>
+                <strong id={`${menuId}-team`}>Club default</strong>
               </button>
               <small id={`${menuId}-team-description`}>{defaultAlertDescription(settings, match)}</small>
             </div>
@@ -740,8 +750,8 @@ export function MatchAlertsButton({
               </button>
               <small id={`${menuId}-on-description`}>
                 {settings.fullTime
-                  ? 'This match only: reminders, kick-off, goals and full-time — even for unfollowed clubs.'
-                  : 'This match only: reminders, kick-off and goals — even for unfollowed clubs. Full-time is off in Settings.'}
+                  ? 'Always alert for this match, including full-time.'
+                  : 'Always alert for this match. Full-time needs the Full-time result setting.'}
               </small>
             </div>
             <div className="alert-option">

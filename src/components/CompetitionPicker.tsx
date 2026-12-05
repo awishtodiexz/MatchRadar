@@ -13,7 +13,7 @@ const COMPETITION_OPTIONS: ReadonlyArray<{
 }> = [
   { value: 'premierLeague', label: 'Premier League', short: 'PL', subtitle: 'England' },
   { value: 'championsLeague', label: 'Champions League', short: 'UCL', subtitle: 'Europe' },
-  { value: 'both', label: 'All competitions', short: 'All', subtitle: 'Premier League & Champions League' },
+  { value: 'both', label: 'Both competitions', short: 'PL+UCL', subtitle: 'Premier League & Champions League' },
 ];
 
 export function CompetitionPicker({

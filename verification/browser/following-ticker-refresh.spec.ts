@@ -129,6 +129,30 @@ test('footer refresh updates open match details and scores without leaving Stats
   await expect(refresh).toBeEnabled();
 });
 
+test('ticker refresh updates the score feed even when the table was selected', async ({ page }) => {
+  await installBridge(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Table', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'League table' })).toBeVisible();
+  await page.getByRole('button', { name: 'Ticker mode' }).click();
+  const refresh = page.getByRole('button', { name: 'Refresh scores' });
+  await expect(refresh).toBeEnabled();
+  await expect(page.locator('.ticker-freshness')).toHaveAttribute('title', /^Updated/);
+  const standingsBefore = await page.evaluate(
+    () =>
+      Reflect.get(window, '__MATCHRADAR_BRIDGE_STATS__').commands.filter((command) => command === 'get_standings')
+        .length,
+  );
+  await refresh.click();
+  await expect.poll(() => page.evaluate(() => Reflect.get(window, '__MATCHRADAR_BRIDGE_STATS__').refresh)).toBe(1);
+  const standingsAfter = await page.evaluate(
+    () =>
+      Reflect.get(window, '__MATCHRADAR_BRIDGE_STATS__').commands.filter((command) => command === 'get_standings')
+        .length,
+  );
+  expect(standingsAfter).toBe(standingsBefore);
+});
+
 test('the ticker stays inside the window at every reachable size', async ({ page }) => {
   await installBridge(page);
   await page.goto('/');

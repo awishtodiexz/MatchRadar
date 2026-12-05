@@ -16,7 +16,7 @@ async function load(snapshot: Snapshot) {
   await useApp.getState().load();
 }
 async function choose(name: 'Premier League' | 'Champions League' | 'Both') {
-  const label = name === 'Both' ? 'All competitions' : name;
+  const label = name === 'Both' ? 'Both competitions' : name;
   fireEvent.click(screen.getByRole('button', { name: /^Competition:/ }));
   fireEvent.click(screen.getByRole('option', { name: new RegExp(`^${label}`) }));
   await waitFor(() => expect(screen.getByRole('button', { name: /^Competition:/ }).textContent).toContain(label));

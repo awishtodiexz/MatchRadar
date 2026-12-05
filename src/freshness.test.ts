@@ -121,6 +121,16 @@ describe('independent source freshness', () => {
     expect(failureDetail(allFailed, 'both')).toBe(
       'Premier League fixtures and scores, Champions League fixtures and scores unavailable',
     );
+
+    const mixedSourceFailures = {
+      ...mockSnapshot,
+      leagueStatus: {
+        'eng.1': { updatedAt: checked, fixtureUpdatedAt: null, fixtureError: 'HTTP 500' },
+        'uefa.champions': { updatedAt: null, fixtureUpdatedAt: checked, scoreError: 'HTTP 500' },
+      },
+    };
+    expect(competitionStatus(mixedSourceFailures, 'both').partial).toBe(true);
+    expect(updateStatus(mixedSourceFailures, 'both').label).toBe('Partial update · showing saved');
   });
   it('names the competition whose results failed', () => {
     const results = {

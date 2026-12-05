@@ -72,6 +72,11 @@ fn incidents_keep_card_reasons_names_and_substitution_context() {
         ),
         vec!["Player Name"]
     );
+    assert!(event_participants(
+        &serde_json::json!({}),
+        "Delay in match because of an injury Jérémy Jacquet (Liverpool)."
+    )
+    .is_empty());
     let mut legacy = serde_json::to_value(example()).unwrap();
     for event in legacy["events"].as_array_mut().unwrap() {
         event.as_object_mut().unwrap().remove("reason");

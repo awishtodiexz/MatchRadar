@@ -265,7 +265,7 @@ describe('list states', () => {
     fireEvent.click(screen.getByRole('button', { name: detailName }));
     openMatchAlerts();
     expect(screen.getByRole('button', { name: 'On' }).getAttribute('aria-pressed')).toBe('true');
-    const reset = screen.getByRole('button', { name: 'Team default' });
+    const reset = screen.getByRole('button', { name: 'Club default' });
     reset.focus();
     fireEvent.click(reset);
     await waitFor(() => expect(useApp.getState().snapshot?.settings.matchAlerts).toEqual({ 'demo-2': other }));

@@ -60,7 +60,11 @@ export function competitionStatus(snapshot: Snapshot | null, view: CompetitionVi
     statuses.map((status) => status?.scoreError),
   );
   const errors = [fixtureError, scoreError].filter(Boolean);
-  const partial = !!errors.length && !statuses.every((status) => !!(status?.fixtureError || status?.scoreError));
+  const hasSuccessfulSource = statuses.some(
+    (status) =>
+      !!status && ((!status.fixtureError && !!status.fixtureUpdatedAt) || (!status.scoreError && !!status.updatedAt)),
+  );
+  const partial = !!errors.length && hasSuccessfulSource;
   return {
     updatedAt,
     fixtureUpdatedAt,

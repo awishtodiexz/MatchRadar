@@ -142,7 +142,8 @@ it('shows a supplied venue and clear pre-match copy without empty tabs', () => {
   render(<MatchCentreView match={{ ...mockSnapshot.matches[0], status: 'scheduled' }} summary={state} />);
   expect(screen.getByText('Villa Park')).toBeTruthy();
   expect(screen.getByText('Lineups usually appear about an hour before kick-off.')).toBeTruthy();
-  expect(screen.getByRole('tab', { name: 'Commentary' })).toBeTruthy();
+  const commentary = screen.getByRole('tab', { name: /Commentary/ });
+  expect(commentary.hasAttribute('disabled')).toBe(true);
   state.data = old;
 });
 
@@ -535,20 +536,23 @@ it('says unannounced pre-match lineups appear before kick-off, not only after ki
   const old = state.data;
   state.data = { ...old, players: [] };
   render(<MatchCentreView match={{ ...mockSnapshot.matches[0], status: 'scheduled' }} summary={state} />);
-  const lineups = screen.getByRole('tab', { name: 'Lineups' });
+  const lineups = screen.getByRole('tab', { name: /Lineups/ });
+  expect(lineups.hasAttribute('disabled')).toBe(true);
   expect(lineups.getAttribute('aria-description')).toBe('Lineups usually appear about an hour before kick-off.');
   expect(lineups.getAttribute('title')).toBe('Lineups usually appear about an hour before kick-off.');
   state.data = old;
 });
 
-it('shows available empty states before kick-off', () => {
+it('marks unavailable pre-match sections instead of opening empty rooms', () => {
   const old = state.data;
   state.data = { ...old, events: [], statistics: [], players: [] };
   render(<MatchCentreView match={{ ...mockSnapshot.matches[0], status: 'scheduled' }} summary={state} />);
-  fireEvent.click(screen.getByRole('tab', { name: 'Stats' }));
-  expect(screen.getByRole('tab', { name: 'Stats' }).getAttribute('aria-selected')).toBe('true');
-  expect(screen.getByText('Statistics will be available once the match starts.')).toBeTruthy();
-  expect(screen.queryByRole('table', { name: 'Team statistics' })).toBeNull();
+  for (const name of ['Stats', 'Lineups', 'Commentary']) {
+    const tab = screen.getByRole('tab', { name: new RegExp(name) });
+    expect(tab.hasAttribute('disabled')).toBe(true);
+    expect(tab.textContent).toContain('Soon');
+  }
+  expect(screen.getByRole('tab', { name: 'Overview' }).getAttribute('aria-selected')).toBe('true');
   state.data = old;
 });
 it('disables the saved-details retry while a refresh is running', () => {
@@ -598,7 +602,7 @@ it('renders mirrored tracks with a neutral zero and independent percentage width
   expect(shutout.querySelector<HTMLElement>('.bar-home')?.style.width).toBe('0%');
   expect(shutout.querySelector<HTMLElement>('.bar-away')?.style.width).toBe('100%');
 });
-it('opens on key statistics with category jump pills', () => {
+it('opens on key statistics with a compact category picker', () => {
   const extra = [
     'expectedGoalsNonPenalty',
     'shotsOffTarget',
@@ -625,7 +629,7 @@ it('opens on key statistics with category jump pills', () => {
   expect(screen.queryByRole('row', { name: /Interceptions/ })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: /^All/ }));
   expect(screen.getByRole('row', { name: /Interceptions/ })).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Passing' }));
+  fireEvent.change(screen.getByRole('combobox', { name: 'Statistic category' }), { target: { value: 'Passing' } });
   expect(screen.getByRole('row', { name: /Crosses/ })).toBeTruthy();
 });
 it('hides the Coach row when no coach is supplied and shows it when there is one', () => {

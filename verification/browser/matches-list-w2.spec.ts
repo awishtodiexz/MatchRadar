@@ -216,8 +216,8 @@ test('keeps counts, filters, live/result rows and enabled states distinct', asyn
     });
   const inactive = await readState();
   await following.click();
+  await expect.poll(readState).not.toEqual(inactive);
   const enabled = await readState();
-  expect(enabled).not.toEqual(inactive);
   await expect(page.locator('.match-card')).toHaveCount(1);
   await expect(page.locator('.match-card .fav')).toHaveCount(1);
 

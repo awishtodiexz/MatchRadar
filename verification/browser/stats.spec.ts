@@ -184,27 +184,10 @@ test('key statistics fit 392x756 with quiet stable team colors and accessible ex
   await capture(page, 'stats-key-392x756');
 
   await expect(page.getByRole('button', { name: 'Key', exact: true })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('.stats-toolbar button')).toHaveText([
-    'Key',
-    'All (69)',
-    'Match',
-    'Attack',
-    'Passing',
-    'Defending',
-    'Goalkeeping',
-    'Discipline',
-  ]);
+  await expect(page.locator('.stats-toolbar button')).toHaveText(['Key', 'All (69)']);
+  await expect(page.getByRole('combobox', { name: 'Statistic category' })).toBeVisible();
   const strip = page.locator('.stats-toolbar');
-  await expect
-    .poll(() => strip.evaluate((el) => getComputedStyle(el, '::after').backgroundImage))
-    .toContain('linear-gradient');
-  await strip.evaluate((el) => {
-    el.scrollLeft = el.scrollWidth;
-  });
-  await expect.poll(() => strip.evaluate((el) => getComputedStyle(el, '::after').backgroundImage)).toBe('none');
-  await strip.evaluate((el) => {
-    el.scrollLeft = 0;
-  });
+  expect(await strip.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   const categoryBoxes = await page.locator('.stats-toolbar button').evaluateAll((buttons) =>
     buttons.map((button) => {
       const rect = button.getBoundingClientRect();
@@ -280,7 +263,7 @@ test('all 69 source metrics survive and Defending is reachable at 392x756', asyn
     expect(labels).toContain(label);
   }
 
-  await page.getByRole('button', { name: 'Defending', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Statistic category' }).selectOption('Defending');
   await capture(page, 'stats-defending-392x756');
   await expect(page.locator('.stat-row')).toHaveCount(20);
   await expect(page.getByRole('row', { name: /Blocked shots/ })).toHaveCount(1);
@@ -298,16 +281,13 @@ test('key statistics scale to the largest supported window', async ({ page }) =>
   expect(bar).toBe(false);
 });
 
-test('category chips show no scrollbar and scroll sideways with the mouse wheel', async ({ page }) => {
+test('category picker stays compact and reaches every section', async ({ page }) => {
   await page.setViewportSize({ width: 392, height: 756 });
   await openStats(page);
-  const strip = page.locator('.stats-toolbar');
-  expect(await strip.evaluate((el) => getComputedStyle(el).scrollbarWidth)).toBe('none');
-  const page0 = await page.locator('.detail-body').evaluate((el) => el.scrollTop);
-  await strip.hover();
-  await page.mouse.wheel(0, 240);
-  await expect.poll(() => strip.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
-  expect(await page.locator('.detail-body').evaluate((el) => el.scrollTop)).toBe(page0);
-  await page.getByRole('button', { name: 'Discipline', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Discipline', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  const picker = page.getByRole('combobox', { name: 'Statistic category' });
+  await expect(picker).toBeVisible();
+  await expect(page.locator('.stats-toolbar button')).toHaveCount(2);
+  await picker.selectOption('Discipline');
+  await expect(picker).toHaveValue('Discipline');
+  await expect(page.locator('.stat-row').first()).toBeVisible();
 });
