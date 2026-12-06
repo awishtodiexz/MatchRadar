@@ -560,7 +560,10 @@ pub async fn standings_history(
     league: Competition,
     today: NaiveDate,
 ) -> FetchOutcome {
-    let dates = query_months(today - Duration::days(league.standings_lookback_days()), today);
+    let dates = query_months(
+        today - Duration::days(league.standings_lookback_days()),
+        today,
+    );
     let mut outcome = queries(client, league, &dates).await;
     if let Some(matches) = &mut outcome.matches {
         matches

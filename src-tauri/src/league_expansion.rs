@@ -88,8 +88,16 @@ pub fn should_poll(competition: Competition, snapshot: &Snapshot) -> bool {
             snapshot.settings.competition_view.includes(competition)
                 || snapshot.matches.iter().any(|m| {
                     m.league == competition
-                        && (snapshot.settings.favorites.iter().any(|id| id == &m.home.id)
-                            || snapshot.settings.favorites.iter().any(|id| id == &m.away.id))
+                        && (snapshot
+                            .settings
+                            .favorites
+                            .iter()
+                            .any(|id| id == &m.home.id)
+                            || snapshot
+                                .settings
+                                .favorites
+                                .iter()
+                                .any(|id| id == &m.away.id))
                 })
         }
     }
@@ -311,8 +319,9 @@ mod tests {
             Competition::Ligue1,
         ] {
             // A confirmed empty matchday is data, not an outage.
-            let empty = provider::parse_response(200, None, r#"{"events":[]}"#, "202611", competition)
-                .expect("an empty scoreboard is a valid response");
+            let empty =
+                provider::parse_response(200, None, r#"{"events":[]}"#, "202611", competition)
+                    .expect("an empty scoreboard is a valid response");
             assert!(empty.is_empty());
 
             let mut quiet = FetchOutcome::default();
@@ -332,10 +341,14 @@ mod tests {
             assert!(failed.error.is_some());
 
             // A malformed body is a failure too, never an empty success.
-            assert!(
-                provider::parse_response(200, None, r#"{"events":[{}]}"#, "202611", competition)
-                    .is_err()
-            );
+            assert!(provider::parse_response(
+                200,
+                None,
+                r#"{"events":[{}]}"#,
+                "202611",
+                competition
+            )
+            .is_err());
         }
     }
 
@@ -364,7 +377,10 @@ mod tests {
         for competition in Competition::ALL {
             let entry = league(competition);
             for expected in [
-                format!("id: '{}'", serde_json::to_value(competition).unwrap().as_str().unwrap()),
+                format!(
+                    "id: '{}'",
+                    serde_json::to_value(competition).unwrap().as_str().unwrap()
+                ),
                 format!("slug: '{}'", entry.slug),
                 format!("name: '{}'", entry.name),
             ] {
