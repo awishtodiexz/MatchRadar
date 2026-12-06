@@ -355,7 +355,9 @@ fn normalize(event: &Value, league: Competition) -> Option<Match> {
         league,
     })
 }
-fn parse_response(
+/// Shared by the live queries and by the catalog tests, which replay captured
+/// scoreboards per league without touching the network.
+pub(crate) fn parse_response(
     status: u16,
     retry_after: Option<u64>,
     body: &str,
@@ -552,17 +554,13 @@ pub async fn recent_results(
     outcome
 }
 /// Wider completed-match lookback used to populate 5-match standings form.
-/// Champions League matchdays are spaced 2–3 weeks apart, so it looks further back.
+/// Champions League matchdays are spaced 2-3 weeks apart, so it looks further back.
 pub async fn standings_history(
     client: &reqwest::Client,
     league: Competition,
     today: NaiveDate,
 ) -> FetchOutcome {
-    let lookback_days = match league {
-        Competition::ChampionsLeague => 110,
-        Competition::PremierLeague => 70,
-    };
-    let dates = query_months(today - Duration::days(lookback_days), today);
+    let dates = query_months(today - Duration::days(league.standings_lookback_days()), today);
     let mut outcome = queries(client, league, &dates).await;
     if let Some(matches) = &mut outcome.matches {
         matches

@@ -1,5 +1,5 @@
 type Status = 'scheduled' | 'live' | 'halftime' | 'fulltime' | 'postponed' | 'cancelled' | 'suspended' | 'unknown';
-export type Competition = 'premierLeague' | 'championsLeague';
+export type Competition = 'premierLeague' | 'championsLeague' | 'laLiga' | 'bundesliga' | 'serieA' | 'ligue1';
 export type CompetitionView = Competition | 'both';
 export type TemperatureUnit = 'celsius' | 'fahrenheit';
 export type TimeFormat = 'system' | '12h' | '24h';

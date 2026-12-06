@@ -1192,21 +1192,31 @@ export default function App() {
       onboardingSavedRef.current?.focus();
     }
   }, [showOnboarding, onboardingSaved]);
-  const tickerFreshnessLabel = feedUnavailable
-    ? 'Unavailable'
+  // One derivation for both the word and the state hook, so the ticker can never
+  // wear a styling that contradicts the word it shows.
+  const tickerFreshness: 'unavailable' | 'paused' | 'saved' | 'checking' | 'fresh' = feedUnavailable
+    ? 'unavailable'
     : limitedUntil
-      ? 'Paused'
+      ? 'paused'
       : effectiveError || refreshFailed
-        ? 'Saved'
+        ? 'saved'
         : loading || fixturesUnconfirmed
-          ? 'Checking…'
+          ? 'checking'
           : effectiveTimestamp
-            ? 'Updated'
-            : 'Saved';
-  const tickerFreshness = {
+            ? 'fresh'
+            : 'saved';
+  const tickerFreshnessLabel = {
+    unavailable: 'Unavailable',
+    paused: 'Paused',
+    saved: 'Saved',
+    checking: 'Checking…',
+    fresh: 'Updated',
+  }[tickerFreshness];
+  const tickerFreshnessReadout = {
     label: tickerFreshnessLabel,
     time: statusTime,
-    state: connectionState,
+    at: effectiveTimestamp ?? undefined,
+    state: tickerFreshness,
     title: [
       statusLabel,
       statusAbsolute,
@@ -1301,7 +1311,7 @@ export default function App() {
           checking={loading || fixturesUnconfirmed}
           followedOnly={settings?.followedOnly}
           feedError={tickerMatch ? null : feedUnavailable ? (error ?? 'Could not load matches.') : viewStatus.error}
-          freshness={tickerFreshness}
+          freshness={tickerFreshnessReadout}
           homeFavorite={!!settings && !!tickerMatch && settings.favorites.includes(tickerMatch.home.id)}
           awayFavorite={!!settings && !!tickerMatch && settings.favorites.includes(tickerMatch.away.id)}
           onExpand={() => void toggleTicker()}
@@ -1478,6 +1488,7 @@ export default function App() {
               <StandingsTable
                 tableLeague={activeTableLeague}
                 onSelectLeague={setTableLeagueChoice}
+                homeLeague={competitionView === 'both' ? null : competitionView}
                 matches={standingsMatches}
                 table={standings.data}
                 loading={standings.loading}

@@ -88,6 +88,16 @@ describe('league table', () => {
     expect(container.querySelector('.league-table-head [title]')).toBeNull();
   });
 
+  it('keeps a crest, a full label and a code in every row so the narrow table can trade space', () => {
+    const { container } = view();
+    const club = container.querySelector('.league-table-row .lt-club') as HTMLElement;
+    expect(club.querySelector('.badge')).toBeTruthy();
+    expect(club.querySelector('.lt-full')?.textContent).toBe('Arsenal');
+    expect(club.querySelector('.lt-short')?.textContent).toBe('ARS');
+    const toggle = within(club).getByRole('button', { name: /Arsenal.*breakdown/ });
+    expect(toggle.getAttribute('title')).toBe('Arsenal');
+  });
+
   it('says the zone in words beside the colour and states which end of the form is latest', () => {
     const t = table();
     t.rows[0] = { ...t.rows[0], form: ['W', 'D', 'L', 'W', 'W'] };

@@ -176,7 +176,7 @@
     }
   }
   .shell .match-list .teams:has(.tie-tag) {
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr) fit-content(60%);
   }
   .shell .match-list .teams:has(.tie-tag) .team-line {
     grid-column: 1;

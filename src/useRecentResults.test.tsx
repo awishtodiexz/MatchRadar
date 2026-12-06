@@ -120,6 +120,23 @@ it('pauses results polling while the native window is hidden even when the docum
   expect(vi.getTimerCount()).toBe(1);
 });
 
+it('reports loading instead of an empty result when the first load waits for a hidden window', async () => {
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+  setNativeVisible(false);
+  let resolve!: (x: unknown) => void;
+  bridge.invoke.mockImplementation(() => new Promise((r) => (resolve = r)));
+  const { result } = renderHook(() => useRecentResults(true));
+  await act(async () => {});
+  expect(bridge.invoke).not.toHaveBeenCalled();
+  expect(result.current.loading).toBe(true);
+  act(() => setNativeVisible(true));
+  await waitFor(() => expect(bridge.invoke).toHaveBeenCalledTimes(1));
+  expect(result.current.loading).toBe(true);
+  await act(async () => resolve({ matches: [], updatedAt: 'checked', error: null }));
+  expect(result.current.loading).toBe(false);
+  expect(result.current.data.updatedAt).toBe('checked');
+});
+
 it('exposes a transport failure through the selected competition status and clears it on recovery', async () => {
   const checked = {
     matches: [],

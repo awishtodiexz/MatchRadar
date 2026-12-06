@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { MatchAlertsButton, MatchCard } from './MatchCard';
 import { MatchDetails } from './MatchDetails';
 import { defaults, mockMatches } from '../test-fixtures/fixtures';
+import type { Settings } from '../types';
 import { useApp } from '../store';
 
 vi.mock('../useMatchSummary', () => ({
@@ -125,7 +126,7 @@ it('explains what team defaults mean for this fixture', () => {
   const match = mockMatches[2];
   const { rerender } = render(<MatchAlertsButton match={match} settings={{ ...defaults, favorites: [] }} />);
   fireEvent.click(screen.getByRole('button', { name: /Match alerts:/ }));
-  expect(screen.getByText(/No club is followed/)).toBeTruthy();
+  expect(screen.getByText(/No club is followed, so club-default alerts are off\./)).toBeTruthy();
   rerender(
     <MatchAlertsButton
       match={match}
@@ -347,4 +348,94 @@ it('says alerts pause while the score is unconfirmed', () => {
   render(<MatchAlertsButton match={match} settings={defaults} />);
   fireEvent.click(screen.getByRole('button', { name: /Match alerts:/ }));
   expect(screen.getByText(/Alerts pause while the score is unconfirmed/)).toBeTruthy();
+});
+
+const alertAnswer = () => {
+  const dialog = screen.getByRole('dialog');
+  return document.getElementById(dialog.getAttribute('aria-describedby') ?? '')?.textContent ?? '';
+};
+
+const alertSilent = () => screen.queryByText(/^Silent here:/)?.textContent ?? null;
+
+it('answers whether this match will notify, one event at a time', () => {
+  const match = mockMatches[2];
+  const opened = (settings: Settings) => {
+    cleanup();
+    render(<MatchAlertsButton match={match} settings={settings} />);
+    const bell = screen.getByRole('button', { name: /^Match alerts:/ });
+    const state = bell.getAttribute('data-alert-state');
+    fireEvent.click(bell);
+    return { state, answer: alertAnswer(), silent: alertSilent() };
+  };
+
+  // Club default: a followed club only sends the events whose switch is on.
+  expect(
+    opened({ ...defaults, favorites: [match.home.id], reminders: true, starts: false, goals: false, fullTime: false }),
+  ).toEqual({
+    state: 'team-active',
+    answer: 'Will notify you about: Kick-off reminder (15 min before).',
+    silent: 'Silent here: Kick-off, Goals, Full-time result — those switches are off in Settings.',
+  });
+
+  // Override On: it replaces the club default for reminder, kick-off and goals, so no
+  // club has to be followed, but the final whistle still needs its own switch.
+  expect(
+    opened({
+      ...defaults,
+      favorites: [],
+      reminders: false,
+      starts: false,
+      goals: false,
+      fullTime: false,
+      matchAlerts: { [match.id]: { enabled: true, expiresAt: '2099-01-01T00:00:00Z' } },
+    }),
+  ).toEqual({
+    state: 'on',
+    answer: 'Will notify you about: Kick-off reminder (15 min before), Kick-off, Goals.',
+    silent: 'Silent here: Full-time result — that switch is off in Settings.',
+  });
+
+  // Override Muted: nothing survives, whatever the global switches say, so the verdict
+  // is the whole answer and no event list is needed.
+  expect(
+    opened({
+      ...defaults,
+      favorites: [match.home.id],
+      reminders: true,
+      starts: true,
+      goals: true,
+      fullTime: true,
+      matchAlerts: { [match.id]: { enabled: false, expiresAt: '2099-01-01T00:00:00Z' } },
+    }),
+  ).toEqual({ state: 'muted', answer: 'Muted for this match: nothing will notify you.', silent: null });
+
+  // A followed club with every switch off, and an unfollowed fixture with no override.
+  expect(
+    opened({ ...defaults, favorites: [match.home.id], reminders: false, starts: false, goals: false, fullTime: false }),
+  ).toEqual({
+    state: 'off',
+    answer: 'Every alert switch is off in Settings: nothing will notify you.',
+    silent: null,
+  });
+  expect(opened({ ...defaults, favorites: [], reminders: true, starts: true, goals: true, fullTime: true })).toEqual({
+    state: 'off',
+    answer: 'No club is followed and no override is set: nothing will notify you.',
+    silent: null,
+  });
+
+  // Everything switched on and followed: one sentence, no silent list.
+  expect(
+    opened({ ...defaults, favorites: [match.home.id], reminders: true, starts: true, goals: true, fullTime: true }),
+  ).toEqual({
+    state: 'team-active',
+    answer: 'Will notify you about: Kick-off reminder (15 min before), Kick-off, Goals, Full-time result.',
+    silent: null,
+  });
+});
+
+it('describes the alert popover with the resolved answer', () => {
+  const match = mockMatches[2];
+  render(<MatchAlertsButton match={match} settings={{ ...defaults, favorites: [match.home.id], fullTime: true }} />);
+  fireEvent.click(screen.getByRole('button', { name: /^Match alerts:/ }));
+  expect(alertAnswer()).toBe('Will notify you about: Kick-off reminder (15 min before), Kick-off, Full-time result.');
 });

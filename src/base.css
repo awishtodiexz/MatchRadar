@@ -1319,6 +1319,11 @@ footer,
   padding: 12px;
   border: 1px solid var(--border-strong);
 }
+@media (max-width: 350px) {
+  .alert-menu {
+    width: 236px;
+  }
+}
 .alert-menu-head {
   display: flex;
   justify-content: space-between;

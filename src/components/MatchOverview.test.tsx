@@ -275,6 +275,29 @@ it('shows only competition and stadium when only the venue is supplied, with no 
   unmount();
 });
 
+it('drops the lineups timing hint once a team sheet is published and keeps it while lineups are unknown', () => {
+  const scheduled = { ...base, status: 'scheduled' as const };
+  const hint = '.ov-hint';
+  const unannounced = show(scheduled, data);
+  expect(unannounced.container.querySelector(hint)?.textContent).toBe(
+    'Lineups usually appear about an hour before kick-off.',
+  );
+  unannounced.unmount();
+  const announced = show(scheduled, {
+    ...data,
+    players: [
+      { teamId: base.home.id, name: 'Declan Rice', position: 'CM', starter: true },
+      { teamId: base.away.id, name: 'Cole Palmer', position: 'AM', starter: true },
+    ],
+  });
+  expect(announced.container.querySelector(hint)).toBeNull();
+  expect(screen.getByRole('region', { name: 'Match information' })).toBeTruthy();
+  announced.unmount();
+  // Only the stale timing promise is hidden: a real status note still shows up.
+  const postponed = show({ ...scheduled, status: 'postponed' }, { ...data, players: [] });
+  expect(postponed.container.querySelector(hint)?.textContent).toBe('This match has been postponed.');
+});
+
 it('chooses a snow icon for snow showers instead of a rain icon', () => {
   const { container } = show(base, { ...data, weather: { temperatureF: 34, condition: 'Light snow showers' } });
   expect(container.querySelector('.lucide-cloud-snow')).toBeTruthy();

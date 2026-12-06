@@ -1,0 +1,13 @@
+@layer base {
+  /* The match-alert answer: what this fixture will notify about, resolved from the
+     club default, the per-match override and the global switches in Settings. */
+  .alert-verdict,
+  .alert-silent {
+    margin: 0 0 6px;
+    font-size: var(--font-body);
+    line-height: 1.45;
+  }
+  .alert-silent {
+    color: var(--muted);
+  }
+}

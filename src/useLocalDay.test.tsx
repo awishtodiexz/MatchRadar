@@ -2,6 +2,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { useLocalDay } from './useLocalDay';
+import { longestLocalDay, nextLocalDayStart } from './test-fixtures/clock';
 
 afterEach(() => {
   cleanup();
@@ -28,4 +29,28 @@ it('reconciles the local date on focus after a clock change or resume', () => {
   act(() => window.dispatchEvent(new Event('focus')));
   expect(result.current.getDate()).toBe(31);
   expect(vi.getTimerCount()).toBe(1);
+});
+// The timer is derived from midnight rather than from a fixed 24 hours, so it
+// still fires at the first instant of the next local day when DST makes that
+// day 25 hours long.
+it('rolls over at the first instant of the next local day, including a 25-hour one', () => {
+  vi.useFakeTimers();
+  const { start, hours } = longestLocalDay(2026);
+  expect(hours).toBeGreaterThanOrEqual(24);
+  const noon = new Date(start.getFullYear(), start.getMonth(), start.getDate(), 12, 0);
+  const boundary = nextLocalDayStart(noon);
+  const now = new Date(boundary.getTime() - 10 * 60_000);
+  vi.setSystemTime(now);
+  const { result, unmount } = renderHook(useLocalDay);
+  expect(result.current.getDate()).toBe(now.getDate());
+  act(() => {
+    vi.advanceTimersByTime(boundary.getTime() - now.getTime());
+  });
+  expect(result.current.getDate()).toBe(now.getDate());
+  act(() => {
+    vi.advanceTimersByTime(50);
+  });
+  expect(result.current.getDate()).toBe(boundary.getDate());
+  unmount();
+  expect(vi.getTimerCount()).toBe(0);
 });

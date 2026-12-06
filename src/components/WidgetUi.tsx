@@ -2,6 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useState, useSyncExternalStore 
 import type { ReactNode } from 'react';
 import ArrowLeft from 'lucide-react/icons/arrow-left';
 import { crestCandidates, competitionLogoCandidates } from '../teams';
+import { leagueInfo } from '../leagues';
 import { useApp } from '../store';
 import type { Competition, Team } from '../types';
 
@@ -188,13 +189,7 @@ export function CompetitionMark({ league }: { league: Competition | 'both' }) {
       </span>
     );
   return (
-    <span
-      className="league-mark"
-      role="img"
-      aria-label={
-        league === 'championsLeague' ? 'Champions League competition emblem' : 'Premier League competition emblem'
-      }
-    >
+    <span className="league-mark" role="img" aria-label={`${leagueInfo(league).name} competition emblem`}>
       <CompetitionArt league={league} />
     </span>
   );

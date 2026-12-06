@@ -3,6 +3,7 @@ import type { KeyboardEvent } from 'react';
 import Check from 'lucide-react/icons/check';
 import ChevronDown from 'lucide-react/icons/chevron-down';
 import { CompetitionMark } from './WidgetUi';
+import { LEAGUES } from '../leagues';
 import type { CompetitionView } from '../types';
 
 const COMPETITION_OPTIONS: ReadonlyArray<{
@@ -11,8 +12,14 @@ const COMPETITION_OPTIONS: ReadonlyArray<{
   short: string;
   subtitle: string;
 }> = [
-  { value: 'premierLeague', label: 'Premier League', short: 'PL', subtitle: 'England' },
-  { value: 'championsLeague', label: 'Champions League', short: 'UCL', subtitle: 'Europe' },
+  // Catalog order keeps the original entries where they were and adds the
+  // domestic leagues after the Champions League.
+  ...LEAGUES.map((league) => ({
+    value: league.id as CompetitionView,
+    label: league.name,
+    short: league.short,
+    subtitle: league.country,
+  })),
   { value: 'both', label: 'Both competitions', short: 'PL+UCL', subtitle: 'Premier League & Champions League' },
 ];
 

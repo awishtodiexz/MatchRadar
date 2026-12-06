@@ -15,6 +15,7 @@ import type { Match, Settings, Team } from '../types';
 import { Badge } from './WidgetUi';
 import { resultLabel, resultWinner, shootoutResult, matchButtonId, timeLabel } from '../presentation';
 import { awaitingKickoffUpdate, countdownLabel, shortCountdown } from '../countdown';
+import './MatchAlerts.css';
 
 const clockText = (detail: string) => {
   const stoppage = detail.match(/^(\d+)'\+(\d+)'?$/);
@@ -41,19 +42,82 @@ const closedStatusWord = (status: Match['status']) =>
         ? 'Cancelled'
         : null;
 
-function teamAlertsEnabled(settings: Settings, match: Match) {
+// Which event each global switch owns, and whether an "On" override can bypass it.
+// The native planner gives a per-match override the say over reminder, kick-off and
+// goal alerts, but the final whistle always needs the Full-time result switch. One
+// table keeps the popover's copy and the delivery rules from drifting apart.
+type AlertKind = {
+  /** Wording used in the club-default sentence. */
+  word: string;
+  /** Wording used in the per-event summary. */
+  label: string;
+  enabled: boolean;
+  overrideBypasses: boolean;
+};
+
+function alertKinds(settings: Settings): AlertKind[] {
+  return [
+    {
+      word: `${settings.reminderMinutes}m reminder`,
+      label: `Kick-off reminder (${settings.reminderMinutes} min before)`,
+      enabled: settings.reminders,
+      overrideBypasses: true,
+    },
+    {
+      word: 'kick-off',
+      label: 'Kick-off',
+      enabled: settings.starts,
+      overrideBypasses: true,
+    },
+    { word: 'goals', label: 'Goals', enabled: settings.goals, overrideBypasses: true },
+    {
+      word: 'full-time',
+      label: 'Full-time result',
+      enabled: !!settings.fullTime,
+      overrideBypasses: false,
+    },
+  ];
+}
+
+type AlertResolution = {
+  /** Wording of the events that will reach the user for this fixture. */
+  notifying: string[];
+  /** Wording of the events that stay silent because their switch is off. */
+  silent: string[];
+  /** One sentence answering the question for this fixture. */
+  verdict: string;
+};
+
+/**
+ * Answers "will this match notify me?" the way the native planner decides it: the
+ * per-match override replaces the club default, and the global switches then pick
+ * which events survive. An unmatched fixture never alerts, whatever the switches say.
+ */
+function alertResolution(settings: Settings, match: Match): AlertResolution {
+  const override = settings.matchAlerts[match.id];
   const followed = settings.favorites.includes(match.home.id) || settings.favorites.includes(match.away.id);
-  return followed && (settings.reminders || settings.starts || settings.goals || !!settings.fullTime);
+  const eligible = override ? override.enabled : followed;
+  const resolved = alertKinds(settings).map((kind) => ({
+    label: kind.label,
+    on: eligible && (kind.enabled || (kind.overrideBypasses && !!override?.enabled)),
+  }));
+  const notifying = resolved.filter((row) => row.on).map((row) => row.label);
+  const silent = resolved.filter((row) => !row.on).map((row) => row.label);
+  const verdict = notifying.length
+    ? `Will notify you about: ${notifying.join(', ')}.`
+    : override && !override.enabled
+      ? 'Muted for this match: nothing will notify you.'
+      : !followed && !override
+        ? 'No club is followed and no override is set: nothing will notify you.'
+        : 'Every alert switch is off in Settings: nothing will notify you.';
+  return { notifying, silent, verdict };
 }
 
 function defaultAlertDescription(settings: Settings, match: Match) {
   const followed = [match.home, match.away].filter((team) => settings.favorites.includes(team.id));
-  const defaultTypes = [
-    settings.reminders && `${settings.reminderMinutes}m reminder`,
-    settings.starts && 'kick-off',
-    settings.goals && 'goals',
-    settings.fullTime && 'full-time',
-  ].filter(Boolean);
+  const defaultTypes = alertKinds(settings)
+    .filter((kind) => kind.enabled)
+    .map((kind) => kind.word);
   if (followed.length === 0) return 'No club is followed, so club-default alerts are off.';
   if (defaultTypes.length === 0) return 'Club alerts are off in Settings.';
   const clubs = followed.map((team) => team.name).join(' & ');
@@ -568,12 +632,14 @@ export function MatchAlertsButton({
   const heading = useRef<HTMLHeadingElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
-  const [position, setPosition] = useState({ top: 0, left: 0 });
+  const [position, setPosition] = useState<{ top: number; left: number; maxHeight?: number }>({ top: 0, left: 0 });
   const [open, setOpen] = useState(false);
   const menuId = useId();
+  const verdictId = useId();
   const preference = settings.matchAlerts[match.id];
   const state = preference ? (preference.enabled ? 'on' : 'muted') : 'team';
-  const activeViaTeam = state === 'team' && teamAlertsEnabled(settings, match);
+  const resolution = alertResolution(settings, match);
+  const activeViaTeam = state === 'team' && resolution.notifying.length > 0;
   const visualState = state === 'on' ? 'on' : state === 'muted' ? 'muted' : activeViaTeam ? 'team-active' : 'off';
   const label =
     state === 'on'
@@ -597,11 +663,31 @@ export function MatchAlertsButton({
       const below = anchor.bottom + 6;
       const belowRoom = floor - below;
       const aboveRoom = anchor.top - 18;
+      // A taller menu no longer always fits beside the bell. Prefer the roomier side,
+      // but when neither side can hold it use the viewport itself so every action stays visible.
       const openAbove = belowRoom < 160 && aboveRoom > belowRoom;
-      const top = openAbove ? anchor.top - bounds.height - 6 : below;
+      const natural = menu.current.scrollHeight;
+      const viewportRoom = window.innerHeight - 24;
+      const height = Math.min(natural, viewportRoom);
+      const sideRoom = openAbove ? aboveRoom : belowRoom;
+      const preferredTop = openAbove ? anchor.top - height - 6 : below;
+      const top =
+        natural <= sideRoom ? preferredTop : Math.max(12, Math.min(preferredTop, window.innerHeight - height - 12));
+      const alignedLeft = Math.max(12, Math.min(anchor.right - bounds.width, window.innerWidth - bounds.width - 12));
+      const overlapsTrigger = top < anchor.bottom && top + height > anchor.top;
+      const leftClearingTrigger = anchor.left - bounds.width - 6;
+      const rightClearingLeft = anchor.right + 6;
+      const left = overlapsTrigger
+        ? leftClearingTrigger >= 12
+          ? Math.min(alignedLeft, leftClearingTrigger)
+          : rightClearingLeft + bounds.width <= window.innerWidth - 12
+            ? rightClearingLeft
+            : alignedLeft
+        : alignedLeft;
       setPosition({
-        top: Math.max(12, Math.min(top, window.innerHeight - bounds.height - 12)),
-        left: Math.max(12, Math.min(anchor.right - bounds.width, window.innerWidth - bounds.width - 12)),
+        top: Math.max(12, top),
+        left,
+        maxHeight: natural > viewportRoom ? viewportRoom : undefined,
       });
     };
     place();
@@ -695,6 +781,7 @@ export function MatchAlertsButton({
           style={position}
           role="dialog"
           aria-labelledby={menuId}
+          aria-describedby={verdictId}
           onKeyDown={(event) => {
             if (event.key === 'Escape') {
               event.preventDefault();
@@ -723,8 +810,17 @@ export function MatchAlertsButton({
           <p className="field-note">
             {match.home.name} vs {match.away.name}
           </p>
+          <p className="alert-verdict" id={verdictId}>
+            {resolution.verdict}
+          </p>
           {match.status === 'postponed' && <p className="field-note">Postponed — alerts resume if rescheduled.</p>}
           {match.scoreStale && <p className="field-note">Alerts pause while the score is unconfirmed.</p>}
+          {resolution.silent.length > 0 && resolution.notifying.length > 0 && (
+            <p className="alert-silent">
+              Silent here: {resolution.silent.join(', ')} —{' '}
+              {resolution.silent.length === 1 ? 'that switch is' : 'those switches are'} off in Settings.
+            </p>
+          )}
           <div className="alert-options">
             <div className="alert-option">
               <button

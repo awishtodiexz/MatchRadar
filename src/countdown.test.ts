@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { countdownLabel, shortCountdown, timezoneLabel } from './countdown';
+import { awaitingKickoffUpdate, countdownLabel, shortCountdown, timezoneLabel } from './countdown';
+import { inZone, withOffsetSpelling } from './test-fixtures/clock';
 
 const now = new Date('2026-11-13T12:00:00Z');
 const in_ = (ms: number) => new Date(now.getTime() + ms).toISOString();
@@ -46,5 +47,83 @@ describe('timezoneLabel', () => {
   });
   it('never returns a raw GMT/UTC offset', () => {
     expect(timezoneLabel(now)).not.toMatch(/^(GMT|UTC)[+-]/);
+  });
+});
+
+describe('kick-off offsets', () => {
+  // Feeds state kick-offs in UTC, but a late kick-off can carry any offset. The
+  // countdown works on the instant, so the spelling must not change the reading.
+  it('reads one instant the same however the feed spells its offset', () => {
+    const clock = new Date(2026, 5, 15, 22, 0);
+    const kickoff = new Date(2026, 5, 16, 0, 40);
+    const spellings = [
+      kickoff.toISOString(),
+      withOffsetSpelling(kickoff, 120),
+      withOffsetSpelling(kickoff, -300),
+      withOffsetSpelling(kickoff, 345),
+      withOffsetSpelling(kickoff, 840),
+    ];
+    expect(kickoff.getTime() - clock.getTime()).toBe(2 * HOUR + 40 * MIN);
+    for (const spelling of spellings) {
+      expect(new Date(spelling).getTime()).toBe(kickoff.getTime());
+      expect(countdownLabel(spelling, clock)).toBe('Starts in 2h 40m');
+      expect(shortCountdown(spelling, clock)).toBe('2h 40m');
+      expect(awaitingKickoffUpdate(spelling, clock)).toBe(false);
+    }
+  });
+});
+
+describe('local midnight', () => {
+  it('does not jump to a day countdown when the kick-off falls just past midnight', () => {
+    const midnight = new Date(2026, 5, 16, 0, 0);
+    expect(countdownLabel(midnight.toISOString(), new Date(2026, 5, 15, 23, 59, 30))).toBe('Starting soon');
+    expect(shortCountdown(midnight.toISOString(), new Date(2026, 5, 15, 23, 59, 30))).toBe('Soon');
+    const lateTonight = new Date(2026, 5, 16, 23, 59);
+    const justAfterMidnight = new Date(2026, 5, 16, 0, 0, 30);
+    expect(countdownLabel(lateTonight.toISOString(), justAfterMidnight)).toBe('Starts in 23h 58m');
+    expect(shortCountdown(lateTonight.toISOString(), justAfterMidnight)).toBe('23h 58m');
+  });
+  it('keeps the post-kick-off confirmation window when it spans midnight', () => {
+    const kickoff = new Date(2026, 5, 15, 23, 57);
+    const fourMinutesLate = new Date(2026, 5, 16, 0, 1);
+    expect(countdownLabel(kickoff.toISOString(), fourMinutesLate)).toBe('Starting soon');
+    expect(awaitingKickoffUpdate(kickoff.toISOString(), fourMinutesLate)).toBe(false);
+    const sixMinutesLate = new Date(2026, 5, 16, 0, 3);
+    expect(countdownLabel(kickoff.toISOString(), sixMinutesLate)).toBe('Awaiting match update');
+    expect(shortCountdown(kickoff.toISOString(), sixMinutesLate)).toBe('…');
+    expect(awaitingKickoffUpdate(kickoff.toISOString(), sixMinutesLate)).toBe(true);
+  });
+});
+
+describe('daylight-saving days', () => {
+  // A fall-back day is 25 hours long, so a kick-off later the same local day can
+  // be more than 24 hours away. Fixture groups label that row "Today", so the
+  // countdown must stay in hours instead of contradicting it with "1d".
+  it('counts a kick-off later the same day in hours when the day is 25 hours long', async () => {
+    await inZone('Europe/Bucharest', async () => {
+      const { countdownLabel: label, shortCountdown: short } = await import('./countdown');
+      const clock = new Date(2026, 9, 25, 0, 10);
+      const kickoff = new Date(2026, 9, 25, 23, 45);
+      expect(kickoff.getTime() - clock.getTime()).toBe(24 * HOUR + 35 * MIN);
+      expect(label(kickoff.toISOString(), clock)).toBe('Starts in 24h 35m');
+      expect(short(kickoff.toISOString(), clock)).toBe('24h 35m');
+    });
+  });
+  it('counts a 23-hour spring-forward day by elapsed time, not by the wall clock', async () => {
+    await inZone('Europe/Bucharest', async () => {
+      const { countdownLabel: label } = await import('./countdown');
+      const clock = new Date(2026, 2, 29, 0, 10);
+      const kickoff = new Date(2026, 2, 29, 23, 45);
+      expect(kickoff.getTime() - clock.getTime()).toBe(22 * HOUR + 35 * MIN);
+      expect(label(kickoff.toISOString(), clock)).toBe('Starts in 22h 35m');
+    });
+  });
+  it('still counts in days once the kick-off falls on a later local day', () => {
+    const clock = new Date(2026, 5, 15, 12, 0);
+    const afterMidnight = new Date(2026, 5, 16, 0, 15);
+    expect(countdownLabel(afterMidnight.toISOString(), clock)).toBe('Starts in 12h 15m');
+    const tomorrowSameTime = new Date(2026, 5, 16, 12, 30);
+    expect(countdownLabel(tomorrowSameTime.toISOString(), clock)).toBe('Starts in 1d');
+    expect(shortCountdown(tomorrowSameTime.toISOString(), clock)).toBe('1d');
   });
 });

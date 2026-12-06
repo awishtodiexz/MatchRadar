@@ -15,11 +15,31 @@ import { createMatchMemory, MATCH_SECTIONS } from '../matchMemory';
 import type { CommentaryType, MatchMemory, MatchSection } from '../matchMemory';
 import { wheelScrollX } from '../wheelScrollX';
 import './commentary.css';
+import './MatchCentre.css';
 
 type MatchSummaryState = ReturnType<typeof useMatchSummary>;
 
 const SORT_KEY = 'matchradar.commentarySort';
 type CommentaryEvent = NonNullable<MatchSummaryState['data']>['events'][number];
+
+const LOCKED_SECTION_NAMES: Record<'Stats' | 'Commentary', string> = {
+  Stats: 'statistics',
+  Commentary: 'commentary',
+};
+
+const andList = (items: string[]) =>
+  items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items[items.length - 1]}`;
+
+/**
+ * A disabled tab cannot be focused, so its title and aria-description never reach a
+ * keyboard or screen reader user. This spells out in visible text which sections wait
+ * for kick-off; unannounced lineups keep their own timing note inside Overview.
+ */
+function preKickoffNote(missing: MatchSection[]): string | null {
+  const atKickoff = missing.filter((name): name is 'Stats' | 'Commentary' => name === 'Stats' || name === 'Commentary');
+  if (!atKickoff.length) return null;
+  return `Not available before kick-off: ${andList(atKickoff.map((name) => LOCKED_SECTION_NAMES[name]))}.`;
+}
 
 const COMMENTARY_CHIPS: ReadonlyArray<{
   value: CommentaryType;
@@ -119,6 +139,8 @@ export function MatchCentreView({
     [match.status, sectionAvailable],
   );
   const enabledTabs = tabs.filter((name) => !upcomingSection(name));
+  const lockedNote = preKickoffNote(tabs.filter((name) => upcomingSection(name)));
+  const lockedNoteId = sectionId + '-prekickoff';
   const select = (name: MatchSection) => {
     setView((current) => ({ ...current, section: name }));
     onSectionChange?.(name);
@@ -135,7 +157,12 @@ export function MatchCentreView({
   }, [tab, onSectionChange, upcomingSection]);
   return (
     <section className="match-centre" aria-label="Match centre" aria-busy={loading}>
-      <div className="centre-tabs scoped-tabs" role="tablist" aria-label="Match centre sections">
+      <div
+        className="centre-tabs scoped-tabs"
+        role="tablist"
+        aria-label="Match centre sections"
+        aria-describedby={lockedNote ? lockedNoteId : undefined}
+      >
         {tabs.map((name) => {
           const upcoming = upcomingSection(name);
           const hint =
@@ -181,6 +208,11 @@ export function MatchCentreView({
           );
         })}
       </div>
+      {lockedNote && (
+        <p className="prekickoff-note" id={lockedNoteId}>
+          {lockedNote}
+        </p>
+      )}
       <div
         className="centre-panel"
         role="tabpanel"

@@ -1,4 +1,4 @@
-import type { Team } from './types';
+import type { Competition, Team } from './types';
 
 export const clubs: Team[] = [
   ['359', 'Arsenal', 'ARS'],
@@ -128,13 +128,13 @@ export function crestCandidates(team: Team, theme: 'dark' | 'light' = 'light'): 
 }
 
 // ESPN league logo ids: 23 = English Premier League, 2 = UEFA Champions League.
-const competitionLogoIds = { premierLeague: '23', championsLeague: '2' } as const;
+// The other domestic leagues have no bundled mark yet, so they fall back to the
+// generic league glyph instead of a guessed ESPN id.
+const competitionLogoIds: Partial<Record<Competition, string>> = { premierLeague: '23', championsLeague: '2' };
 
-export function competitionLogoCandidates(
-  league: 'premierLeague' | 'championsLeague',
-  theme: 'dark' | 'light' = 'dark',
-): string[] {
+export function competitionLogoCandidates(league: Competition, theme: 'dark' | 'light' = 'dark'): string[] {
   const id = competitionLogoIds[league];
+  if (!id) return [];
   const base = `/i/leaguelogos/soccer/500/${id}.png`;
   const dark = `/i/leaguelogos/soccer/500-dark/${id}.png`;
   return (theme === 'dark' ? [dark, base] : [base, dark]).map(combined);

@@ -4,6 +4,7 @@ mod delivery;
 #[cfg(test)]
 mod demo;
 mod details;
+mod league_expansion;
 mod model;
 mod notification_navigation;
 mod persistence;
@@ -679,9 +680,16 @@ async fn poll(app: tauri::AppHandle) {
         let today = now.date_naive();
         let force = state.force_fixtures.swap(false, Ordering::Relaxed);
         let now_instant = std::time::Instant::now();
+        // A manual refresh fetches every league; an idle poll only touches the
+        // leagues the widget can currently show.
+        let polled = {
+            let snapshot = snapshot_lock(&state);
+            Competition::ALL.map(|league| league_expansion::should_poll(league, &snapshot))
+        };
         let plan: Vec<(usize, Competition, bool, bool)> = Competition::ALL
             .into_iter()
             .enumerate()
+            .filter(|(index, _)| force || polled[*index])
             .filter_map(|(index, league)| {
                 let fixtures_cooling =
                     !force && fixture_retry[index].is_some_and(|until| now_instant < until);

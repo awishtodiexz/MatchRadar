@@ -181,3 +181,17 @@
     }
   }
 }
+
+/* Only the label column carries variable-length text; a value is a few
+   characters wide. Near the 320px window minimum the 1:2:1 split leaves the
+   label ~138px while its longest line needs ~156px, so rows wrap to two and
+   three lines between rows that stay on one, and the numbers keep half their
+   column empty. Below this width the label takes the loose space and each
+   value column keeps at least its own content width, so values never wrap. */
+@media (max-width: 380px) {
+  @layer scoreboard {
+    .stats-view .stat-row {
+      grid-template-columns: minmax(min-content, 1fr) minmax(0, 2.75fr) minmax(min-content, 1fr);
+    }
+  }
+}

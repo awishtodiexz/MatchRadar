@@ -17,42 +17,52 @@ fn bounded_sent_notifications<'de, D: Deserializer<'de>>(
 
 /// Supported ESPN competitions. The slug is the stable provider key and the
 /// storage key for per-competition status; it is not shown in the widget.
+/// `league_expansion` holds the catalog these variants describe.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Competition {
     #[default]
     PremierLeague,
     ChampionsLeague,
+    LaLiga,
+    Bundesliga,
+    SerieA,
+    Ligue1,
 }
 
 impl Competition {
-    pub const ALL: [Self; 2] = [Self::PremierLeague, Self::ChampionsLeague];
+    pub const ALL: [Self; 6] = [
+        Self::PremierLeague,
+        Self::ChampionsLeague,
+        Self::LaLiga,
+        Self::Bundesliga,
+        Self::SerieA,
+        Self::Ligue1,
+    ];
 
-    pub const fn slug(self) -> &'static str {
-        match self {
-            Self::PremierLeague => "eng.1",
-            Self::ChampionsLeague => "uefa.champions",
-        }
+    pub fn slug(self) -> &'static str {
+        crate::league_expansion::league(self).slug
     }
 
-    pub const fn name(self) -> &'static str {
-        match self {
-            Self::PremierLeague => "Premier League",
-            Self::ChampionsLeague => "Champions League",
-        }
+    pub fn name(self) -> &'static str {
+        crate::league_expansion::league(self).name
     }
 
-    /// UCL fixtures are sparse, so its schedule window is wider than the EPL's.
-    pub const fn lookahead_days(self) -> i64 {
-        match self {
-            Self::PremierLeague => 14,
-            Self::ChampionsLeague => 30,
-        }
+    /// Fixture lookahead. UCL fixtures are sparse, so its window is wider than a
+    /// domestic league's.
+    pub fn lookahead_days(self) -> i64 {
+        crate::league_expansion::league(self).lookahead_days
+    }
+
+    /// Completed-match lookback for five-match standings form.
+    pub fn standings_lookback_days(self) -> i64 {
+        crate::league_expansion::league(self).standings_lookback_days
     }
 }
 
 /// The persisted competition selector. The default preserves existing users on
-/// the Premier League.
+/// the Premier League. `Both` stays the original Premier League + Champions
+/// League pairing; the domestic leagues are selected one at a time.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum CompetitionView {
@@ -60,6 +70,10 @@ pub enum CompetitionView {
     PremierLeague,
     ChampionsLeague,
     Both,
+    LaLiga,
+    Bundesliga,
+    SerieA,
+    Ligue1,
 }
 
 impl<'de> Deserialize<'de> for CompetitionView {
@@ -68,18 +82,31 @@ impl<'de> Deserialize<'de> for CompetitionView {
         Ok(match value.as_str() {
             Some("championsLeague") => Self::ChampionsLeague,
             Some("both") => Self::Both,
+            Some("laLiga") => Self::LaLiga,
+            Some("bundesliga") => Self::Bundesliga,
+            Some("serieA") => Self::SerieA,
+            Some("ligue1") => Self::Ligue1,
             _ => Self::PremierLeague,
         })
     }
 }
 
 impl CompetitionView {
-    #[cfg(test)]
+    /// Whether the selected competition(s) include this league.
     pub fn includes(self, league: Competition) -> bool {
         match self {
             Self::PremierLeague => league == Competition::PremierLeague,
             Self::ChampionsLeague => league == Competition::ChampionsLeague,
-            Self::Both => true,
+            Self::Both => {
+                matches!(
+                    league,
+                    Competition::PremierLeague | Competition::ChampionsLeague
+                )
+            }
+            Self::LaLiga => league == Competition::LaLiga,
+            Self::Bundesliga => league == Competition::Bundesliga,
+            Self::SerieA => league == Competition::SerieA,
+            Self::Ligue1 => league == Competition::Ligue1,
         }
     }
 }

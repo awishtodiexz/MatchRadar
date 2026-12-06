@@ -9,6 +9,16 @@ interface StandingsState {
   error: string | null;
 }
 
+// Shown instead of a table when the answer cannot be attributed to the league
+// that was asked for, so the panel names the situation instead of going blank.
+const foreignAnswer = 'Standings for this competition are unavailable right now.';
+
+// A table is only this league's when the bridge says so and the rows are a list.
+// A provider fallback, a slot left by another selection or a malformed payload
+// would otherwise be rendered under the selected competition.
+const serves = (table: LeagueTable | null | undefined, league: Competition): table is LeagueTable =>
+  !!table && table.league === league && Array.isArray(table.rows);
+
 export function useStandings(active: boolean, league: Competition) {
   const [state, setState] = useState<StandingsState>({
     league,
@@ -44,10 +54,18 @@ export function useStandings(active: boolean, league: Competition) {
     }));
     void invoke<LeagueTable>('get_standings', { league, force })
       .then((table) => {
-        if (!disposed) {
-          cachedByLeague.current[league] = table;
-          setState({ league, data: table, loading: false, error: table.error ?? null });
+        if (disposed) return;
+        if (!serves(table, league)) {
+          setState((prev) => ({
+            league,
+            data: prev.league === league ? prev.data : (cachedByLeague.current[league] ?? null),
+            loading: false,
+            error: foreignAnswer,
+          }));
+          return;
         }
+        cachedByLeague.current[league] = table;
+        setState({ league, data: table, loading: false, error: table.error ?? null });
       })
       .catch((err) => {
         if (!disposed) {

@@ -610,7 +610,9 @@ export function MatchLineups({
     match.status === 'scheduled'
       ? 'Lineups usually appear about an hour before kick-off.'
       : 'No lineup was published for this match.';
-  const bench = benchRows(substitutes, teamSubs, selected);
+  // Without any starter flag the squad list above already covers every player, so only
+  // substitutes the roster does not name can form a bench.
+  const bench = benchRows(starters.length ? substitutes : [], teamSubs, selected);
   const usedBench = bench.filter((row) => row.used);
   const unusedBench = bench.filter((row) => !row.used);
   const marksFor = (name: string) => playerMarks(name, active.id, events, teamSubs);

@@ -10,10 +10,13 @@ import Pin from 'lucide-react/icons/pin';
 import RefreshCw from 'lucide-react/icons/refresh-cw';
 import Star from 'lucide-react/icons/star';
 import { awaitingKickoffUpdate } from '../countdown';
+import { leagueInfo } from '../leagues';
+import './TickerFreshness.css';
 
 type TickerFreshness = {
   label: string;
   time?: string;
+  at?: string;
   state?: string;
   title?: string;
   refreshing?: boolean;
@@ -21,7 +24,10 @@ type TickerFreshness = {
   onRefresh?: () => void;
 };
 
-const competitionCode = (competition: string) => (/champions/i.test(competition) ? 'UCL' : 'PL');
+/** The badge names the match's own competition, from the same catalog the picker and
+ *  the standings switcher read. A La Liga fixture must never wear the PL badge, which
+ *  is what a "not the Champions League" test produced. */
+const competitionCode = (league: Match['league']) => leagueInfo(league).short;
 
 export function TickerView({
   match,
@@ -177,17 +183,13 @@ export function TickerView({
         </button>
         {navigation && (
           <div className="ticker-nav-end">
-            <span
-              className={'ticker-freshness' + freshnessState}
-              title={freshness?.title}
-              role={freshness ? 'status' : undefined}
-            >
-              <span className="ticker-freshness-label">
-                {checking ? 'Checking…' : (freshness?.label ?? match.competition)}
+            {freshness && (
+              <span className={'ticker-freshness' + freshnessState} title={freshness.title} role="status">
+                <span className="ticker-freshness-label">{freshness.label}</span>
+                {freshness.time && <time dateTime={freshness.at}>{freshness.time}</time>}
+                <span className="ticker-competition">{competitionCode(match.league)}</span>
               </span>
-              {freshness?.time && <time>{freshness.time}</time>}
-              <span className="ticker-competition">{competitionCode(match.competition)}</span>
-            </span>
+            )}
             <button
               className="ticker-step"
               aria-label="Previous ticker match"

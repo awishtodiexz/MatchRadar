@@ -31,10 +31,9 @@ export function useRecentResults(enabled: boolean, view: CompetitionView = 'prem
     const load = (initial: boolean) => {
       if (disposed || inFlight) return;
       if (!isAppVisible()) {
-        if (initial && !attemptedRef.current) {
-          attemptedRef.current = true;
-          setAttempted(true);
-        }
+        // Nothing was requested, so this is not an attempt. Keep reporting
+        // loading until a real request settles, otherwise the caller shows an
+        // empty result for a window it never asked about.
         setLoading(false);
         return;
       }

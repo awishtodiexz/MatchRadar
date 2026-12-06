@@ -555,6 +555,45 @@ it('marks unavailable pre-match sections instead of opening empty rooms', () => 
   expect(screen.getByRole('tab', { name: 'Overview' }).getAttribute('aria-selected')).toBe('true');
   state.data = old;
 });
+it('spells out which sections are still locked before kick-off and links the note to the tab bar', () => {
+  const old = state.data;
+  state.data = { ...old, events: [], statistics: [], players: [] };
+  render(<MatchCentreView match={{ ...mockSnapshot.matches[0], status: 'scheduled' }} summary={state} />);
+  const note = screen.getByText('Not available before kick-off: statistics and commentary.');
+  expect(note.id).toBeTruthy();
+  expect(screen.getByRole('tablist', { name: 'Match centre sections' }).getAttribute('aria-describedby')).toBe(note.id);
+  // The lineups timing promise stays in Overview rather than repeating in the tab bar.
+  expect(screen.getAllByText(/hour before kick-off/)).toHaveLength(1);
+  state.data = old;
+});
+it('mentions only what is still missing when lineups are announced before kick-off', () => {
+  const old = state.data;
+  state.data = {
+    ...old,
+    events: [],
+    statistics: [],
+    players: [{ teamId: '359', name: 'Declan Rice', position: 'CM', starter: true }],
+  };
+  render(<MatchCentreView match={{ ...mockSnapshot.matches[0], status: 'scheduled' }} summary={state} />);
+  expect(screen.getByText('Not available before kick-off: statistics and commentary.')).toBeTruthy();
+  fireEvent.click(screen.getByRole('tab', { name: 'Lineups' }));
+  expect(screen.getByText('Declan Rice')).toBeTruthy();
+  state.data = old;
+});
+it('keeps every section open and shows no pre-kick-off note once the match is under way', () => {
+  const old = state.data;
+  state.data = { ...old, events: [], statistics: [], players: [] };
+  for (const status of ['live', 'halftime', 'fulltime'] as const) {
+    render(<MatchCentreView match={{ ...mockSnapshot.matches[0], status }} summary={state} />);
+    expect(screen.queryByText(/Not available before kick-off/)).toBeNull();
+    const tablist = screen.getByRole('tablist', { name: 'Match centre sections' });
+    expect(tablist.hasAttribute('aria-describedby')).toBe(false);
+    for (const name of ['Stats', 'Lineups', 'Commentary'])
+      expect(screen.getByRole('tab', { name }).hasAttribute('disabled')).toBe(false);
+    cleanup();
+  }
+  state.data = old;
+});
 it('disables the saved-details retry while a refresh is running', () => {
   state.data = { ...state.data, stale: true };
   state.refreshing = true;

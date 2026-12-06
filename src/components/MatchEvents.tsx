@@ -59,18 +59,38 @@ const isFullTimeBoundary = (kind: string) => /^(full-?time|end-regular-time|end-
 const isPeriodEndBoundary = (kind: string) => isFullTimeBoundary(kind) || /^half-?time$|^halftime$/i.test(kind);
 const isSyntheticFullTime = (event: Event) =>
   event.kind === 'full-time' && (/^ft$/i.test(event.minute.trim()) || /^match ends\b/i.test(event.text.trim()));
-export const minuteSeconds = (minute: string) => {
+const parseClock = (minute: string): { minute: number; added: number } | 'full-time' | 'before' | null => {
   const trimmed = minute.trim();
-  if (/^ft$/i.test(trimmed)) return Number.POSITIVE_INFINITY;
-  if (/^before$/i.test(trimmed)) return -1;
+  if (/^ft$/i.test(trimmed)) return 'full-time';
+  if (/^before$/i.test(trimmed)) return 'before';
   const match = /^(\d+)(?:\s*[′']?\s*\+\s*(\d+))?/.exec(trimmed);
-  if (!match) return null;
-  return (Number(match[1]) + Number(match[2] ?? 0)) * 60;
+  return match ? { minute: Number(match[1]), added: Number(match[2] ?? 0) } : null;
 };
-const eventSeconds = (event: Event) => {
-  if (isSyntheticFullTime(event)) return Number.POSITIVE_INFINITY;
-  return minuteSeconds(event.minute) ?? event.seconds;
+export const minuteSeconds = (minute: string) => {
+  const clock = parseClock(minute);
+  if (clock === 'full-time') return Number.POSITIVE_INFINITY;
+  if (clock === 'before') return -1;
+  return clock ? (clock.minute + clock.added) * 60 : null;
 };
+/**
+ * Where a row sits on its period's clock: the minute the provider shows, then
+ * how far past that minute it reaches, both in minutes. Added time is stoppage
+ * inside its own minute rather than elapsed time, so 45'+10' stays after 45'+2'
+ * and before 46' even when a feed stamps the opener into the first-half period.
+ * A row the provider only times numerically keeps its seconds inside that
+ * minute, so a real 45:30 still lands before 45'+2'.
+ */
+const clockKey = (event: Event) => {
+  const clock = parseClock(event.minute);
+  if (clock === 'full-time') return Number.POSITIVE_INFINITY;
+  if (clock === 'before') return -1;
+  const { minute, added } = clock ?? {
+    minute: Math.floor(event.seconds / 60),
+    added: (event.seconds % 60) / 60,
+  };
+  return minute * 3600 + added * 60;
+};
+const eventClock = (event: Event) => (isSyntheticFullTime(event) ? Number.POSITIVE_INFINITY : clockKey(event));
 export const dedupeMatchEndEvents = (events: Event[]) => {
   const corrected = events.map((event) =>
     /^half-?time$/i.test(event.kind) && /^second half ends\b/i.test(event.text.trim())
@@ -110,7 +130,7 @@ const chronological = (events: Event[]) =>
     (a, b) =>
       a.period - b.period ||
       Number(isPeriodEndBoundary(a.kind)) - Number(isPeriodEndBoundary(b.kind)) ||
-      eventSeconds(a) - eventSeconds(b) ||
+      eventClock(a) - eventClock(b) ||
       a.seconds - b.seconds,
   );
 

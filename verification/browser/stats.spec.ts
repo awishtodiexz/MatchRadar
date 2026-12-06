@@ -165,6 +165,27 @@ const horizontalOverflow = (page: Page) =>
     };
   });
 
+/** Rendered line boxes per cell. A cell that fits keeps one rect; each extra
+ *  rect is a wrapped line, whatever the viewport, font size or column widths. */
+const cellLineCounts = (page: Page) =>
+  page.evaluate(() => {
+    const lines = (element: Element | null) => {
+      if (!element) return 0;
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return new Set(
+        [...range.getClientRects()]
+          .filter((rect) => rect.width > 0.5 && rect.height > 0.5)
+          .map((rect) => Math.round(rect.top)),
+      ).size;
+    };
+    return [...document.querySelectorAll('.stats-view .stat-row')].map((row) => ({
+      label: row.querySelector('.stat-label-copy')?.textContent?.trim() ?? '',
+      labelLines: lines(row.querySelector('.stat-label-copy')),
+      valueLines: Math.max(lines(row.querySelector('.stat-value-home')), lines(row.querySelector('.stat-value-away'))),
+    }));
+  });
+
 test.beforeEach(async ({ page }) => {
   await page.clock.install({ time: new Date('2026-10-29T12:00:00Z') });
   await page.route('https://**/*', async (route) => {
@@ -290,4 +311,46 @@ test('category picker stays compact and reaches every section', async ({ page })
   await picker.selectOption('Discipline');
   await expect(picker).toHaveValue('Discipline');
   await expect(page.locator('.stat-row').first()).toBeVisible();
+});
+
+// The label column holds the only text of varying length; the two value cells
+// hold a few characters each. At the widget's 320px minimum the shared column
+// split left the label narrower than its longest line, so four labels broke and
+// those rows grew taller than every other row. Rows must stay one line each.
+test('no stat label wraps at the 320px window minimum', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await openStats(page);
+  await page.getByRole('button', { name: 'All (69)', exact: true }).click();
+  await expect(page.locator('.stat-row')).toHaveCount(69);
+  await capture(page, 'stats-labels-320x700');
+
+  const rows = await cellLineCounts(page);
+  expect(rows.filter((row) => row.labelLines !== 1).map((row) => row.label)).toEqual([]);
+  expect(rows.filter((row) => row.valueLines !== 1).map((row) => row.label)).toEqual([]);
+  expect(await horizontalOverflow(page)).toEqual({ document: false, detail: false });
+});
+
+test('no stat label runs past two lines at the 320px minimum with 150% text', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  // Settings reach the app through the bridge before first paint, so the
+  // enlarged text size is in force for the render under test.
+  await installBridge(page, {
+    snapshot: { ...snapshot, settings: { ...snapshot.settings, textSize: 150 } },
+    summary,
+  });
+  await openStats(page);
+  await page.getByRole('button', { name: 'All (69)', exact: true }).click();
+  await expect(page.locator('.stat-row')).toHaveCount(69);
+
+  const labelFont = await page
+    .locator('.stats-view .stat-label')
+    .first()
+    .evaluate((element) => Number.parseFloat(getComputedStyle(element).fontSize));
+  expect(labelFont).toBeGreaterThan(14);
+
+  const rows = await cellLineCounts(page);
+  const longest = Math.max(...rows.map((row) => row.labelLines));
+  expect(longest).toBeLessThanOrEqual(2);
+  expect(rows.filter((row) => row.valueLines !== 1).map((row) => row.label)).toEqual([]);
+  expect(await horizontalOverflow(page)).toEqual({ document: false, detail: false });
 });

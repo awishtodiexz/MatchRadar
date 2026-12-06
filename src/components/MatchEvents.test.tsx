@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
-import { MatchEvents } from './MatchEvents';
+import { MatchEvents, minuteSeconds } from './MatchEvents';
 import { mockMatches } from '../test-fixtures/fixtures';
 import type { MatchSummary } from '../useMatchSummary';
 
@@ -164,6 +164,163 @@ it('orders stoppage-time events by the displayed minute when provider clocks dis
   unmount();
   render(<MatchEvents match={match} events={stoppage} commentary newestFirst />);
   expect(text()).toEqual(['Second half ends', 'Blocked in 90+4', 'Foul in 90+3', 'Offside in 90+1']);
+});
+
+const shownRows = (view: { container: HTMLElement }) =>
+  [...view.container.querySelectorAll('.event-list li')].map((row) => [
+    row.querySelector('time')?.textContent,
+    row.querySelector('.event-kind')?.textContent,
+  ]);
+const addedTimeRows = (openerPeriod: number): MatchSummary['events'] => [
+  {
+    id: 'opener',
+    minute: "46'",
+    period: openerPeriod,
+    seconds: 2760,
+    kind: 'goal',
+    text: 'Second half goal',
+    teamId: match.away.id,
+  },
+  { id: 'ht', minute: "45'", period: 1, seconds: 2700, kind: 'half-time', text: 'First Half ends.', teamId: null },
+  {
+    id: 'plus-ten',
+    minute: "45'+10'",
+    period: 1,
+    seconds: 2880,
+    kind: 'yellow-card',
+    text: 'Late booking.',
+    teamId: match.home.id,
+  },
+  {
+    id: 'plus-two',
+    minute: "45'+2'",
+    period: 1,
+    seconds: 2820,
+    kind: 'foul',
+    text: 'Late foul.',
+    teamId: match.home.id,
+  },
+];
+it("places first-half added time after 45' and before half-time and the second-half opener", () => {
+  const { container } = render(<MatchEvents match={match} events={addedTimeRows(2)} commentary newestFirst={false} />);
+  expect(shownRows({ container })).toEqual([
+    ["45+2'", 'Foul'],
+    ["45+10'", 'Yellow card'],
+    ["45'", 'Half-time'],
+    ["46'", 'Goal'],
+  ]);
+});
+it('keeps first-half added time ahead of the second-half opener when both rows share a period', () => {
+  const { container } = render(<MatchEvents match={match} events={addedTimeRows(1)} commentary newestFirst={false} />);
+  const rows = shownRows({ container });
+  expect(rows.slice(0, 3)).toEqual([
+    ["45+2'", 'Foul'],
+    ["45+10'", 'Yellow card'],
+    ["46'", 'Goal'],
+  ]);
+  expect(rows[3]).toEqual(["45'", 'Half-time']);
+});
+it('keeps a numerically timed row inside its own minute instead of treating stoppage minutes as seconds', () => {
+  const { container } = render(
+    <MatchEvents
+      match={match}
+      events={[
+        {
+          id: 'opener',
+          minute: "46'",
+          period: 1,
+          seconds: 2760,
+          kind: 'goal',
+          text: 'Second half goal',
+          teamId: match.away.id,
+        },
+        {
+          id: 'plus-ten',
+          minute: "45'+10'",
+          period: 1,
+          seconds: 2880,
+          kind: 'yellow-card',
+          text: 'Late booking.',
+          teamId: match.home.id,
+        },
+        {
+          id: 'real-clock',
+          minute: '—',
+          period: 1,
+          seconds: 2730,
+          kind: 'commentary',
+          text: 'Real 45:30.',
+          teamId: null,
+        },
+        {
+          id: 'plus-two',
+          minute: "45'+2'",
+          period: 1,
+          seconds: 2820,
+          kind: 'foul',
+          text: 'Late foul.',
+          teamId: match.home.id,
+        },
+      ]}
+      commentary
+      newestFirst={false}
+    />,
+  );
+  expect(shownRows({ container })).toEqual([
+    ['—', 'Commentary'],
+    ["45+2'", 'Foul'],
+    ["45+10'", 'Yellow card'],
+    ["46'", 'Goal'],
+  ]);
+});
+it('keeps minuteSeconds on the clock because MatchOverview sorts scorers with it', () => {
+  expect(minuteSeconds("45'+2'")).toBe(2820);
+  expect(minuteSeconds("45'+10'")).toBe(3300);
+  expect(minuteSeconds('FT')).toBe(Number.POSITIVE_INFINITY);
+  expect(minuteSeconds('—')).toBeNull();
+});
+it('falls back to the numeric clock when the displayed minute is unreadable', () => {
+  const { container } = render(
+    <MatchEvents
+      match={match}
+      events={[
+        {
+          id: 'opener',
+          minute: "46'",
+          period: 2,
+          seconds: 2760,
+          kind: 'goal',
+          text: 'Second half goal',
+          teamId: match.away.id,
+        },
+        {
+          id: 'unreadable',
+          minute: '—',
+          period: 2,
+          seconds: 2820,
+          kind: 'commentary',
+          text: 'Clock is unreadable.',
+          teamId: null,
+        },
+        {
+          id: 'booking',
+          minute: "60'",
+          period: 2,
+          seconds: 3600,
+          kind: 'yellow-card',
+          text: 'Booking.',
+          teamId: match.home.id,
+        },
+      ]}
+      commentary
+      newestFirst={false}
+    />,
+  );
+  expect(shownRows({ container })).toEqual([
+    ["46'", 'Goal'],
+    ['—', 'Commentary'],
+    ["60'", 'Yellow card'],
+  ]);
 });
 
 it("shows added time as 90+7' and uses a compact text team identifier", () => {

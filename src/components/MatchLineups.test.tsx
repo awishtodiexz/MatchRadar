@@ -214,6 +214,79 @@ it('explains an unavailable squad without inventing players or a formation', () 
   expect(container.querySelector('.pitch-player')).toBeNull();
 });
 
+it('lists a lineup without starter, shirt or formation metadata once and invents no bench', () => {
+  // A provider payload with names and positions only: no starter flag, shirt number or slot.
+  const squad = ['G', 'CB', 'CB', 'CB', 'CM', 'CM', 'DM', 'CF', 'CF', 'RW', 'LW'].map((position, index) => ({
+    teamId: match.home.id,
+    name: `Sparse Player ${index + 1}`,
+    position,
+  })) as unknown as MatchSummary['players'];
+  const { container } = renderLineups({ players: squad, formations: {} });
+  expect(container.querySelector('.lineup-pitch')).toBeNull();
+  expect(container.querySelector('.bench-list')).toBeNull();
+  expect(screen.queryByText('Substitutes')).toBeNull();
+  expect(screen.queryByText('Unused substitutes · 11')).toBeNull();
+  expect(container.querySelector('.jersey')).toBeNull();
+  expect(container.textContent).not.toContain('–');
+  for (const { name } of squad) expect(screen.getAllByText(name)).toHaveLength(1);
+  expect(screen.getByRole('heading', { name: 'Squad' })).toBeTruthy();
+});
+
+it('separates a flagless squad from a flagged bench and its introduced substitute', () => {
+  // Home: eleven names plus one bench name, with no starter, shirt or slot metadata at all.
+  const sparse = [
+    ...['G', 'CB', 'CB', 'CB', 'CM', 'CM', 'DM', 'CF', 'CF', 'RW', 'LW'].map((position, index) => ({
+      teamId: match.home.id,
+      name: `Sparse Player ${index + 1}`,
+      position,
+    })),
+    { teamId: match.home.id, name: 'Sparse Bench', position: 'CM' },
+  ];
+  // Away: real starter and substitute flags, one unused substitute, one brought on at 64'.
+  const flagged = Array.from({ length: 11 }, (_, index) => ({
+    teamId: match.away.id,
+    name: `Flagged Starter ${index + 1}`,
+    position: index === 0 ? 'G' : index < 5 ? 'CB' : index < 9 ? 'CM' : 'CF',
+    starter: true,
+    jersey: String(index + 1),
+    formationPlace: index + 1,
+  }));
+  const players = [
+    ...sparse,
+    ...flagged,
+    { teamId: match.away.id, name: 'Flagged Unused', position: 'CM', starter: false, jersey: '21' },
+    { teamId: match.away.id, name: 'Flagged Introduced', position: 'CM', starter: false, subbedIn: true, jersey: '18' },
+  ] as unknown as MatchSummary['players'];
+  const { container } = renderLineups({
+    players,
+    formations: { [match.away.id]: '4-3-3' },
+    substitutions: [
+      { teamId: match.away.id, playerIn: 'Flagged Introduced', playerOut: 'Flagged Starter 9', minute: "64'" },
+    ],
+  });
+
+  // The flagless squad is listed once, with no invented bench beside it.
+  expect(screen.getByRole('heading', { name: 'Squad' })).toBeTruthy();
+  expect(screen.getByRole('tab', { name: /Brighton & Hove Albion 12 players/ })).toBeTruthy();
+  expect(container.querySelector('.bench-list')).toBeNull();
+  expect(container.querySelector('.lineup-pitch')).toBeNull();
+  for (const player of sparse) expect(screen.getAllByText(player.name)).toHaveLength(1);
+
+  fireEvent.click(screen.getByRole('tab', { name: /Brentford/ }));
+  expect(screen.getByRole('heading', { name: 'Used substitutes · 1' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'Unused substitutes · 1' })).toBeTruthy();
+  const bench = [...container.querySelectorAll('.bench-list li')];
+  expect(bench.map((row) => row.querySelector('.bench-name')?.firstChild?.textContent)).toEqual([
+    'Flagged Introduced',
+    'Flagged Unused',
+  ]);
+  expect(bench[0].querySelector('.sub-for')?.textContent).toBe('for Flagged Starter 9');
+  expect(bench[0].querySelector('.sub-marker.on')?.textContent).toBe("↑ 64'");
+  expect(bench[1].classList.contains('is-unused')).toBe(true);
+  for (const name of ['Flagged Introduced', 'Flagged Unused']) expect(screen.getAllByText(name)).toHaveLength(1);
+  expect(screen.getByRole('group', { name: 'Brentford starting XI at kickoff' })).toBeTruthy();
+});
+
 it('keeps mirrored side forwards together behind a central striker in a 3-4-2-1', () => {
   const positions = ['G', 'CB', 'CB', 'CB', 'CM', 'CM', 'CM', 'CM', 'F', 'CF-R', 'CF-L'];
   const squad = positions.map((position, index) => ({

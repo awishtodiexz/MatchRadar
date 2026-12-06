@@ -498,7 +498,8 @@ mod tests {
             .unwrap()
             .contains("Champions League"));
         let view = view(&s);
-        assert_eq!(view.leagues.len(), 2);
+        // One results window per supported competition, each with its own error.
+        assert_eq!(view.leagues.len(), Competition::ALL.len());
         assert!(view.leagues[Competition::ChampionsLeague.slug()]
             .error
             .is_some());

@@ -1,0 +1,12 @@
+@layer base {
+  /* Pre-kick-off sections are disabled, so the reason has to read on screen:
+     a disabled tab cannot be focused for its title or aria-description. */
+  .match-centre > .prekickoff-note {
+    margin: 0;
+    padding: 2px var(--gutter) 6px;
+    color: var(--muted);
+    font-size: var(--font-xs);
+    line-height: 1.45;
+    letter-spacing: 0.01em;
+  }
+}

@@ -294,3 +294,89 @@ test('day sections meet without a strip, the list has no bottom fade and the sha
   expect(Math.abs(layout.headWidth - layout.firstRowWidth)).toBeLessThanOrEqual(0.5);
   expect(layout.crestLeft - layout.listLeft).toBeLessThanOrEqual(20);
 });
+
+test('keeps both club names visible beside a tie tag on compact rows at 320 with 150 percent text', async ({
+  page,
+}, info) => {
+  const tie: Match = {
+    ...fixture('w2-tie-tag', 'Newcastle United', 'Brighton & Hove Albion', '2026-12-02T19:00:00.000Z'),
+    status: 'halftime',
+    detail: 'HT',
+    homeScore: 1,
+    awayScore: 1,
+    leg: '2nd leg',
+    aggregate: '3-2',
+  };
+  const plain: Match = {
+    ...fixture('w2-plain-row', 'Everton', 'Fulham', '2026-12-02T20:00:00.000Z'),
+    status: 'halftime',
+    detail: 'HT',
+    homeScore: 0,
+    awayScore: 0,
+  };
+  await page.setViewportSize({ width: 320, height: 700 });
+  const base = snapshotFor([tie, plain]);
+  await installBridge(page, {
+    snapshot: { ...base, settings: { ...base.settings, compact: true, textSize: 150 } },
+  });
+  await page.goto('/');
+  await expect(page.locator('.match-card')).toHaveCount(2);
+
+  const layout = await page.locator('.match-list').evaluate((list) => {
+    const round = (value: number) => Math.round(value * 100) / 100;
+    // Width of the laid-out glyphs, so a clipped box cannot pass as a wide one.
+    const textWidth = (element: Element) => {
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      return round(range.getBoundingClientRect().width);
+    };
+    const read = (id: string) => {
+      const card = list.querySelector<HTMLElement>(`.match-card[data-match-id="${id}"]`)!;
+      const teams = card.querySelector<HTMLElement>('.teams')!;
+      const tag = card.querySelector<HTMLElement>('.tie-tag');
+      return {
+        rowHeight: round(card.getBoundingClientRect().height),
+        teamsWidth: teams.clientWidth,
+        teamsOverflow: teams.scrollWidth - teams.clientWidth,
+        columns: getComputedStyle(teams).gridTemplateColumns,
+        names: [...card.querySelectorAll<HTMLElement>('.team-name')].map((element) => ({
+          name: (element.textContent ?? '').trim(),
+          visibleWidth: round(element.getBoundingClientRect().width),
+          textWidth: textWidth(element),
+        })),
+        tag: tag
+          ? {
+              clientWidth: tag.clientWidth,
+              textWidth: textWidth(tag),
+              text: (tag.textContent ?? '').trim(),
+            }
+          : null,
+      };
+    };
+    return { tie: read('w2-tie-tag'), plain: read('w2-plain-row') };
+  });
+  await page.screenshot({ path: info.outputPath('matches-list-320-150-tie.png'), animations: 'disabled' });
+  await writeFile(info.outputPath('matches-list-320-150-tie-metrics.json'), JSON.stringify(layout, null, 2));
+
+  // A tie label may take room from the row, but never enough to hide the clubs.
+  expect(layout.tie.names.map((name) => name.name)).toEqual(['Newcastle United', 'Brighton & Hove Albion']);
+  for (const name of layout.tie.names) {
+    expect(name.visibleWidth, `${name.name} keeps a readable stub of its name`).toBeGreaterThan(20);
+    expect(name.textWidth, `${name.name} still has its full name to reveal`).toBeGreaterThan(name.visibleWidth);
+  }
+  // The label itself stays whole: it may wrap, it may not be cut off.
+  expect(layout.tie.tag?.text).toBe('2nd leg · Agg 3-2');
+  expect(layout.tie.tag?.textWidth ?? 0).toBeLessThanOrEqual((layout.tie.tag?.clientWidth ?? 0) + 1);
+  expect(layout.tie.teamsOverflow).toBeLessThanOrEqual(1);
+  // Row heights keep the compact floor, and the tie label only adds its own line.
+  expect(layout.plain.rowHeight).toBeGreaterThanOrEqual(63);
+  expect(layout.tie.rowHeight).toBeGreaterThanOrEqual(layout.plain.rowHeight);
+  expect(layout.tie.rowHeight).toBeLessThanOrEqual(layout.plain.rowHeight + 4);
+
+  // Row actions keep working in the same row.
+  const more = page.getByRole('button', { name: /More actions: Newcastle United versus Brighton & Hove Albion/ });
+  await more.click();
+  await expect(page.getByRole('menu', { name: 'Newcastle United versus Brighton & Hove Albion' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu', { name: 'Newcastle United versus Brighton & Hove Albion' })).toHaveCount(0);
+});

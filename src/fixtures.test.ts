@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { groupFixtures, isInProgress, isLive } from './fixtures';
+import { groupFixtures, groupKickoffClusters, isInProgress, isLive } from './fixtures';
 import { mockMatches } from './test-fixtures/fixtures';
+import { inZone, withOffsetSpelling } from './test-fixtures/clock';
 import type { Match } from './types';
 
 const fixture = (id: string, day: number, hour: number, favorite = false): Match => ({
@@ -126,5 +127,45 @@ describe('local fixture dates', () => {
       expect(isInProgress({ ...fixture(status, 28, 12), status })).toBe(true);
     }
     expect(isInProgress(fixture('scheduled', 28, 12))).toBe(false);
+  });
+});
+
+describe('kick-off offsets and local midnight', () => {
+  it('keeps every offset spelling of one kick-off in a single day group', () => {
+    const instant = new Date(2026, 5, 16, 0, 30);
+    const now = new Date(2026, 5, 15, 22, 0);
+    const spellings = [instant.toISOString(), withOffsetSpelling(instant, 120), withOffsetSpelling(instant, -300)];
+    const groups = groupFixtures(
+      spellings.map((kickoff, index) => ({ ...fixture(`offset-${index}`, 16, 0), kickoff })),
+      [],
+      now,
+    );
+    expect(groups).toHaveLength(1);
+    expect(groups[0].label).toMatch(/^Tomorrow, /);
+    expect(groups[0].kickoffClusters).toHaveLength(1);
+    expect(groupKickoffClusters(groups[0].matches)[0].matches).toHaveLength(3);
+  });
+  it('moves a kick-off from Tomorrow to Today at the first instant of its local day', () => {
+    const match = { ...fixture('late', 16, 0), kickoff: new Date(2026, 5, 16, 0, 5).toISOString() };
+    const [beforeMidnight] = groupFixtures([match], [], new Date(2026, 5, 15, 23, 59, 59));
+    const [afterMidnight] = groupFixtures([match], [], new Date(2026, 5, 16, 0, 0, 1));
+    expect(beforeMidnight.label).toMatch(/^Tomorrow, /);
+    expect(afterMidnight.label).toMatch(/^Today, /);
+    // Only the clock moved: the fixture keeps the day key of its own kick-off.
+    expect(afterMidnight.key).toBe(beforeMidnight.key);
+  });
+  // A fall-back day lasts 25 hours, so a kick-off later that same local day is
+  // more than 24 hours away. It still belongs to the "Today" group.
+  it('keeps a kick-off on a 25-hour fall-back day under that same local day', async () => {
+    await inZone('Europe/Bucharest', async () => {
+      const { groupFixtures: group } = await import('./fixtures');
+      const { countdownLabel } = await import('./countdown');
+      const now = new Date(2026, 9, 25, 0, 10);
+      const kickoff = new Date(2026, 9, 25, 23, 45);
+      const [today] = group([{ ...fixture('late', 25, 0), kickoff: kickoff.toISOString() }], [], now);
+      expect(today.label).toBe('Today, Oct 25');
+      expect(kickoff.getTime() - now.getTime()).toBe(24 * 3_600_000 + 35 * 60_000);
+      expect(countdownLabel(kickoff.toISOString(), now)).toBe('Starts in 24h 35m');
+    });
   });
 });

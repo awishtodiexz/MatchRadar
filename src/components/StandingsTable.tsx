@@ -6,18 +6,27 @@ import Star from 'lucide-react/icons/star';
 import Trophy from 'lucide-react/icons/trophy';
 import type { Competition, LeagueTable, Match, Settings, StandingsRow, Team } from '../types';
 import { Badge } from './WidgetUi';
+import './StandingsTable.css';
 import { isInProgress } from '../fixtures';
 import { relativeAge, relativeDay, timeLabel } from '../presentation';
 import { tableTeamName, teamCode } from '../teams';
+import { leagueInfo } from '../leagues';
+
+// Domestic leagues share the Premier League's qualification vocabulary.
+const DOMESTIC_ZONE_LABELS: Record<string, string> = {
+  ucl: 'Champions League',
+  playoff: 'Knockout play-offs',
+  uel: 'Europa League',
+  uecl: 'Conference League',
+  relegation: 'Relegation',
+};
 
 const ZONE_LABELS: Record<Competition, Record<string, string>> = {
-  premierLeague: {
-    ucl: 'Champions League',
-    playoff: 'Knockout play-offs',
-    uel: 'Europa League',
-    uecl: 'Conference League',
-    relegation: 'Relegation',
-  },
+  premierLeague: DOMESTIC_ZONE_LABELS,
+  laLiga: DOMESTIC_ZONE_LABELS,
+  bundesliga: DOMESTIC_ZONE_LABELS,
+  serieA: DOMESTIC_ZONE_LABELS,
+  ligue1: DOMESTIC_ZONE_LABELS,
   championsLeague: {
     ucl: 'Round of 16',
     eliminated: 'Eliminated (25–36)',
@@ -28,10 +37,7 @@ const ZONE_LABELS: Record<Competition, Record<string, string>> = {
   },
 };
 
-const LEAGUE_NAMES: Record<Competition, string> = {
-  premierLeague: 'Premier League',
-  championsLeague: 'Champions League',
-};
+const LEAGUE_NAMES = (league: Competition) => leagueInfo(league).name;
 
 const finite = (value: number | null | undefined): value is number =>
   typeof value === 'number' && Number.isFinite(value);
@@ -76,6 +82,7 @@ export function StandingsTable({
   matches = [],
   tableLeague,
   onSelectLeague,
+  homeLeague = null,
   table,
   loading,
   error,
@@ -89,6 +96,8 @@ export function StandingsTable({
   matches?: Match[];
   tableLeague: Competition;
   onSelectLeague: (league: Competition) => void;
+  /** The competition the widget is showing, when it is a single league. */
+  homeLeague?: Competition | null;
   table: LeagueTable | null;
   loading: boolean;
   error: string | null;
@@ -100,6 +109,14 @@ export function StandingsTable({
   onToggleExpanded: (id: string) => void;
 }) {
   const favorites = new Set(settings?.favorites ?? []);
+  // Two slots keep the switcher's two-column layout. A league added alongside
+  // the shipped pair takes the first slot while it is the selected competition,
+  // so the table names itself instead of leaving both buttons unpressed; the
+  // second slot stays the Champions League peek.
+  const switcherLeagues: Competition[] =
+    homeLeague && homeLeague !== 'premierLeague' && homeLeague !== 'championsLeague'
+      ? [homeLeague, 'championsLeague']
+      : ['premierLeague', 'championsLeague'];
   const teamMatches = useMemo(() => {
     const league = table?.league;
     const relevant = matches.filter((match) => !league || (match.league ?? 'premierLeague') === league);
@@ -181,22 +198,17 @@ export function StandingsTable({
   return (
     <section className="standings-view" aria-label="League table">
       <div className="standings-switcher" role="group" aria-label="Table competition">
-        <button
-          type="button"
-          className={tableLeague === 'premierLeague' ? 'is-active' : undefined}
-          aria-pressed={tableLeague === 'premierLeague'}
-          onClick={() => onSelectLeague('premierLeague')}
-        >
-          Premier League
-        </button>
-        <button
-          type="button"
-          className={tableLeague === 'championsLeague' ? 'is-active' : undefined}
-          aria-pressed={tableLeague === 'championsLeague'}
-          onClick={() => onSelectLeague('championsLeague')}
-        >
-          Champions League
-        </button>
+        {switcherLeagues.map((option) => (
+          <button
+            key={option}
+            type="button"
+            className={tableLeague === option ? 'is-active' : undefined}
+            aria-pressed={tableLeague === option}
+            onClick={() => onSelectLeague(option)}
+          >
+            {leagueInfo(option).name}
+          </button>
+        ))}
       </div>
       {!!table?.rows.length && (isStale || settlement) && (
         <div className="offline-banner" role="status">
@@ -395,7 +407,7 @@ export function StandingsTable({
         emptyBlock(
           'No table yet',
           <>
-            The {table.name || LEAGUE_NAMES[league]} table appears once the season's matches are played.
+            The {table.name || LEAGUE_NAMES(league)} table appears once the season's matches are played.
             <span className="lt-empty-meta">Last checked {relativeAge(table.updatedAt)}.</span>
           </>,
           retryButton('Check again'),

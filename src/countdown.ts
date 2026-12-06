@@ -10,6 +10,13 @@ export function awaitingKickoffUpdate(kickoff: string, now: Date = new Date()): 
   return now.getTime() - Date.parse(kickoff) > SOON;
 }
 
+// A DST fall-back makes one local day 25 hours long, so a kick-off later the
+// same day can be over a day away. Fixture groups call that row "Today", so the
+// day unit only starts once the kick-off falls on a later local day; otherwise
+// the row would read "Today" and "in 1d" at once.
+const localDay = (date: Date) => Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+const onLaterLocalDay = (at: number, now: Date) => localDay(new Date(at)) > localDay(now);
+
 // Allow five minutes after kickoff for the feed to confirm that play has started.
 export function countdownLabel(kickoff: string, now: Date = new Date()): string | null {
   const at = new Date(kickoff).getTime();
@@ -18,7 +25,7 @@ export function countdownLabel(kickoff: string, now: Date = new Date()): string 
   if (diff < -SOON) return 'Awaiting match update';
   if (diff <= SOON) return 'Starting soon';
   if (diff < HOUR) return `Starts in ${Math.floor(diff / MINUTE)}m`;
-  if (diff < DAY) {
+  if (diff < DAY || !onLaterLocalDay(at, now)) {
     const h = Math.floor(diff / HOUR);
     const m = Math.floor((diff % HOUR) / MINUTE);
     return m ? `Starts in ${h}h ${m}m` : `Starts in ${h}h`;
@@ -82,7 +89,7 @@ export function shortCountdown(kickoff: string, now: Date = new Date()): string 
   if (diff < -SOON) return '…';
   if (diff <= SOON) return 'Soon';
   if (diff < HOUR) return `${Math.floor(diff / MINUTE)}m`;
-  if (diff < DAY) {
+  if (diff < DAY || !onLaterLocalDay(at, now)) {
     const h = Math.floor(diff / HOUR);
     const m = Math.floor((diff % HOUR) / MINUTE);
     return m ? `${h}h ${m}m` : `${h}h`;

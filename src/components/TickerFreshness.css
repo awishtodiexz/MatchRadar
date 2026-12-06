@@ -1,0 +1,41 @@
+@layer base, scoreboard;
+
+/* The ticker freshness readout.
+   The strip has one 27px nav row to give, so the four states share a single
+   line: one word, an age and the competition code. Only colour separates them.
+   - fresh       the word carries full text colour; the feed is current
+   - checking    dimmed; a request is in flight and no age is claimed
+   - saved       amber; the visible match is served from saved data
+   - paused      amber; ESPN rate limit, no request will run until it lifts
+   - unavailable red; nothing is being served at all, which is worse than saved
+   Red and amber stay distinct on purpose: a saved match may still be read,
+   an unavailable feed may not. */
+
+@layer base {
+  .ticker-freshness {
+    flex-wrap: nowrap;
+  }
+}
+
+@layer scoreboard {
+  .ticker-freshness.is-fresh {
+    color: var(--text);
+  }
+
+  .ticker-freshness.is-fresh time {
+    color: var(--faint);
+  }
+
+  .ticker-freshness.is-checking {
+    color: var(--faint);
+  }
+
+  .ticker-freshness.is-saved,
+  .ticker-freshness.is-paused {
+    color: var(--warning);
+  }
+
+  .ticker-freshness.is-unavailable {
+    color: var(--danger);
+  }
+}

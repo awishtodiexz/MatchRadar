@@ -1,11 +1,13 @@
+import { leagueInfo } from './leagues';
 import type { Competition, CompetitionView, LeagueResults, Snapshot } from './types';
 
+// `both` stays the original Premier League + Champions League pairing; the
+// additional domestic leagues are selected one at a time.
 export const competitionLeagues = (view: CompetitionView = 'premierLeague'): Competition[] =>
   view === 'both' ? ['premierLeague', 'championsLeague'] : [view];
 
-export const competitionSlug = (league: Competition) => (league === 'premierLeague' ? 'eng.1' : 'uefa.champions');
-export const competitionName = (league: Competition) =>
-  league === 'premierLeague' ? 'Premier League' : 'Champions League';
+export const competitionSlug = (league: Competition) => leagueInfo(league).slug;
+export const competitionName = (league: Competition) => leagueInfo(league).name;
 
 interface ViewStatus {
   updatedAt?: string | null;

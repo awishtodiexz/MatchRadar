@@ -422,9 +422,14 @@ export function MatchOverview({
     title?: string;
     clamp?: boolean;
   }>;
+  // A published team sheet fills the Lineups section, so promising that lineups
+  // appear about an hour before kick-off is only true while none has arrived.
+  const lineupsPublished = (data?.players.length ?? 0) > 0;
   const note =
     match.status === 'scheduled'
-      ? 'Lineups usually appear about an hour before kick-off.'
+      ? lineupsPublished
+        ? null
+        : 'Lineups usually appear about an hour before kick-off.'
       : match.status === 'postponed'
         ? 'This match has been postponed.'
         : match.status === 'cancelled'

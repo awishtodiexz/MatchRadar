@@ -163,6 +163,80 @@ it('pins the visible match with a label that states the state, beside the step c
   expect(pinned.getAttribute('title')).toMatch(/^Pinned\./);
 });
 
+const nav = { canCycle: true, index: 1, total: 3, onPrevious: vi.fn(), onNext: vi.fn() };
+
+it('shows the freshness state it is told and never invents a different one', () => {
+  // A saved feed that is retrying must still say "Saved": the strip may not
+  // trade an honest warning for a reassuring "Checking…".
+  render(
+    <TickerView
+      match={live}
+      checking
+      onExpand={vi.fn()}
+      navigation={nav}
+      freshness={{ label: 'Saved', time: '12m ago', state: 'saved', title: 'Scores unavailable · saved' }}
+    />,
+  );
+  const readout = document.querySelector('.ticker-freshness')!;
+  expect(readout.querySelector('.ticker-freshness-label')?.textContent).toBe('Saved');
+  expect(readout.textContent).not.toContain('Checking');
+});
+
+it('gives each freshness state its own hook, so the four states cannot look alike', () => {
+  const nav = { canCycle: true, index: 1, total: 3, onPrevious: vi.fn(), onNext: vi.fn() };
+  const phases = ['fresh', 'saved', 'checking', 'unavailable'] as const;
+  const hooks = new Set<string>();
+  for (const phase of phases) {
+    const { container, unmount } = render(
+      <TickerView match={live} onExpand={vi.fn()} navigation={nav} freshness={{ label: phase, state: phase }} />,
+    );
+    const readout = container.querySelector('.ticker-freshness')!;
+    expect(readout.classList.contains(`is-${phase}`), `missing is-${phase}`).toBe(true);
+    hooks.add([...readout.classList].filter((name) => name.startsWith('is-')).join(' '));
+    unmount();
+  }
+  expect(hooks.size).toBe(phases.length);
+});
+
+it('renders the data age as a machine-readable time, not just a relative phrase', () => {
+  const at = new Date(Date.now() - 12 * 60_000).toISOString();
+  render(
+    <TickerView
+      match={live}
+      onExpand={vi.fn()}
+      navigation={nav}
+      freshness={{ label: 'Updated', time: '12m ago', state: 'fresh', at, title: 'Updated' }}
+    />,
+  );
+  const time = document.querySelector('.ticker-freshness time');
+  expect(time?.textContent).toBe('12m ago');
+  expect(time?.getAttribute('datetime')).toBe(at);
+});
+
+it('keeps the freshness readout to one line: a word, an age and the competition code', () => {
+  const { container } = render(
+    <TickerView
+      match={live}
+      onExpand={vi.fn()}
+      navigation={nav}
+      freshness={{ label: 'Saved', time: '12m ago', state: 'saved', at: new Date().toISOString() }}
+    />,
+  );
+  const readout = container.querySelector('.ticker-freshness')!;
+  // Nothing may be added to the readout: the nav row has one 27px line to give.
+  expect(readout.childElementCount).toBe(3);
+  expect([...readout.children].map((child) => child.className)).toEqual([
+    'ticker-freshness-label',
+    '',
+    'ticker-competition',
+  ]);
+});
+
+it('omits the readout when the ticker has no freshness to report', () => {
+  const { container } = render(<TickerView match={live} onExpand={vi.fn()} navigation={nav} />);
+  expect(container.querySelector('.ticker-freshness')).toBeNull();
+});
+
 it('hides the pin and counter when there is nowhere to navigate', () => {
   render(
     <TickerView
@@ -174,4 +248,41 @@ it('hides the pin and counter when there is nowhere to navigate', () => {
   expect(screen.queryByRole('button', { name: /^Pin/ })).toBeNull();
   expect(screen.queryByText(/^Match \d+ of/)).toBeNull();
   expect(screen.getByRole('button', { name: 'Next ticker match' }).hasAttribute('disabled')).toBe(true);
+});
+
+// The badge must read the match's own competition from the league catalog. The
+// old "anything that is not the Champions League is the Premier League" test put
+// a PL badge on every added domestic league, La Liga included.
+it.each([
+  ['premierLeague', 'Premier League', 'PL'],
+  ['championsLeague', 'Champions League', 'UCL'],
+  ['laLiga', 'La Liga', 'ESP'],
+  ['bundesliga', 'Bundesliga', 'GER'],
+  ['serieA', 'Serie A', 'ITA'],
+  ['ligue1', 'Ligue 1', 'FRA'],
+] as const)('badges a %s fixture as %s beside the freshness readout', (league, competition, code) => {
+  const { container } = render(
+    <TickerView
+      match={{ ...live, league, competition }}
+      onExpand={vi.fn()}
+      navigation={{ canCycle: true, index: 0, total: 2, onPrevious: vi.fn(), onNext: vi.fn() }}
+      freshness={{ label: 'Updated', time: 'just now', state: 'fresh', at: new Date().toISOString() }}
+    />,
+  );
+  const badge = container.querySelector('.ticker-competition');
+  expect(badge?.textContent).toBe(code);
+  // Only the Premier League may wear PL; a known league is never folded into it.
+  if (league !== 'premierLeague') expect(badge?.textContent).not.toBe('PL');
+});
+
+it('never labels a La Liga fixture with the Premier League badge', () => {
+  const { container } = render(
+    <TickerView
+      match={{ ...live, league: 'laLiga', competition: 'La Liga' }}
+      onExpand={vi.fn()}
+      navigation={{ canCycle: true, index: 0, total: 2, onPrevious: vi.fn(), onNext: vi.fn() }}
+      freshness={{ label: 'Saved', time: '26m ago', state: 'saved', at: new Date().toISOString() }}
+    />,
+  );
+  expect(container.querySelector('.ticker-competition')?.textContent).toBe('ESP');
 });
