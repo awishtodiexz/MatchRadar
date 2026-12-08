@@ -1,7 +1,5 @@
 # Product
 
-<!-- impeccable:product-schema 1 -->
-
 ## Platform
 
 web
@@ -12,7 +10,7 @@ Tauri 2 Windows desktop shell with a React 19 + TypeScript web frontend. The pla
 
 ## Users
 
-Football supporters who work or browse on a Windows desktop and want Premier League and Champions League scores nearby without opening a browser or giving the match their full attention. Inferred from the product brief and repository: the primary user checks scores glanceably while doing something else, then opens a match only when the score, a favourite club, or an important incident earns attention.
+Football supporters who work or browse on a Windows desktop and want live scores across Europe's top six competitions (Premier League, Champions League, La Liga, Bundesliga, Serie A, and Ligue 1) nearby without opening a browser or giving the match their full attention. Inferred from the product brief and repository: the primary user checks scores glanceably while doing something else, then opens a match only when the score, a favourite club, or an important incident earns attention.
 
 ## Product Purpose
 
@@ -28,12 +26,12 @@ Windows 10/11 desktop, often alongside other work. The app is a small always-on-
 
 ## Capabilities and Constraints
 
-- Premier League, Champions League, or both competitions.
+- Six competitions: Premier League, Champions League, La Liga, Bundesliga, Serie A, and Ligue 1 (individually, in custom combinations, or all together).
 - Fixture views: all, live, upcoming, results, and league standings.
-- Match Centre: overview, key moments, statistics, lineups, formations, and commentary.
-- Follow clubs across both competitions; filter to followed clubs; first-run onboarding and club search use a bundled club list plus cached provider clubs.
-- Per-match alert controls, kickoff reminders, match-start alerts, and optional goal and full-time alerts.
-- Compact layout, slim ticker mode, always-on-top, start hidden, opacity, light/dark/system theme, Celsius/Fahrenheit, 12/24-hour/system time, reduced motion, keyboard shortcuts, right-click card actions, copy score, diagnostics, autostart, notifications, tray and single-instance behavior.
+- Match Centre: overview, key moments, match momentum, statistics, lineups, formations, and commentary.
+- Follow clubs across all six competitions; filter to followed clubs; first-run onboarding and club search use a bundled club list plus cached provider clubs.
+- Per-match alert controls, kickoff reminders, match-start alerts, and optional goal, red-card, and full-time alerts.
+- Compact layout, slim ticker mode, always-on-top, start hidden, opacity, text size scaling (100%, 125%, 150%), light/dark/system theme, Celsius/Fahrenheit, 12/24-hour/system time, reduced motion, keyboard shortcuts, row menu actions, copy score, diagnostics, autostart, notifications, tray and single-instance behavior.
 - Preserve live-score accuracy, desktop integrations, offline/saved-state honesty, keyboard access, screen-reader semantics and existing behavior contracts.
 - Window sizes are small and variable; 390×700 is a central reference and 320px width must remain usable. The ticker is a much smaller strip.
 - Crest and competition imagery comes from ESPN's CDN with local/initial fallbacks.
