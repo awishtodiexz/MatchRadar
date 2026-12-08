@@ -49,8 +49,8 @@ it('keeps non-percentage units and missing values distinct', () => {
 it.each([
   ['totalShots', '0', '0', '0%', '0%'],
   ['totalShots', '0', '4', '0%', '100%'],
-  ['totalShots', '21', '13', '61.76%', '38.24%'],
-  ['yellowCards', '1', '3', '25%', '75%'],
+  ['totalShots', '21', '13', '100%', '61.9%'],
+  ['yellowCards', '1', '3', '33.33%', '100%'],
   ['redCards', '0', '1', '0%', '100%'],
   ['passPct', '84.8%', '83.4%', '84.8%', '83.4%'],
   ['passPct', '0%', '10%', '0%', '10%'],
@@ -109,4 +109,17 @@ it('uses an explicit accessible explanation instead of a dotted abbreviation', (
 it('preserves home and away column order regardless of source order', () => {
   renderStats([stat(match.away.id, 'totalShots', '13', 'Shots'), stat(match.home.id, 'totalShots', '21', 'Shots')]);
   expect(screen.getByRole('row', { name: /Shots/ }).textContent).toBe('21Shots13');
+});
+
+it('draws possession and pass completion as separated mirrored bars on a 0-100 scale', () => {
+  const { container } = renderStats([...pair('possessionPct', '63%', '37%'), ...pair('passPct', '86.2%', '74.5%')]);
+  const [possessionBar, passBar] = container.querySelectorAll<HTMLElement>('.comparison-bar');
+  expect(possessionBar.classList.contains('is-mirrored')).toBe(true);
+  expect(possessionBar.dataset.winner).toBe('none');
+  expect(possessionBar.querySelector<HTMLElement>('.bar-home')?.style.width).toBe('63%');
+  expect(possessionBar.querySelector<HTMLElement>('.bar-away')?.style.width).toBe('37%');
+  expect(passBar.className).toBe(possessionBar.className);
+  expect(passBar.dataset.winner).toBe('home');
+  expect(passBar.querySelector<HTMLElement>('.bar-home')?.style.width).toBe('86.2%');
+  expect(passBar.querySelector<HTMLElement>('.bar-away')?.style.width).toBe('74.5%');
 });

@@ -282,6 +282,47 @@ it('shows an unavailable Results count when a competition has no cached results 
   await waitFor(() => expect(screen.getByRole('button', { name: /^Results/ }).textContent).toBe('Results1'));
   fireEvent.click(screen.getByRole('button', { name: /^Competition:/ }));
   fireEvent.click(screen.getByRole('option', { name: 'Champions League' }));
+  fireEvent.click(screen.getByRole('option', { name: 'Premier League' }));
+  fireEvent.mouseDown(document.body);
   await waitFor(() => expect(screen.getByText('Unable to update results')).toBeTruthy());
   expect(screen.getByRole('button', { name: /^Results/ }).textContent).toBe('Results—');
+});
+
+it('attributes distinct dataset timestamps and healthy freshness dots across Upcoming and Results', async () => {
+  const now = Date.now();
+  const fixtureUpdatedAt = new Date(now - 60 * 60_000).toISOString();
+  const scoreUpdatedAt = new Date(now - 60_000).toISOString();
+  const resultsUpdatedAt = new Date(now - 2 * 60 * 60_000).toISOString();
+  const snapshot = {
+    ...structuredClone(mockSnapshot),
+    updatedAt: scoreUpdatedAt,
+    fixtureUpdatedAt,
+    leagueStatus: {
+      'eng.1': { updatedAt: scoreUpdatedAt, fixtureUpdatedAt },
+    },
+  };
+  bridge.invoke.mockImplementation(async (cmd: string) => {
+    if (cmd === 'get_snapshot') return snapshot;
+    if (cmd === 'get_recent_results')
+      return {
+        matches: snapshot.matches.filter((m) => m.status === 'fulltime'),
+        updatedAt: resultsUpdatedAt,
+        error: null,
+        leagues: { 'eng.1': { updatedAt: resultsUpdatedAt, error: null } },
+      };
+    throw Error('Unexpected command ' + cmd);
+  });
+  useApp.setState({ snapshot: null, loading: true, error: null });
+  render(<App />);
+  await waitFor(() => expect(document.querySelector('.status-copy')?.textContent).toContain('Live scores updated'));
+
+  fireEvent.click(screen.getByRole('button', { name: 'Upcoming' }));
+  await waitFor(() => expect(document.querySelector('.status-copy')?.textContent).toContain('Fixtures updated'));
+  expect(document.querySelector('.status-copy time')?.getAttribute('datetime')).toBe(fixtureUpdatedAt);
+  expect(document.querySelector('.connection')?.classList.contains('is-fresh')).toBe(true);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Results' }));
+  await waitFor(() => expect(document.querySelector('.status-copy')?.textContent).toContain('Results updated'));
+  expect(document.querySelector('.status-copy time')?.getAttribute('datetime')).toBe(resultsUpdatedAt);
+  expect(document.querySelector('.connection')?.classList.contains('is-fresh')).toBe(true);
 });

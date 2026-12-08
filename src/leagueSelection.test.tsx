@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import App from './App';
 import { LEAGUES } from './leagues';
 import { useApp } from './store';
@@ -18,10 +18,22 @@ async function load(snapshot: Snapshot) {
 }
 const now = () => new Date().toISOString();
 const compTrigger = () => screen.getByRole('button', { name: /^Competition:/ });
-const selectCompetition = (label: string) => {
+const setCompetitions = (target: string[]) => {
   fireEvent.click(compTrigger());
-  fireEvent.click(screen.getByRole('option', { name: new RegExp(`^${label}`) }));
+  const options = screen.getAllByRole('option');
+  const wanted = new Set(target);
+  for (const opt of options) {
+    const label = opt.getAttribute('aria-label') ?? '';
+    if (wanted.has(label) && opt.getAttribute('aria-selected') !== 'true') fireEvent.click(opt);
+  }
+  for (const opt of options) {
+    const label = opt.getAttribute('aria-label') ?? '';
+    if (label === 'All competitions') continue;
+    if (!wanted.has(label) && opt.getAttribute('aria-selected') === 'true') fireEvent.click(opt);
+  }
+  fireEvent.mouseDown(document.body);
 };
+const selectCompetition = (label: string) => setCompetitions([label]);
 const details = (home: string, away: string) =>
   screen.queryByRole('button', { name: new RegExp(`Match details:.*${home}.*${away}`) });
 const visibleFixtures = () => screen.getAllByRole('button', { name: /Match details:/ });
@@ -36,18 +48,15 @@ const leagueFixtureSides: Record<string, [string, string]> = {
   serieA: ['Inter Milan', 'Juventus'],
   ligue1: ['Paris Saint-Germain', 'Marseille'],
 };
-const tableSwitcher = () =>
-  [...screen.getByRole('group', { name: 'Table competition' }).querySelectorAll('button')].map(
-    (button) => button.textContent,
-  );
+const tablePicker = () => screen.getByRole('button', { name: /^Table competition:/ });
 
 beforeEach(async () => {
   await load(leagueSnapshot());
 });
 afterEach(cleanup);
 
-describe('selectable domestic leagues', () => {
-  it('keeps the Premier League default and offers every supported competition', () => {
+describe('multi-competition filtering and single-select standings', () => {
+  it('keeps the Premier League default and offers All competitions plus every registry league', () => {
     render(<App />);
     expect(compTrigger().textContent).toContain('Premier League');
     expect(view()).toBe('premierLeague');
@@ -56,9 +65,10 @@ describe('selectable domestic leagues', () => {
 
     fireEvent.click(compTrigger());
     expect(screen.getAllByRole('option').map((option) => option.getAttribute('aria-label'))).toEqual([
+      'All competitions',
       ...LEAGUES.map((league) => league.name),
-      'Both competitions',
     ]);
+    expect(screen.queryByRole('option', { name: 'Premier League + Champions League' })).toBeNull();
   });
 
   it.each([
@@ -67,7 +77,7 @@ describe('selectable domestic leagues', () => {
     ['Bundesliga', 'Bayer Leverkusen', 'RB Leipzig', 'bundesliga'],
     ['Serie A', 'Inter Milan', 'Juventus', 'serieA'],
     ['Ligue 1', 'Paris Saint-Germain', 'Marseille', 'ligue1'],
-  ])('shows only %s fixtures once it is selected', async (label, home, away, id) => {
+  ])('shows only %s fixtures once it is selected alone', async (label, home, away, id) => {
     render(<App />);
     selectCompetition(label);
     await waitFor(() => expect(compTrigger().textContent).toContain(label));
@@ -80,20 +90,44 @@ describe('selectable domestic leagues', () => {
     expect(view()).toBe(id);
   });
 
-  it('keeps the Champions League and the original both-competitions view unchanged', async () => {
+  it('supports arbitrary multi-competition combinations and All competitions with accurate tab counts', async () => {
     render(<App />);
-    selectCompetition('Champions League');
-    await waitFor(() => expect(compTrigger().textContent).toContain('Champions League'));
-    expect(details('Real Madrid', 'Bayern Munich')).toBeTruthy();
-    expect(details('Barcelona', 'Atletico Madrid')).toBeNull();
+    setCompetitions(['Premier League', 'La Liga', 'Serie A']);
+    await waitFor(() => expect(compTrigger().textContent).toContain('3 leagues'));
+    expect(view()).toEqual(['premierLeague', 'laLiga', 'serieA']);
+    expect(visibleFixtures()).toHaveLength(3);
+    expect(details('Arsenal', 'Chelsea')).toBeTruthy();
+    expect(details('Barcelona', 'Atletico Madrid')).toBeTruthy();
+    expect(details('Inter Milan', 'Juventus')).toBeTruthy();
+    expect(details('Bayer Leverkusen', 'RB Leipzig')).toBeNull();
+    expect(screen.getByRole('button', { name: 'All' }).textContent).toContain('3');
 
-    selectCompetition('Both competitions');
-    await waitFor(() => expect(compTrigger().textContent).toContain('Both competitions'));
+    // Search works alongside multi-competition filtering
+    const search = screen.getByRole('searchbox', { name: 'Search matches' });
+    fireEvent.change(search, { target: { value: 'Inter' } });
+    expect(visibleFixtures()).toHaveLength(1);
+    expect(details('Inter Milan', 'Juventus')).toBeTruthy();
+    fireEvent.change(search, { target: { value: '' } });
+
+    // Select All competitions
+    fireEvent.click(compTrigger());
+    fireEvent.click(screen.getByRole('option', { name: 'All competitions' }));
+    fireEvent.mouseDown(document.body);
+    await waitFor(() => expect(compTrigger().textContent).toContain('All'));
+    expect(view()).toBe('all');
+    expect(visibleFixtures()).toHaveLength(LEAGUES.length);
+    expect(screen.getByRole('button', { name: 'All' }).textContent).toContain(String(LEAGUES.length));
+  });
+
+  it('migrates legacy "both" snapshots to Premier League and Champions League', async () => {
+    const legacy = leagueSnapshot();
+    legacy.settings.competitionView = 'both';
+    await load(legacy);
+    render(<App />);
+    expect(compTrigger().textContent).toContain('2 leagues');
     expect(details('Arsenal', 'Chelsea')).toBeTruthy();
     expect(details('Real Madrid', 'Bayern Munich')).toBeTruthy();
-    // `both` stays the historical Premier League + Champions League pairing.
     expect(details('Barcelona', 'Atletico Madrid')).toBeNull();
-    expect(view()).toBe('both');
   });
 
   it('reports a failed La Liga score check as unavailable, not as an empty league', async () => {
@@ -126,32 +160,31 @@ describe('selectable domestic leagues', () => {
     selectCompetition('La Liga');
     await waitFor(() => expect(compTrigger().textContent).toContain('La Liga'));
     fireEvent.click(screen.getByRole('button', { name: 'Live' }));
-    expect(screen.getByText(/No La Liga matches are live right now/)).toBeTruthy();
+    expect(screen.getByText('No live matches')).toBeTruthy();
   });
 
-  it('names the active domestic league in the standings switcher', async () => {
+  it('uses a single-select competition dropdown derived from the same registry on the Table tab', async () => {
     render(<App />);
     selectCompetition('La Liga');
     await waitFor(() => expect(compTrigger().textContent).toContain('La Liga'));
     fireEvent.click(screen.getByRole('button', { name: 'Table' }));
-    expect(tableSwitcher()).toEqual(['La Liga', 'Champions League']);
-    expect(screen.getByRole('button', { name: 'La Liga', pressed: true })).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Premier League', pressed: true })).toBeNull();
+    expect(tablePicker().textContent).toContain('La Liga');
+
+    fireEvent.click(tablePicker());
+    const listbox = screen.getByRole('listbox', { name: 'Table competition' });
+    expect(listbox.getAttribute('aria-multiselectable')).toBeNull();
+    expect(within(listbox).queryByRole('option', { name: 'All competitions' })).toBeNull();
+    expect(
+      within(listbox)
+        .getAllByRole('option')
+        .map((o) => o.getAttribute('aria-label')),
+    ).toEqual(LEAGUES.map((league) => league.name));
   });
 
-  it('keeps the Premier League and Champions League switcher for the shipped views', async () => {
+  it('offers to switch to an unselected domestic league when searching for its club', async () => {
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: 'Table' }));
-    expect(tableSwitcher()).toEqual(['Premier League', 'Champions League']);
-    expect(screen.getByRole('button', { name: 'Premier League', pressed: true })).toBeTruthy();
-  });
-
-  it('keeps the shipped switcher pair while the Champions League is selected', async () => {
-    render(<App />);
-    selectCompetition('Champions League');
-    await waitFor(() => expect(compTrigger().textContent).toContain('Champions League'));
-    fireEvent.click(screen.getByRole('button', { name: 'Table' }));
-    expect(tableSwitcher()).toEqual(['Premier League', 'Champions League']);
-    expect(screen.getByRole('button', { name: 'Champions League', pressed: true })).toBeTruthy();
+    const search = screen.getByRole('searchbox', { name: 'Search matches' });
+    fireEvent.change(search, { target: { value: 'Sevilla' } });
+    expect(screen.getByRole('button', { name: /Search La Liga/ })).toBeTruthy();
   });
 });

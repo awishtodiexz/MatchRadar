@@ -2,12 +2,14 @@ import ArrowLeftRight from 'lucide-react/icons/arrow-left-right';
 import ChevronRight from 'lucide-react/icons/chevron-right';
 import MonitorPlay from 'lucide-react/icons/monitor-play';
 import OctagonX from 'lucide-react/icons/octagon-x';
-import { Fragment } from 'react';
+import { Fragment, type CSSProperties } from 'react';
 import type { Match, Team } from '../types';
 import type { MatchSummary } from '../useMatchSummary';
+import { resolveMatchTeamColors } from '../clubColors';
 import {
   eventLabel,
   eventTeamId,
+  formatVarDetail,
   goalAssist,
   isCard,
   isGoal,
@@ -47,10 +49,10 @@ const teamFor = (event: Event, match: Match) => {
   return { team: null, side: 'neutral' as const };
 };
 
-function TeamTag({ team, side }: { team: Team | null; side: 'home' | 'away' | 'neutral' }) {
+function TeamTag({ team, side, title }: { team: Team | null; side: 'home' | 'away' | 'neutral'; title?: string }) {
   if (!team) return <span className="ov-event-team is-neutral" aria-hidden="true" />;
   return (
-    <span className={`ov-event-team is-${side}`} title={team.name}>
+    <span className={`ov-event-team is-${side}`} title={title ?? team.name}>
       <span className="sr-only">{team.name}</span>
       <span aria-hidden="true">{teamCode(team)}</span>
     </span>
@@ -81,9 +83,22 @@ function IncidentRow({ match, event, score }: { match: Match; event: Event; scor
   const details: string[] = [];
   if (event.kind === 'own-goal' && names.length > 0) details.push(team ? `Own goal for ${team.name}` : 'Own goal');
   if (assist) details.push(`Assist: ${assist}`);
+  if (isRoutineYellow && event.reason) details.push(event.reason);
   if (isCard(event.kind) && !isRoutineYellow) details.push(`${action}${event.reason ? ` · ${event.reason}` : ''}`);
-  if (varRow && (names.length > 0 || event.text.length <= 90))
-    details.push(names.length ? names.join(', ') : event.text);
+  if (varRow) {
+    if (names.length > 0) details.push(names.join(', '));
+    const formattedVar = formatVarDetail(event.text);
+    const conciseVar = formattedVar?.replace(/\s+following VAR review\.?$/i, '').replace(/[.!]+$/, '');
+    if (action === 'VAR review' && conciseVar && (names.length === 0 || conciseVar.length <= 90)) {
+      if (!names.length && event.text.length <= 90 && conciseVar === event.text.trim().replace(/[.!]+$/, '')) {
+        details.push(event.text);
+      } else if (conciseVar.toLowerCase() !== 'var review') {
+        details.push(conciseVar);
+      }
+    } else if (!names.length && event.text.length <= 90) {
+      details.push(event.text);
+    }
+  }
   if (!isGoal(event.kind) && !isCard(event.kind) && !varRow) details.push(action);
   const kindClass =
     /red|second-yellow/i.test(event.kind) && isCard(event.kind)
@@ -95,6 +110,16 @@ function IncidentRow({ match, event, score }: { match: Match; event: Event; scor
           : isGoal(event.kind)
             ? 'goal'
             : 'major';
+  const ownGoalPlayerTeam =
+    event.kind === 'own-goal' && team
+      ? side === 'home'
+        ? { team: match.away, side: 'away' as const }
+        : { team: match.home, side: 'home' as const }
+      : null;
+  const tagTeam = ownGoalPlayerTeam?.team ?? team;
+  const tagSide = ownGoalPlayerTeam?.side ?? side;
+  const tagTitle =
+    ownGoalPlayerTeam && team ? `${ownGoalPlayerTeam.team.name} player · own goal for ${team.name}` : undefined;
   return (
     <li
       className={`ov-timeline-event event is-incident is-${side} ${kindClass}`}
@@ -102,19 +127,18 @@ function IncidentRow({ match, event, score }: { match: Match; event: Event; scor
       aria-label={`${minute} ${team?.name ?? 'Match'}: ${action}, ${primary}${score ? `, score now ${score}` : ''}${assist ? `, assisted by ${assist}` : ''}`}
     >
       <time>{minute}</time>
-      {score && <b className="ov-score-chip">{score}</b>}
       <span className="ov-event-icon" role="img" aria-label={eventLabel(event.kind)}>
         <OverviewEventIcon kind={event.kind} />
       </span>
       <div className="ov-event-copy">
         <div className="ov-event-primary">
           <strong>{primary}</strong>
-          {isRoutineYellow && event.reason && <small className="ov-inline-reason">· {event.reason}</small>}
-          {/penalty.*scored/i.test(event.kind) && <small className="ov-event-tag">pen</small>}
+          {/penalty.*scored/i.test(event.kind) && <small className="ov-event-tag">(pen)</small>}
         </div>
-        {!!details.length && <small>{details.filter(Boolean).join(' · ')}</small>}
+        {!!details.length && <small className="ov-event-detail">{details.filter(Boolean).join(' · ')}</small>}
       </div>
-      <TeamTag team={team} side={side} />
+      {score && <b className="ov-score-chip">{score}</b>}
+      <TeamTag team={tagTeam} side={tagSide} title={tagTitle} />
     </li>
   );
 }
@@ -159,7 +183,7 @@ function SubstitutionRow({ match, events }: { match: Match; events: Event[] }) {
             const { team, side } = teamFor(event, match);
             const names = event.participants ?? [];
             return (
-              <li className="event" key={event.id} title={event.text}>
+              <li className="event ov-substitution-row" key={event.id} title={event.text}>
                 <time>{eventMinute(event)}</time>
                 <span className="ov-substitution-names">
                   <strong>{names[0] || 'Player not provided'}</strong>
@@ -178,11 +202,40 @@ function SubstitutionRow({ match, events }: { match: Match; events: Event[] }) {
   );
 }
 
-export function MatchOverviewTimeline({ match, events }: { match: Match; events: MatchSummary['events'] }) {
+const overviewTeamColorVars = (match: Match): CSSProperties => {
+  const theme: 'dark' | 'light' =
+    typeof document !== 'undefined' && document.querySelector('.shell.theme-light') ? 'light' : 'dark';
+  const colors = resolveMatchTeamColors(match.home, match.away, theme);
+  return {
+    '--ov-team-home': colors.home,
+    '--ov-team-away': colors.away,
+  } as CSSProperties;
+};
+
+export function OverviewSubstitutions({ match, events }: { match: Match; events: MatchSummary['events'] }) {
+  const substitutions = chronological(events.filter((event) => isSubstitution(event.kind)));
+  if (!substitutions.length) return null;
+  return (
+    <ol className="ov-substitutions-list match-events" aria-label="Substitutions" style={overviewTeamColorVars(match)}>
+      <SubstitutionRow match={match} events={substitutions} />
+    </ol>
+  );
+}
+
+export function MatchOverviewTimeline({
+  match,
+  events,
+  includeSubstitutions = true,
+}: {
+  match: Match;
+  events: MatchSummary['events'];
+  includeSubstitutions?: boolean;
+}) {
   const ordered = chronological(events.filter((event) => isIncident(event.kind)));
   if (!ordered.length) return null;
-  const substitutions = ordered.filter((event) => isSubstitution(event.kind));
+  const substitutions = includeSubstitutions ? ordered.filter((event) => isSubstitution(event.kind)) : [];
   const incidents = ordered.filter((event) => !isSubstitution(event.kind));
+  if (!incidents.length && !substitutions.length) return null;
   const goals = chronological(events.filter(isMatchGoal));
   const complete =
     !match.scoreStale &&
@@ -211,9 +264,10 @@ export function MatchOverviewTimeline({ match, events }: { match: Match; events:
   const regularTimeScore = reachedExtraTime ? scoreThrough(2) : null;
   const phaseRow = (label: string, ariaName: string, phaseScore: string | null) => (
     <li className="ov-timeline-phase" aria-label={phaseScore ? `${ariaName}, score ${phaseScore}` : ariaName}>
-      <span>{label}</span>
-      <i aria-hidden="true" />
-      {phaseScore && <strong>{phaseScore}</strong>}
+      <span className="ov-phase-pill">
+        <span>{label}</span>
+        {phaseScore && <strong>{phaseScore}</strong>}
+      </span>
     </li>
   );
   let halftimeShown = false;
@@ -223,7 +277,11 @@ export function MatchOverviewTimeline({ match, events }: { match: Match; events:
   const showHalftimeBefore = (period: number) => reachedHalftime && !halftimeShown && period >= 2;
   const showExtraTimeBefore = (period: number) => reachedExtraTime && !extraTimeShown && period >= 3;
   return (
-    <ol className="overview-timeline match-events" aria-label="Goals, bookings and substitutions">
+    <ol
+      className="overview-timeline match-events"
+      aria-label="Goals, bookings and substitutions"
+      style={overviewTeamColorVars(match)}
+    >
       {incidents.map((event) => {
         const htMarker = showHalftimeBefore(event.period) ? halftime : null;
         if (htMarker) halftimeShown = true;

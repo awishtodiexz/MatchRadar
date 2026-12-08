@@ -18,7 +18,12 @@ fn id(match_id: &str, kind: &NotificationKind) -> String {
         NotificationKind::Reminder => format!("{match_id}:reminder"),
         NotificationKind::Start => format!("{match_id}:start"),
         NotificationKind::Goal { home, away } => format!("{match_id}:score:{home}:{away}"),
+        NotificationKind::ScoreCorrection { home, away } => {
+            format!("{match_id}:correction:{home}:{away}")
+        }
+        NotificationKind::HalfTime { .. } => format!("{match_id}:halftime"),
         NotificationKind::FullTime { .. } => format!("{match_id}:fulltime"),
+        NotificationKind::RedCard { home, away } => format!("{match_id}:red:{home}:{away}"),
     }
 }
 fn lifetime(kind: &NotificationKind) -> Duration {
@@ -26,7 +31,10 @@ fn lifetime(kind: &NotificationKind) -> Duration {
         NotificationKind::Reminder => Duration::minutes(120),
         NotificationKind::Start => Duration::minutes(10),
         NotificationKind::Goal { .. } => Duration::minutes(5),
+        NotificationKind::ScoreCorrection { .. } => Duration::minutes(5),
+        NotificationKind::HalfTime { .. } => Duration::minutes(15),
         NotificationKind::FullTime { .. } => Duration::minutes(15),
+        NotificationKind::RedCard { .. } => Duration::minutes(5),
     }
 }
 fn valid(event: &PendingNotification) -> bool {
@@ -76,6 +84,7 @@ fn eligible(snapshot: &Snapshot, event: &PendingNotification) -> bool {
     if let Some(preference) = snapshot.settings.match_alerts.get(&event.match_id) {
         return match event.kind {
             NotificationKind::FullTime { .. } => snapshot.settings.full_time && preference.enabled,
+            NotificationKind::RedCard { .. } => snapshot.settings.red_cards && preference.enabled,
             _ => preference.enabled,
         };
     }
@@ -83,8 +92,12 @@ fn eligible(snapshot: &Snapshot, event: &PendingNotification) -> bool {
         && match event.kind {
             NotificationKind::Reminder => snapshot.settings.reminders,
             NotificationKind::Start => snapshot.settings.starts,
-            NotificationKind::Goal { .. } => snapshot.settings.goals,
+            NotificationKind::Goal { .. } | NotificationKind::ScoreCorrection { .. } => {
+                snapshot.settings.goals
+            }
+            NotificationKind::HalfTime { .. } => snapshot.settings.half_time,
             NotificationKind::FullTime { .. } => snapshot.settings.full_time,
+            NotificationKind::RedCard { .. } => snapshot.settings.red_cards,
         }
 }
 fn still_relevant(
@@ -186,6 +199,9 @@ fn build_event(
     now: DateTime<Utc>,
 ) -> Option<PendingNotification> {
     observed.matches.iter().find_map(|m| {
+        let cards = m
+            .red_cards
+            .unwrap_or(crate::model::RedCards { home: 0, away: 0 });
         let kind = [
             NotificationKind::Reminder,
             NotificationKind::Start,
@@ -193,9 +209,21 @@ fn build_event(
                 home: m.home_score.unwrap_or(0),
                 away: m.away_score.unwrap_or(0),
             },
+            NotificationKind::ScoreCorrection {
+                home: m.home_score.unwrap_or(0),
+                away: m.away_score.unwrap_or(0),
+            },
+            NotificationKind::HalfTime {
+                home: m.home_score.unwrap_or(0),
+                away: m.away_score.unwrap_or(0),
+            },
             NotificationKind::FullTime {
                 home: m.home_score.unwrap_or(0),
                 away: m.away_score.unwrap_or(0),
+            },
+            NotificationKind::RedCard {
+                home: cards.home,
+                away: cards.away,
             },
         ]
         .into_iter()

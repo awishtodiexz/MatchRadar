@@ -1,5 +1,14 @@
 import { expect, it } from 'vitest';
-import { eventIconKey, eventLabel, eventTeamId, isIncident, keyEvent, varLabel } from './matchEventKinds';
+import {
+  eventIconKey,
+  eventLabel,
+  eventTeamId,
+  formatVarDetail,
+  isIncident,
+  isMatchMilestone,
+  keyEvent,
+  varLabel,
+} from './matchEventKinds';
 
 it('keeps routine period boundaries out of key moments', () => {
   for (const kind of ['kickoff', 'half-time', 'halftime', 'end-regular-time', 'full-time', 'start-2nd-half'])
@@ -39,7 +48,8 @@ it('maps each kind of commentary to its own icon', () => {
     'end-regular-time': 'full-time',
     'full-time': 'full-time',
     'start-delay': 'delay',
-    'end-delay': 'delay',
+    'end-delay': 'play-resumed',
+    'added-time': 'added-time',
     corner: 'corner',
     offside: 'offside',
     foul: 'foul',
@@ -80,4 +90,36 @@ it('gives VAR rows a readable headline', () => {
   expect(varLabel('var---goal-cancelled', '')).toBe('VAR · Goal cancelled');
   expect(varLabel('var-decision', 'VAR review in progress.')).toBe('VAR review');
   expect(varLabel('var', '')).toBe('VAR review');
+  expect(varLabel('var---referee-decision-cancelled', 'VAR Decision: Other Decision Cancelled.')).toBe(
+    'VAR · Decision overturned',
+  );
+  expect(varLabel('var---referee-decision-confirmed', 'VAR Decision: Referee Decision Confirmed.')).toBe(
+    'VAR · Decision confirmed',
+  );
+});
+
+it('says what a VAR check gave instead of a bare review', () => {
+  const kind = 'var---referee-decision-cancelled';
+  expect(varLabel(kind, 'VAR Decision: Penalty Sunderland.')).toBe('VAR · Penalty awarded');
+  expect(varLabel(kind, 'VAR Decision: Goal Osasuna 1-0 Elche (Aimar Oroz).')).toBe('VAR · Goal awarded');
+  expect(varLabel(kind, 'VAR Decision: No Goal Osasuna 0-0 Elche.')).toBe('VAR · No goal');
+});
+
+it('translates cryptic provider VAR descriptions without fabricating ambiguous outcomes', () => {
+  expect(formatVarDetail('VAR Decision: Other Decision Cancelled.')).toBe(
+    'On-field decision overturned following VAR review.',
+  );
+  expect(formatVarDetail('VAR Decision: Referee Decision Confirmed.')).toBe(
+    'On-field decision confirmed following VAR review.',
+  );
+  expect(formatVarDetail('VAR Decision: No Goal.')).toBe('Goal disallowed following VAR review.');
+  expect(formatVarDetail('VAR Decision: Penalty.')).toBe('Penalty awarded following VAR review.');
+  expect(formatVarDetail('VAR Decision: Other.')).toBe('VAR review completed.');
+  expect(formatVarDetail('Goal stands after offside check.')).toBe('Goal stands after offside check.');
+});
+
+it('identifies half-time, full-time, and extra-time transitions as match milestones', () => {
+  for (const kind of ['half-time', 'halftime', 'full-time', 'end-regular-time', 'end-extra-time', 'start-extra-time'])
+    expect(isMatchMilestone(kind)).toBe(true);
+  for (const kind of ['foul', 'corner', 'substitution', 'kickoff']) expect(isMatchMilestone(kind)).toBe(false);
 });

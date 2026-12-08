@@ -182,12 +182,13 @@ const expectChipsReachable = (state: Awaited<ReturnType<typeof geometry>>) => {
   }
 };
 
-test('commentary formats provider events and keeps wrapped filters, sort and columns aligned at 392x756', async ({
+test('commentary formats provider events and keeps single-row filters, sort and columns aligned at 392x756', async ({
   page,
 }, info) => {
   await openCommentary(page, 392, 756);
   await expect(page.getByRole('button', { name: 'All (15)' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'VAR' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Key moments/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'More' })).toBeVisible();
   await expect(page.locator('.commentary .event-kind').filter({ hasText: 'Full-time' }).first()).toBeVisible();
   await expect(page.getByText(/Second Half ends, Coventry City 2/)).toHaveCount(0);
   await expect(page.getByText('Substitution — Sidiki Cherif replaces Jack Rudoni')).toBeVisible();
@@ -202,17 +203,20 @@ test('commentary formats provider events and keeps wrapped filters, sort and col
   const before = await geometry(page);
   expect(before.overflow).toBe(0);
   expectChipsReachable(before);
-  expect((before.sort?.y ?? 0) - (before.chips[0]?.y ?? 99)).toBeGreaterThanOrEqual(27);
+  expect(Math.abs((before.sort?.y ?? 0) - (before.chips[0]?.y ?? 99))).toBeLessThanOrEqual(4);
   expect(new Set(before.rows.map((row) => row.time?.x)).size).toBe(1);
   expect(new Set(before.rows.map((row) => row.icon?.x)).size).toBe(1);
   expect(new Set(before.rows.map((row) => row.body?.x)).size).toBe(1);
 
-  await page.getByRole('button', { name: 'Shots' }).click();
+  await page.getByRole('button', { name: 'More' }).click();
+  await expect(page.getByRole('menuitemradio', { name: /VAR/ })).toBeVisible();
+  await page.getByRole('menuitemradio', { name: /Shots/ }).click();
+  await expect(page.getByRole('button', { name: 'Shots (2)' })).toBeVisible();
   await expect(page.getByText('2 of 15 events')).toBeVisible();
   await expect(page.locator('.commentary .event')).toHaveCount(2);
   const filtered = await geometry(page);
   expectChipsReachable(filtered);
-  expect((filtered.sort?.y ?? 0) - (filtered.chips[0]?.y ?? 99)).toBeGreaterThanOrEqual(27);
+  expect(Math.abs((filtered.sort?.y ?? 0) - (filtered.chips[0]?.y ?? 99))).toBeLessThanOrEqual(4);
   await page.getByRole('button', { name: /^All/ }).click();
   await page.getByRole('button', { name: 'Newest first' }).click();
   await expect(page.locator('.commentary .event time').first()).toHaveText('—');
@@ -226,7 +230,7 @@ test('commentary uses the wider supported layout without clipping controls at 60
   const wide = await geometry(page);
   expect(wide.overflow).toBe(0);
   expectChipsReachable(wide);
-  expect((wide.sort?.y ?? 0) - (wide.chips[0]?.y ?? 99)).toBeGreaterThanOrEqual(27);
+  expect(Math.abs((wide.sort?.y ?? 0) - (wide.chips[0]?.y ?? 99))).toBeLessThanOrEqual(4);
   await expect(
     page.getByText(
       'Right footed shot from the centre of the box to the bottom right corner. Assisted by Jack Rudoni with a through ball.',
@@ -247,7 +251,8 @@ test('commentary totals use displayed incidents and ruled-out goals stay outside
   await page.getByRole('tab', { name: 'Commentary' }).click();
   const displayed = await page.locator('.commentary .event').count();
   await expect.soft(page.locator('.commentary-filter-chips button').first()).toHaveText(`All (${displayed})`);
-  await page.getByRole('button', { name: /^Goals/ }).click();
+  await page.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('menuitemradio', { name: /Goals/ }).click();
   await expect(page.locator('.commentary .event')).toHaveCount(2);
 });
 
@@ -256,8 +261,10 @@ test('every commentary filter is reachable with an ordinary pointer at the minim
   const state = await geometry(page);
   expect(state.overflow).toBe(0);
   expectChipsReachable(state);
-  await page.getByRole('button', { name: 'Shots' }).click();
-  await expect(page.getByRole('button', { name: 'Shots' })).toHaveAttribute('aria-pressed', 'true');
+  expect(Math.abs((state.sort?.y ?? 0) - (state.chips[0]?.y ?? 99))).toBeLessThanOrEqual(4);
+  await page.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('menuitemradio', { name: /Shots/ }).click();
+  await expect(page.getByRole('button', { name: 'Shots (2)' })).toBeVisible();
   await expect(page.getByText('2 of 15 events')).toBeVisible();
   await page.screenshot({ path: info.outputPath('commentary-320x460.png'), animations: 'disabled' });
 });

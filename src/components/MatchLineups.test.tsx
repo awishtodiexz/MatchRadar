@@ -34,6 +34,8 @@ it.each([
   ['Sávio', 'Sávio', undefined],
   ['John St. Clair', 'J. St. Clair', undefined],
   ['Patrick O’ Brien', 'P. O’ Brien', undefined],
+  ['Lee Kang-In', 'Lee Kang-In', undefined],
+  ['Lee Kang-In', 'Lee Kang-In', 'L. Kang-In'],
   ['Dejan Kulusevski', 'Deki', 'Deki'],
 ])('labels %s as %s on the pitch', (name, label, shortName) => {
   const starter = players.find((player) => player.teamId === match.home.id && player.starter);
@@ -108,10 +110,10 @@ it('preserves compound surnames and persists player inspection until toggled or 
 
 it('labels kickoff positions, shows dual formations, collapses the full roster and resets inspection when switching teams', () => {
   const { container } = renderLineups();
-  expect(screen.getByRole('group', { name: 'Brighton & Hove Albion starting XI at kickoff' })).toBeTruthy();
+  expect(screen.getByRole('group', { name: 'Brighton & Hove Albion starting XI at kick-off' })).toBeTruthy();
   expect(screen.getAllByText('4-2-3-1')).toHaveLength(1);
   fireEvent.click(screen.getByRole('button', { name: 'About this lineup' }));
-  expect(screen.getByText(/Starting positions at kickoff/)).toBeTruthy();
+  expect(screen.getByText(/Starting positions at kick-off/)).toBeTruthy();
   expect(screen.getByRole('tab', { name: /Brighton & Hove Albion.*4-2-3-1.*20 players/ })).toBeTruthy();
   expect(screen.getByRole('tab', { name: /Brentford.*4-4-2.*20 players/ })).toBeTruthy();
   const roster = container.querySelector('details');
@@ -120,28 +122,69 @@ it('labels kickoff positions, shows dual formations, collapses the full roster a
   fireEvent.keyDown(screen.getByRole('tab', { name: /Brighton/ }), { key: 'ArrowRight' });
   expect(screen.getByRole('tab', { name: /Brentford/ }).getAttribute('aria-selected')).toBe('true');
   expect(container.querySelector('.pitch-inspection')).toBeNull();
-  expect(screen.getByRole('group', { name: 'Brentford starting XI at kickoff' })).toBeTruthy();
+  expect(screen.getByRole('group', { name: 'Brentford starting XI at kick-off' })).toBeTruthy();
 });
 
-it('keeps one compact legend and clear roster labels across both teams', () => {
-  const { container } = renderLineups();
-  const legend = () => container.querySelector('.lineup-legend')?.textContent;
-  expect(legend()).toContain('Goal');
-  expect(legend()).toContain('Own goal');
-  expect(legend()).toContain('Assist');
-  expect(legend()).toContain('Card');
-  expect(legend()).toContain('Subbed off');
-  expect(legend()).toContain('GK');
+it('shows a contextual legend without GK and keeps clear roster labels across both teams', () => {
+  const { container, unmount } = renderLineups();
+  expect(container.querySelector('.lineup-legend')).toBeNull();
   expect(screen.getByRole('button', { name: /Bart Verbruggen.*Goalkeeper/ })).toBeTruthy();
   expect(screen.getByText('Starting XI details')).toBeTruthy();
   expect(container.querySelector('.bench-list li.is-unused')?.textContent).not.toContain('Unused');
   expect(container.querySelector('.lineup-tab.is-home')).toBeTruthy();
   expect(container.querySelector('.lineup-tab.is-away')).toBeTruthy();
-  expect(container.querySelector('.legend-sub-off')).toBeTruthy();
-  const homeLegend = legend();
   fireEvent.click(screen.getByRole('tab', { name: /Brentford/ }));
-  expect(legend()).toBe(homeLegend);
+  expect(container.querySelector('.lineup-legend')).toBeNull();
   expect(screen.getByRole('button', { name: /Caoimhín Kelleher.*Goalkeeper/ })).toBeTruthy();
+  unmount();
+
+  const { container: withEvents } = renderLineups({
+    events: [
+      {
+        id: 'goal',
+        minute: "23'",
+        period: 1,
+        seconds: 1380,
+        kind: 'goal',
+        text: 'Goal',
+        teamId: match.home.id,
+        participants: ['Charalambos Kostoulas', 'Lewis Dunk'],
+      },
+      {
+        id: 'card',
+        minute: "40'",
+        period: 1,
+        seconds: 2400,
+        kind: 'yellow-card',
+        text: 'Yellow card',
+        teamId: match.home.id,
+        participants: ['Lewis Dunk'],
+      },
+    ],
+    substitutions: [{ teamId: match.home.id, playerIn: 'Mats Wieffer', playerOut: 'Chema Andrés', minute: "60'" }],
+  });
+  const legendText = withEvents.querySelector('.lineup-legend')?.textContent ?? '';
+  expect(legendText).toContain('Goal');
+  expect(legendText).toContain('Assist');
+  expect(legendText).toContain('Card');
+  expect(legendText).toContain('Subbed off');
+  expect(legendText).not.toContain('Own goal');
+  expect(legendText).not.toContain('GK');
+  expect(withEvents.querySelector('.lineup-legend .legend-sub-off')).toBeTruthy();
+});
+
+it('keeps the used-substitute count consistent with actual substitution events', () => {
+  const withStaleFlag = players.map((player) =>
+    player.teamId === match.home.id && !player.starter && player.name === 'Georginio Rutter'
+      ? { ...player, subbedIn: true }
+      : player,
+  );
+  renderLineups({
+    players: withStaleFlag,
+    substitutions: [{ teamId: match.home.id, playerIn: 'Mats Wieffer', playerOut: 'Chema Andrés', minute: "60'" }],
+  });
+  expect(screen.getByRole('heading', { name: 'Used substitutes · 1' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'On the bench · 8' })).toBeTruthy();
 });
 
 it('mirrors goals and cards in the full roster and separates used from unused substitutes', () => {
@@ -174,7 +217,7 @@ it('mirrors goals and cards in the full roster and separates used from unused su
   expect(screen.getByRole('button', { name: /Kostoulas.*Goal 23'/ })).toBeTruthy();
   expect(screen.getByRole('button', { name: /Lewis Dunk.*Yellow card 45\+2'/ })).toBeTruthy();
   expect(screen.getByRole('heading', { name: 'Used substitutes · 1' })).toBeTruthy();
-  expect(screen.getByRole('heading', { name: 'Unused substitutes · 8' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'On the bench · 8' })).toBeTruthy();
   expect(container.querySelector('.bench-list li')?.textContent).toContain('for Chema Andrés');
   expect(container.querySelector('.bench-list li .sub-marker.on')?.textContent).toBe("↑ 60'");
   expect(screen.getByRole('button', { name: /Lewis Dunk.*Assist 23'/ }).querySelector('.badge-assist')).toBeTruthy();
@@ -274,7 +317,7 @@ it('separates a flagless squad from a flagged bench and its introduced substitut
 
   fireEvent.click(screen.getByRole('tab', { name: /Brentford/ }));
   expect(screen.getByRole('heading', { name: 'Used substitutes · 1' })).toBeTruthy();
-  expect(screen.getByRole('heading', { name: 'Unused substitutes · 1' })).toBeTruthy();
+  expect(screen.getByRole('heading', { name: 'On the bench · 1' })).toBeTruthy();
   const bench = [...container.querySelectorAll('.bench-list li')];
   expect(bench.map((row) => row.querySelector('.bench-name')?.firstChild?.textContent)).toEqual([
     'Flagged Introduced',
@@ -284,7 +327,7 @@ it('separates a flagless squad from a flagged bench and its introduced substitut
   expect(bench[0].querySelector('.sub-marker.on')?.textContent).toBe("↑ 64'");
   expect(bench[1].classList.contains('is-unused')).toBe(true);
   for (const name of ['Flagged Introduced', 'Flagged Unused']) expect(screen.getAllByText(name)).toHaveLength(1);
-  expect(screen.getByRole('group', { name: 'Brentford starting XI at kickoff' })).toBeTruthy();
+  expect(screen.getByRole('group', { name: 'Brentford starting XI at kick-off' })).toBeTruthy();
 });
 
 it('keeps mirrored side forwards together behind a central striker in a 3-4-2-1', () => {
@@ -374,4 +417,49 @@ it('keeps the inspected player when the store owns the selection', () => {
   expect(onInspect).toHaveBeenLastCalledWith(null);
   fireEvent.click(screen.getByRole('button', { name: 'Close player details' }));
   expect(onInspect).toHaveBeenLastCalledWith(null);
+});
+
+it('calls the bench unused only once the match is over', () => {
+  renderLineups({ match: { ...match, status: 'fulltime' } });
+  expect(screen.getByRole('heading', { name: /^Unused substitutes/ })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: /^On the bench/ })).toBeNull();
+});
+
+it('renders scored penalties and assists with clear icons and (pen) notation under substitutes', () => {
+  const { container } = renderLineups({
+    events: [
+      {
+        id: 'sub-pen',
+        minute: "81'",
+        period: 2,
+        seconds: 4860,
+        kind: 'penalty---scored',
+        text: 'Goal! Converts penalty.',
+        teamId: match.home.id,
+        participants: ['Mats Wieffer'],
+      },
+      {
+        id: 'sub-assist',
+        minute: "67'",
+        period: 2,
+        seconds: 4020,
+        kind: 'goal',
+        text: 'Goal! Assisted by Georginio Rutter.',
+        teamId: match.home.id,
+        participants: ['Charalambos Kostoulas', 'Georginio Rutter'],
+      },
+    ],
+    substitutions: [
+      { teamId: match.home.id, playerIn: 'Georginio Rutter', playerOut: 'Chema Andrés', minute: "56'" },
+      { teamId: match.home.id, playerIn: 'Mats Wieffer', playerOut: 'Lewis Dunk', minute: "73'" },
+    ],
+  });
+  const benchRows = [...container.querySelectorAll('.bench-list li')];
+  const rutterRow = benchRows.find((row) => row.textContent?.includes('Georginio Rutter'));
+  const wiefferRow = benchRows.find((row) => row.textContent?.includes('Mats Wieffer'));
+  expect(rutterRow?.querySelector('.note-assist-icon')?.textContent).toBe('A');
+  expect(rutterRow?.textContent).toContain("Assist 67'");
+  expect(wiefferRow?.querySelector('.football-icon')).toBeTruthy();
+  expect(wiefferRow?.textContent).toContain("Goal 81' (pen)");
+  expect(wiefferRow?.textContent).not.toContain("Penalty 81'");
 });

@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import App from './App';
 import { mockSnapshot } from './test-fixtures/fixtures';
+import { openRowAlerts } from './test-fixtures/rowAlerts';
 import { useApp } from './store';
 import { positionName } from './components/MatchLineups';
 import { TickerView } from './components/TickerView';
@@ -57,7 +58,8 @@ describe('keyboard shortcuts', () => {
     const matchOf = (id?: string | null) => useApp.getState().snapshot!.matches.find((match) => match.id === id)!;
     const [first, second] = [matchOf(idOf(buttons[0])), matchOf(idOf(buttons[1]))];
     fireEvent.click(buttons[0]);
-    const followButton = (name: string) => screen.queryByRole('button', { name: new RegExp(`^(Un)?follow ${name}$`) });
+    const followButton = (name: string) =>
+      screen.queryByRole('button', { name: new RegExp(`^(Un)?follow ${name}$`, 'i') });
     expect(followButton(first.home.name)).toBeTruthy();
     fireEvent.keyDown(document.body, { key: ']' });
     expect(followButton(second.home.name)).toBeTruthy();
@@ -69,7 +71,7 @@ describe('keyboard shortcuts', () => {
   it('does not trigger single-key shortcuts while an alert menu is open', async () => {
     await load(structuredClone(mockSnapshot));
     render(<App />);
-    fireEvent.click(screen.getAllByRole('button', { name: /^Match alerts:/ })[0]);
+    openRowAlerts(/^More actions:.*match alerts/);
     const dialog = screen.getByRole('dialog', { name: 'Match alerts' });
     fireEvent.keyDown(dialog, { key: '2' });
     expect(pressed(/^Live/)).not.toBe('true');

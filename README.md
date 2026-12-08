@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="docs/brand/banner.png" alt="MatchRadar — live Premier League and Champions League scores on your Windows desktop" width="100%">
+  <img src="docs/brand/banner.png" alt="MatchRadar — live football scores on your Windows desktop" width="100%">
 </div>
 
 <p align="center">
@@ -16,7 +16,7 @@
   <sub><a href="#screenshots">Screenshots</a> &nbsp;·&nbsp; <a href="#features">Features</a> &nbsp;·&nbsp; <a href="#development">Build from source</a></sub>
 </p>
 
-Follow live Premier League and Champions League scores, fixtures, and tables in a compact Windows widget. Open a match for the timeline, stats, lineups, and commentary. Preferences and cached data stay on your device.
+Follow live Premier League, Champions League, La Liga, Bundesliga, Serie A, and Ligue 1 scores, fixtures, and tables in a compact Windows widget. Open a match for the timeline, stats, lineups, and commentary. Preferences and cached data stay on your device.
 
 ## Screenshots
 
@@ -40,7 +40,7 @@ Follow live Premier League and Champions League scores, fixtures, and tables in 
 
 ## Features
 
-- **Live scores and standings.** Switch between the Premier League and Champions League, search for a club, or filter to teams you follow.
+- **Live scores and standings.** Follow the Premier League, Champions League, La Liga, Bundesliga, Serie A, and Ligue 1, search for a club, or filter to teams you follow.
 - **Match Centre.** View key moments, compare stats, explore the lineup pitch, and filter commentary.
 - **Alerts and ticker.** Set kickoff reminders and match alerts per club or fixture. Pin a match in the compact ticker while you work.
 - **Desktop controls.** Keep the widget on top, hide it to the tray, and choose light or dark mode and local time formats.
@@ -89,7 +89,7 @@ Fixtures, scores, standings, match details, and crests come from ESPN’s public
 
 MatchRadar requires no account or API key and sends no analytics. ESPN receives your IP address and standard request metadata when MatchRadar fetches match data or images. Preferences, cached data, and diagnostic logs stay on your device.
 
-MatchRadar is not affiliated with ESPN, the Premier League or UEFA. Club crests and competition badges load from ESPN's CDN, with initials as an offline fallback.
+MatchRadar is not affiliated with ESPN or any featured football competition. Club crests and competition badges load from ESPN's CDN, with initials as an offline fallback.
 
 ## License
 

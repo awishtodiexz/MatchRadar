@@ -60,54 +60,89 @@ impl Competition {
     }
 }
 
-/// The persisted competition selector. The default preserves existing users on
-/// the Premier League. `Both` stays the original Premier League + Champions
-/// League pairing; the domestic leagues are selected one at a time.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "camelCase")]
+/// The persisted competition selector.
+/// - `All` dynamically includes every supported competition (including future additions).
+/// - `Selected` holds one or more specific competitions in registry order.
+/// - Legacy `"both"` deserializes to `[PremierLeague, ChampionsLeague]` so existing
+///   user preferences are preserved without losing data.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum CompetitionView {
-    #[default]
-    PremierLeague,
-    ChampionsLeague,
-    Both,
-    LaLiga,
-    Bundesliga,
-    SerieA,
-    Ligue1,
+    All,
+    Selected(Vec<Competition>),
+}
+
+impl Default for CompetitionView {
+    fn default() -> Self {
+        Self::Selected(vec![Competition::PremierLeague])
+    }
+}
+
+impl CompetitionView {
+    pub fn single(league: Competition) -> Self {
+        Self::Selected(vec![league])
+    }
+
+    pub fn from_list(leagues: impl IntoIterator<Item = Competition>) -> Self {
+        let mut chosen = Vec::new();
+        for league in leagues {
+            if !chosen.contains(&league) {
+                chosen.push(league);
+            }
+        }
+        let ordered: Vec<Competition> = Competition::ALL
+            .iter()
+            .copied()
+            .filter(|league| chosen.contains(league))
+            .collect();
+        if ordered.is_empty() {
+            Self::default()
+        } else if ordered.len() == Competition::ALL.len() {
+            Self::All
+        } else {
+            Self::Selected(ordered)
+        }
+    }
+
+    /// Whether the selected competition(s) include this league.
+    pub fn includes(&self, league: Competition) -> bool {
+        match self {
+            Self::All => true,
+            Self::Selected(list) => list.contains(&league),
+        }
+    }
+}
+
+impl Serialize for CompetitionView {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self {
+            Self::All => serializer.serialize_str("all"),
+            Self::Selected(list) if list.len() == 1 => list[0].serialize(serializer),
+            Self::Selected(list) => list.serialize(serializer),
+        }
+    }
 }
 
 impl<'de> Deserialize<'de> for CompetitionView {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let value = serde_json::Value::deserialize(deserializer)?;
-        Ok(match value.as_str() {
-            Some("championsLeague") => Self::ChampionsLeague,
-            Some("both") => Self::Both,
-            Some("laLiga") => Self::LaLiga,
-            Some("bundesliga") => Self::Bundesliga,
-            Some("serieA") => Self::SerieA,
-            Some("ligue1") => Self::Ligue1,
-            _ => Self::PremierLeague,
-        })
-    }
-}
-
-impl CompetitionView {
-    /// Whether the selected competition(s) include this league.
-    pub fn includes(self, league: Competition) -> bool {
-        match self {
-            Self::PremierLeague => league == Competition::PremierLeague,
-            Self::ChampionsLeague => league == Competition::ChampionsLeague,
-            Self::Both => {
-                matches!(
-                    league,
-                    Competition::PremierLeague | Competition::ChampionsLeague
-                )
-            }
-            Self::LaLiga => league == Competition::LaLiga,
-            Self::Bundesliga => league == Competition::Bundesliga,
-            Self::SerieA => league == Competition::SerieA,
-            Self::Ligue1 => league == Competition::Ligue1,
+        if let Some(s) = value.as_str() {
+            return Ok(match s {
+                "all" => Self::All,
+                "both" => {
+                    Self::from_list([Competition::PremierLeague, Competition::ChampionsLeague])
+                }
+                _ => serde_json::from_value::<Competition>(value)
+                    .map(Self::single)
+                    .unwrap_or_default(),
+            });
         }
+        if let Some(items) = value.as_array() {
+            let leagues = items
+                .iter()
+                .filter_map(|item| serde_json::from_value::<Competition>(item.clone()).ok());
+            return Ok(Self::from_list(leagues));
+        }
+        Ok(Self::default())
     }
 }
 
@@ -132,7 +167,7 @@ pub struct MatchAlert {
     pub expires_at: String,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
 pub struct AlertBaseline {
     #[serde(default)]
     pub priming: bool,
@@ -140,6 +175,16 @@ pub struct AlertBaseline {
     pub home: Option<u32>,
     pub away: Option<u32>,
     pub high_water: u64,
+    #[serde(default)]
+    pub home_high_water: Option<u32>,
+    #[serde(default)]
+    pub away_high_water: Option<u32>,
+    #[serde(default)]
+    pub red_cards_home: u32,
+    #[serde(default)]
+    pub red_cards_away: u32,
+    #[serde(default)]
+    pub has_red_card_baseline: bool,
     pub seen_at: String,
     /// Kickoff for which the reminder was last planned; a reschedule can remind again.
     #[serde(default)]
@@ -152,7 +197,10 @@ pub enum NotificationKind {
     Reminder,
     Start,
     Goal { home: u32, away: u32 },
+    ScoreCorrection { home: u32, away: u32 },
+    HalfTime { home: u32, away: u32 },
     FullTime { home: u32, away: u32 },
+    RedCard { home: u32, away: u32 },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -193,6 +241,10 @@ pub struct Match {
     pub away_score: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shootout: Option<Shootout>,
+    /// Players sent off per side. None means the feed did not say; a confirmed
+    /// zero must stay distinct so an overturned card clears the last count.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub red_cards: Option<RedCards>,
     pub kickoff: String,
     pub status: String,
     pub detail: String,
@@ -212,6 +264,12 @@ pub struct Match {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Shootout {
+    pub home: u32,
+    pub away: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RedCards {
     pub home: u32,
     pub away: u32,
 }
@@ -285,6 +343,23 @@ impl<'de> Deserialize<'de> for TimeFormat {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FixtureGrouping {
+    #[default]
+    Kickoff,
+    Competition,
+}
+impl<'de> Deserialize<'de> for FixtureGrouping {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let value = serde_json::Value::deserialize(deserializer)?;
+        Ok(match value.as_str() {
+            Some("competition") => Self::Competition,
+            _ => Self::Kickoff,
+        })
+    }
+}
+
 fn default_true() -> bool {
     true
 }
@@ -302,6 +377,8 @@ pub struct Settings {
     pub compact: bool,
     pub always_on_top: bool,
     pub start_hidden: bool,
+    #[serde(default = "default_true")]
+    pub close_to_tray: bool,
     #[serde(default)]
     pub hide_hint_shown: bool,
     pub reduced_motion: bool,
@@ -311,6 +388,8 @@ pub struct Settings {
     pub temperature_unit: TemperatureUnit,
     #[serde(default)]
     pub time_format: TimeFormat,
+    #[serde(default)]
+    pub fixture_grouping: FixtureGrouping,
     #[serde(deserialize_with = "text_size")]
     pub text_size: u16,
     #[serde(deserialize_with = "opacity")]
@@ -320,8 +399,14 @@ pub struct Settings {
     pub reminder_minutes: u32,
     pub starts: bool,
     pub goals: bool,
-    #[serde(default)]
+    #[serde(default = "default_true")]
+    pub half_time: bool,
+    #[serde(default = "default_true")]
     pub full_time: bool,
+    #[serde(default)]
+    pub red_cards: bool,
+    #[serde(default = "default_true")]
+    pub notification_sound: bool,
     // Read only to migrate preferences saved by older versions.
     #[serde(skip_serializing)]
     pub mock: bool,
@@ -337,20 +422,25 @@ impl Default for Settings {
             compact: false,
             always_on_top: true,
             start_hidden: false,
+            close_to_tray: true,
             hide_hint_shown: false,
             reduced_motion: false,
             single_key_shortcuts: true,
             theme: Theme::Dark,
             temperature_unit: TemperatureUnit::Celsius,
             time_format: TimeFormat::System,
+            fixture_grouping: FixtureGrouping::Kickoff,
             text_size: 100,
             opacity: 96,
-            competition_view: CompetitionView::PremierLeague,
-            reminders: true,
+            competition_view: CompetitionView::default(),
+            reminders: false,
             reminder_minutes: 15,
-            starts: true,
-            goals: false,
-            full_time: false,
+            starts: false,
+            goals: true,
+            half_time: true,
+            full_time: true,
+            red_cards: false,
+            notification_sound: true,
             mock: false,
         }
     }
@@ -406,7 +496,7 @@ impl ExpandedSize {
     }
 }
 
-pub const SNAPSHOT_FORMAT_VERSION: u64 = 1;
+pub const SNAPSHOT_FORMAT_VERSION: u64 = 2;
 pub const TEAM_CATALOG_VERSION: u32 = 1;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -519,6 +609,10 @@ impl Snapshot {
             self.migrate_demo_state();
             self.migrate_competition_state();
             self.format_version = 1;
+        }
+        if self.format_version == 1 {
+            self.migrate_competition_state();
+            self.format_version = 2;
         }
     }
 
@@ -796,6 +890,28 @@ mod tests {
         );
     }
     #[test]
+    fn fixture_grouping_defaults_to_kickoff_and_round_trips() {
+        let grouping = |json: &str| {
+            serde_json::from_str::<Settings>(json)
+                .unwrap()
+                .fixture_grouping
+        };
+        assert_eq!(grouping("{}"), FixtureGrouping::Kickoff);
+        for invalid in ["null", "1", "\"league\""] {
+            assert_eq!(
+                grouping(&format!("{{\"fixtureGrouping\":{invalid}}}")),
+                FixtureGrouping::Kickoff
+            );
+        }
+        let saved = r#"{"fixtureGrouping":"competition"}"#;
+        assert_eq!(grouping(saved), FixtureGrouping::Competition);
+        let settings: Settings = serde_json::from_str(saved).unwrap();
+        assert_eq!(
+            serde_json::to_value(&settings).unwrap()["fixtureGrouping"],
+            "competition"
+        );
+    }
+    #[test]
     fn text_size_keeps_only_offered_steps() {
         let size = |json: &str| serde_json::from_str::<Settings>(json).unwrap().text_size;
         assert_eq!(size("{}"), 100);
@@ -900,7 +1016,12 @@ mod tests {
         let changes: [fn(&mut Settings); 12] = [
             |s| s.theme = Theme::Light,
             |s| s.opacity = 70,
-            |s| s.competition_view = CompetitionView::Both,
+            |s| {
+                s.competition_view = CompetitionView::from_list([
+                    Competition::PremierLeague,
+                    Competition::ChampionsLeague,
+                ])
+            },
             |s| s.compact = true,
             |s| s.always_on_top = false,
             |s| s.favorites = vec!["368".into()],
@@ -1014,7 +1135,7 @@ mod tests {
         .unwrap();
         assert_eq!(
             legacy.settings.competition_view,
-            CompetitionView::PremierLeague
+            CompetitionView::single(Competition::PremierLeague)
         );
         assert_eq!(legacy.matches[0].league, Competition::PremierLeague);
         assert_eq!(legacy.matches[0].leg, None);
@@ -1024,18 +1145,32 @@ mod tests {
             serde_json::from_str::<Settings>(r#"{"competitionView":"bogus"}"#)
                 .unwrap()
                 .competition_view,
-            CompetitionView::PremierLeague
+            CompetitionView::single(Competition::PremierLeague)
         );
-        let both = Settings {
-            competition_view: CompetitionView::Both,
-            ..Settings::default()
-        };
+        // Legacy "both" migrates to Premier League + Champions League.
+        let migrated: Settings = serde_json::from_str(r#"{"competitionView":"both"}"#).unwrap();
         assert_eq!(
-            serde_json::to_value(&both).unwrap()["competitionView"],
-            "both"
+            migrated.competition_view,
+            CompetitionView::from_list([Competition::PremierLeague, Competition::ChampionsLeague])
         );
-        assert!(CompetitionView::Both.includes(Competition::ChampionsLeague));
-        assert!(!CompetitionView::PremierLeague.includes(Competition::ChampionsLeague));
+        assert_eq!(
+            serde_json::to_value(&migrated).unwrap()["competitionView"],
+            serde_json::json!(["premierLeague", "championsLeague"])
+        );
+        assert!(migrated
+            .competition_view
+            .includes(Competition::ChampionsLeague));
+        assert!(!CompetitionView::single(Competition::PremierLeague)
+            .includes(Competition::ChampionsLeague));
+        assert!(CompetitionView::All.includes(Competition::Ligue1));
+        assert_eq!(
+            serde_json::to_value(&Settings {
+                competition_view: CompetitionView::All,
+                ..Settings::default()
+            })
+            .unwrap()["competitionView"],
+            "all"
+        );
         assert_eq!(
             serde_json::to_value(Competition::ChampionsLeague).unwrap(),
             "championsLeague"

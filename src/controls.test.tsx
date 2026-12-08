@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { mockSnapshot } from './test-fixtures/fixtures';
+import { openRowAlerts } from './test-fixtures/rowAlerts';
 import { useApp } from './store';
 import App from './App';
 import { MatchCard } from './components/MatchCard';
@@ -95,7 +96,7 @@ describe('widget controls', () => {
       />,
     );
     expect(document.querySelector('.fixture-time')?.textContent).toBe('Abandoned');
-    expect(screen.queryByRole('button', { name: /^Match alerts:/ })).toBeNull();
+    expect(screen.getByRole('button', { name: /^More actions:/ }).hasAttribute('data-alert-state')).toBe(false);
   });
 
   it('shows partial fixture success and saved live scores without claiming they were freshly confirmed', async () => {
@@ -125,7 +126,7 @@ describe('widget controls', () => {
     expect(card?.querySelector('.fixture-time')?.textContent).toContain('Saved');
     expect(screen.getByRole('heading', { name: /SAVED LIVE SCORES/ })).toBeTruthy();
     expect(screen.getByRole('heading', { name: /SAVED LIVE SCORES/ }).classList.contains('live-group')).toBe(false);
-    expect(document.querySelector('footer')?.textContent).toContain('Partial update · showing saved');
+    expect(document.querySelector('footer')?.textContent).toContain('Live scores saved');
     expect(
       bridge.invoke.mock.calls.every(([command]) =>
         ['get_snapshot', 'get_notification_target', 'get_recent_results'].includes(command),
@@ -140,33 +141,33 @@ describe('widget controls', () => {
       return Promise.resolve(command === 'get_snapshot' ? persisted : args?.settings);
     });
     render(<App />);
-    fireEvent.click(
-      screen.getByRole('button', { name: /Match alerts: Arsenal versus Chelsea, Active via followed club/ }),
-    );
+    openRowAlerts(/More actions: Arsenal versus Chelsea, match alerts Active via followed club/);
     fireEvent.click(screen.getByRole('button', { name: 'On' }));
     await waitFor(() => expect(persisted.settings.matchAlerts).toHaveProperty('demo-1'));
     await useApp.getState().load();
-    expect(screen.getByRole('button', { name: 'Match alerts: Arsenal versus Chelsea, On' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'More actions: Arsenal versus Chelsea, match alerts On' })).toBeTruthy();
     expect(bridge.invoke.mock.calls.some(([command]) => command === 'refresh')).toBe(false);
   });
-  it('uses a separate match bell, persists its override, and can mute team alerts', async () => {
+  it('sets a match alert from the row menu, persists its override, and can mute team alerts', async () => {
     render(<App />);
     const bell = screen.getByRole('button', {
-      name: /Match alerts: Arsenal versus Chelsea, Active via followed club/,
+      name: /More actions: Arsenal versus Chelsea, match alerts Active via followed club/,
     });
     expect(bell.closest('button button')).toBeNull();
-    fireEvent.click(bell);
+    openRowAlerts(/More actions: Arsenal versus Chelsea/);
     expect(useApp.getState().snapshot?.settings.matchAlerts['demo-1']).toBeUndefined();
     fireEvent.click(screen.getByRole('button', { name: 'On' }));
     await waitFor(() => expect(useApp.getState().snapshot?.settings.matchAlerts['demo-1'].enabled).toBe(true));
     expect(screen.queryByText('Match details')).toBeNull();
     // Auto-closes after saving; reopen to mute.
-    fireEvent.click(screen.getByRole('button', { name: 'Match alerts: Arsenal versus Chelsea, On' }));
+    openRowAlerts('More actions: Arsenal versus Chelsea, match alerts On');
     expect(screen.getByRole('button', { name: 'On' }).getAttribute('aria-pressed')).toBe('true');
     fireEvent.click(screen.getByRole('button', { name: 'Muted' }));
     await waitFor(() => expect(useApp.getState().snapshot?.settings.matchAlerts['demo-1'].enabled).toBe(false));
     await useApp.getState().load();
-    expect(screen.getByRole('button', { name: 'Match alerts: Arsenal versus Chelsea, Muted' })).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'More actions: Arsenal versus Chelsea, match alerts Muted' }),
+    ).toBeTruthy();
     expect(screen.getByRole('heading', { name: /LIVE NOW/ })).toBeTruthy();
     expect(screen.getByText(/Next 14 days and recent results/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }));

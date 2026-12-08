@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import App from './App';
 import { firstRunSnapshot, mockSnapshot } from './test-fixtures/fixtures';
+import { openRowAlerts } from './test-fixtures/rowAlerts';
 import { useApp } from './store';
 import type { Snapshot } from './types';
 
@@ -11,7 +12,7 @@ vi.mock('@tauri-apps/api/event', () => ({ listen: vi.fn().mockResolvedValue(() =
 vi.mock('@tauri-apps/api/window', () => ({ getCurrentWindow: vi.fn() }));
 vi.mock('@tauri-apps/plugin-autostart', () => ({ isEnabled: vi.fn(), enable: vi.fn(), disable: vi.fn() }));
 const detailName = /Match details:.*Arsenal.*Chelsea/;
-const inheritName = 'Match alerts: Arsenal versus Chelsea, Active via followed club';
+const inheritName = 'More actions: Arsenal versus Chelsea, match alerts Active via followed club';
 it('uses the system-light paint hint before desktop settings load', () => {
   vi.stubGlobal('localStorage', { getItem: vi.fn(() => 'system'), setItem: vi.fn() });
   vi.stubGlobal(
@@ -69,7 +70,7 @@ describe('list states', () => {
     });
     const { unmount } = render(<App />);
     fireEvent.click(screen.getByRole('button', { name: 'Live' }));
-    expect(screen.getByText('No Premier League matches are live right now')).toBeTruthy();
+    expect(screen.getByText('No live matches')).toBeTruthy();
     unmount();
     await load({
       ...base,
@@ -80,7 +81,7 @@ describe('list states', () => {
     const failed = render(<App />);
     fireEvent.click(screen.getByRole('button', { name: 'Live' }));
     expect(screen.getByText('Live status unavailable')).toBeTruthy();
-    expect(screen.queryByText('No Premier League matches are live right now')).toBeNull();
+    expect(screen.queryByText('No live matches')).toBeNull();
     failed.unmount();
     await load({ ...base, settings: { ...base.settings, followedOnly: true, favorites: [] } });
     render(<App />);
@@ -133,6 +134,8 @@ describe('list states', () => {
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: /^Competition:/ }));
     fireEvent.click(screen.getByRole('option', { name: 'Champions League' }));
+    fireEvent.click(screen.getByRole('option', { name: 'Premier League' }));
+    fireEvent.mouseDown(document.body);
     expect(await screen.findByRole('heading', { name: 'Checking Champions League fixtures' })).toBeTruthy();
     expect(screen.getByText('Fixtures will appear when the first check completes.')).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'No fixtures in this window' })).toBeNull();
@@ -176,7 +179,7 @@ describe('list states', () => {
   });
   it('closes the match alert menu when keyboard focus leaves it', () => {
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: inheritName }));
+    openRowAlerts(inheritName);
     expect(screen.getByRole('dialog', { name: 'Match alerts' })).toBeTruthy();
     fireEvent.focusIn(screen.getByRole('button', { name: 'Settings' }));
     expect(screen.queryByRole('dialog', { name: 'Match alerts' })).toBeNull();
@@ -256,11 +259,13 @@ describe('list states', () => {
     render(<App />);
     const bell = screen.getByRole('button', { name: inheritName });
     expect(bell.getAttribute('data-alert-state')).toBe('team-active');
-    fireEvent.click(bell);
+    openRowAlerts(inheritName);
     fireEvent.click(screen.getByRole('button', { name: 'On' }));
     await waitFor(() => expect(useApp.getState().snapshot?.settings.matchAlerts['demo-1'].enabled).toBe(true));
     expect(
-      screen.getByRole('button', { name: 'Match alerts: Arsenal versus Chelsea, On' }).getAttribute('data-alert-state'),
+      screen
+        .getByRole('button', { name: 'More actions: Arsenal versus Chelsea, match alerts On' })
+        .getAttribute('data-alert-state'),
     ).toBe('on');
     fireEvent.click(screen.getByRole('button', { name: detailName }));
     openMatchAlerts();
@@ -275,14 +280,16 @@ describe('list states', () => {
 
   it('distinguishes explicit mute from team defaults in names, tooltips and visual state', async () => {
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: inheritName }));
+    openRowAlerts(inheritName);
     fireEvent.click(screen.getByRole('button', { name: 'Muted' }));
-    const muted = await screen.findByRole('button', { name: 'Match alerts: Arsenal versus Chelsea, Muted' });
+    const muted = await screen.findByRole('button', {
+      name: 'More actions: Arsenal versus Chelsea, match alerts Muted',
+    });
     expect(muted.getAttribute('data-alert-state')).toBe('muted');
-    fireEvent.click(muted);
+    openRowAlerts('More actions: Arsenal versus Chelsea, match alerts Muted');
     expect(within(screen.getByRole('dialog', { name: 'Match alerts' })).getByText(/No alerts/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Muted' }).getAttribute('aria-pressed')).toBe('true');
-    expect(screen.queryByRole('button', { name: /Match alerts: Brighton & Hove Albion versus Everton/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'More actions: Brighton & Hove Albion versus Everton' })).toBeTruthy();
   });
 
   it('does not offer ended-match alert actions when no override exists', () => {
@@ -305,7 +312,7 @@ describe('list states', () => {
 
   it('labels a cancelled match as cancelled rather than as having ended', () => {
     render(<App />);
-    expect(screen.queryByRole('button', { name: /Match alerts: Everton versus Wolverhampton Wanderers/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'More actions: Everton versus Wolverhampton Wanderers' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Match details:.*Everton.*Wolverhampton Wanderers/ }));
     expect(screen.queryByRole('button', { name: /^Match alerts:/ })).toBeNull();
     expect(screen.getAllByText(/cancelled/i).length).toBeGreaterThan(0);
@@ -313,11 +320,7 @@ describe('list states', () => {
 
   it('explains that a postponed match can alert again after it is rescheduled', () => {
     render(<App />);
-    const bell = screen.getByRole('button', {
-      name: /Match alerts: Wolverhampton Wanderers versus West Ham United/,
-    });
-    expect(bell.hasAttribute('disabled')).toBe(false);
-    fireEvent.click(bell);
+    openRowAlerts(/More actions: Wolverhampton Wanderers versus West Ham United/);
     expect(screen.getByText(/Postponed — alerts resume if rescheduled/)).toBeTruthy();
   });
 
@@ -486,7 +489,7 @@ describe('list states', () => {
     const broken = { ...structuredClone(mockSnapshot.matches[0]), kickoff: 'not-a-date' };
     await load({ ...structuredClone(mockSnapshot), matches: [broken] });
     render(<App />);
-    fireEvent.click(screen.getByRole('button', { name: /Match alerts: Arsenal versus Chelsea/ }));
+    openRowAlerts(/More actions: Arsenal versus Chelsea/);
     fireEvent.click(screen.getByRole('button', { name: 'On' }));
     await waitFor(() => expect(useApp.getState().snapshot?.settings.matchAlerts[broken.id]?.enabled).toBe(true));
     expect(useApp.getState().snapshot?.settings.matchAlerts[broken.id]?.expiresAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
@@ -538,7 +541,7 @@ describe('list states', () => {
     expect(await screen.findByText('Setup done. Follow a club any time in Settings.')).toBeTruthy();
   });
 
-  it('labels the next eligible fixture when the live view is quiet', async () => {
+  it('shows upcoming fixtures without duplicating the next match in the quiet live intro', async () => {
     const base = structuredClone(mockSnapshot);
     await load({
       ...base,
@@ -547,8 +550,11 @@ describe('list states', () => {
     });
     render(<App />);
     fireEvent.click(screen.getByRole('button', { name: 'Live' }));
-    expect(screen.getByText(/^Next: /).textContent).toContain('v');
-    expect(screen.getByText(/^Next: /).textContent?.length).toBeGreaterThan(10);
+    expect(screen.getByRole('heading', { name: 'No live matches' })).toBeTruthy();
+    expect(screen.queryByText(/^Next: /)).toBeNull();
+    const preview = document.querySelector('.empty-up-next');
+    expect(preview?.querySelectorAll('article')).toHaveLength(2);
+    expect(preview?.textContent).toContain('Manchester City');
   });
 
   it('says where postponed and cancelled fixtures are listed when Upcoming is empty', async () => {

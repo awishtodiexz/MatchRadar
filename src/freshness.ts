@@ -1,10 +1,9 @@
-import { leagueInfo } from './leagues';
-import type { Competition, CompetitionView, LeagueResults, Snapshot } from './types';
+import { leagueInfo, selectedCompetitions } from './leagues';
+import { isLive } from './fixtures';
+import type { Competition, CompetitionView, LeagueResults, Match, Snapshot } from './types';
 
-// `both` stays the original Premier League + Champions League pairing; the
-// additional domestic leagues are selected one at a time.
 export const competitionLeagues = (view: CompetitionView = 'premierLeague'): Competition[] =>
-  view === 'both' ? ['premierLeague', 'championsLeague'] : [view];
+  selectedCompetitions(view);
 
 export const competitionSlug = (league: Competition) => leagueInfo(league).slug;
 export const competitionName = (league: Competition) => leagueInfo(league).name;
@@ -78,6 +77,35 @@ export function competitionStatus(snapshot: Snapshot | null, view: CompetitionVi
   };
 }
 
+export interface LiveScoreStatus {
+  updatedAt: string | null;
+  error: string | null;
+  stale: boolean;
+}
+
+/**
+ * Freshness of the live scores on screen: the oldest confirmation among them.
+ * Leagues without a live match are polled far less often, so their age says
+ * nothing about these scores. Null when no live match is shown.
+ */
+export function liveScoreStatus(snapshot: Snapshot | null, shown: Match[]): LiveScoreStatus | null {
+  const live = shown.filter(isLive);
+  if (!snapshot || !live.length) return null;
+  const statusOf = (league: Competition) =>
+    snapshot.leagueStatus?.[competitionSlug(league)] ?? (league === 'premierLeague' ? snapshot : undefined);
+  const leagues = [...new Set(live.map((match) => match.league ?? 'premierLeague'))];
+  return {
+    updatedAt: earliest(
+      live.map((match) => match.scoreUpdatedAt ?? statusOf(match.league ?? 'premierLeague')?.updatedAt),
+    ),
+    error: joinErrors(
+      leagues.map(competitionName),
+      leagues.map((league) => statusOf(league)?.scoreError),
+    ),
+    stale: live.some((match) => !!match.scoreStale),
+  };
+}
+
 export function resultsStatus(
   results: { updatedAt?: string | null; error?: string | null; leagues?: Record<string, LeagueResults> },
   view: CompetitionView = 'premierLeague',
@@ -136,12 +164,24 @@ export function updateStatus(
   view: CompetitionView = 'premierLeague',
   now = Date.now(),
   refreshFailed = false,
+  live: LiveScoreStatus | null = null,
 ): { label: string; timestamp?: string | null } {
   if (snapshot?.refreshing) return { label: 'Updating…' };
   // A manual refresh cannot bypass the provider's cooldown; say so instead of
   // flashing the spinner and silently leaving the data unchanged.
   const limited = rateLimitedUntil(snapshot, now);
   if (limited) return { label: 'Paused until', timestamp: limited };
+  if (live) {
+    const label =
+      live.error || live.stale
+        ? 'Live scores saved'
+        : refreshFailed
+          ? 'Refresh failed · showing saved'
+          : live.updatedAt
+            ? 'Live scores updated'
+            : 'Checking live scores…';
+    return { label, timestamp: live.updatedAt };
+  }
   const status = competitionStatus(snapshot, view);
   if (status.error) {
     const saved = status.updatedAt ?? status.fixtureUpdatedAt;

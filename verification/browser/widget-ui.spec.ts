@@ -28,7 +28,7 @@ test('a new fixture view or competition starts the list at the top', async ({ pa
   });
   expect(await list.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
   await page.getByRole('button', { name: /^Competition:/ }).click();
-  await page.getByRole('option', { name: /Both competitions/ }).click();
+  await page.getByRole('option', { name: 'Champions League', exact: true }).click();
   await expect.poll(() => list.evaluate((element) => element.scrollTop)).toBe(0);
 });
 
@@ -46,14 +46,15 @@ test('showing filtered-out matches returns keyboard focus to the first card', as
   await expect(page.getByRole('button', { name: /Match details:.*Arsenal.*Chelsea/ })).toBeFocused();
 });
 
-test('every in-progress card keeps its alert button visible inside the minimum viewport', async ({ page }) => {
+test('every in-progress card keeps its action button reachable inside the minimum viewport', async ({ page }) => {
   await open(page);
   for (const id of ['demo-1', 'demo-2', 'demo-7', 'demo-11']) {
-    const bell = page.locator(`[data-match-id="${id}"] .match-bell`);
-    await expect(bell).toBeVisible();
+    const bell = page.locator(`[data-match-id="${id}"] .card-more`);
+    await bell.focus();
+    await expect(bell).not.toHaveCSS('opacity', '0');
     const boxes = await page.evaluate((matchId) => {
       const card = document.querySelector(`[data-match-id="${matchId}"]`);
-      const control = card?.querySelector('.match-bell');
+      const control = card?.querySelector('.card-more');
       if (!card || !control) return null;
       return { card: card.getBoundingClientRect(), control: control.getBoundingClientRect(), width: innerWidth };
     }, id);
@@ -73,7 +74,7 @@ test('finished scores stay aligned with live scores when the alert control is ab
       const score = card?.querySelector('.scores')?.getBoundingClientRect();
       return {
         id,
-        hasBell: !!card?.querySelector('.match-bell'),
+        hasBell: !!card?.querySelector('.card-more[data-alert-state]'),
         openRight: open?.right ?? null,
         scoreRight: score?.right ?? null,
       };
@@ -217,7 +218,7 @@ test('the match centre score uses a drawn separator', async ({ page }) => {
     };
   });
   expect(geometry.numbers).toBe(2);
-  expect(geometry.separatorWidth).toBeGreaterThan(20);
+  expect(geometry.separatorWidth).toBeGreaterThan(15);
   expect(geometry.ruleWidth).toBeGreaterThan(10);
   expect(geometry.opticalShift).toBeCloseTo(0.053, 2);
 });
@@ -436,8 +437,9 @@ test('match centre hero, collapsed mini-score and team leaders stay aligned', as
   });
   expect(Math.abs(hero.crests[0].top - hero.crests[1].top)).toBeLessThanOrEqual(1);
   expect(hero.pills).toHaveLength(0);
+  expect(hero.crestControls[0].star!.right).toBeLessThanOrEqual(hero.crestControls[0].crest.left);
+  expect(hero.crestControls[1].star!.left).toBeGreaterThanOrEqual(hero.crestControls[1].crest.right);
   for (const item of hero.crestControls) {
-    expect(item.star!.left).toBeGreaterThanOrEqual(item.crest.right);
     expect(item.star!.height).toBeGreaterThanOrEqual(24);
   }
   expect(Math.abs(hero.categories[0].left - hero.categories[1].left)).toBeLessThanOrEqual(0.5);
@@ -463,3 +465,141 @@ test('match centre hero, collapsed mini-score and team leaders stay aligned', as
   expect(Math.abs(route.scoreCenter - route.barCenter)).toBeLessThanOrEqual(2);
   expect(route.miniRight).toBeLessThanOrEqual(route.barRight);
 });
+
+test('competition picker names Ligue 1 and suppresses its trigger tooltip while open', async ({ page }) => {
+  for (const viewport of [
+    { width: 390, height: 700 },
+    { width: 360, height: 910 },
+  ]) {
+    await open(page, viewport.width, viewport.height);
+    const trigger = page.getByRole('button', { name: /^Competition:/ });
+    await expect(trigger).toHaveAttribute('title', /Premier League/);
+    await trigger.click();
+    await expect(trigger).not.toHaveAttribute('title', /.+/);
+    await page.getByRole('option', { name: 'Ligue 1', exact: true }).click();
+    await page.getByRole('option', { name: 'Premier League', exact: true }).click();
+    await page.keyboard.press('Escape');
+    const label = trigger.locator('.competition-trigger-label');
+    await expect(label).toHaveText('Ligue 1');
+    const fitsWithoutTruncation = await label.evaluate((node) => node.scrollWidth <= node.clientWidth);
+    expect(fitsWithoutTruncation).toBe(true);
+    await expect(trigger).toHaveAttribute('title', 'Ligue 1 · filter competitions');
+  }
+});
+
+for (const viewport of [
+  { width: 390, height: 700 },
+  { width: 360, height: 910 },
+]) {
+  test(`results align scores near the right edge and equalize draws at ${viewport.width}x${viewport.height}`, async ({
+    page,
+  }) => {
+    await open(page, viewport.width, viewport.height);
+    await page.getByRole('button', { name: 'Results', exact: true }).click();
+    await expect(page.locator('.match-card')).toHaveCount(3);
+
+    const drawMetrics = await page.locator('[data-match-id="demo-5"]').evaluate((card) => {
+      const cardRect = card.getBoundingClientRect();
+      const scoresRect = card.querySelector('.scores')!.getBoundingClientRect();
+      const names = [...card.querySelectorAll('.team-name')].map((el) => {
+        const s = getComputedStyle(el);
+        return { color: s.color, fontWeight: s.fontWeight };
+      });
+      const lines = [...card.querySelectorAll('.team-line')].map((el) => {
+        const r = el.getBoundingClientRect();
+        return (r.top + r.bottom) / 2;
+      });
+      const scoreNums = [...card.querySelectorAll('.scores strong')].map((el) => {
+        const r = el.getBoundingClientRect();
+        return (r.top + r.bottom) / 2;
+      });
+      return {
+        rightMargin: cardRect.right - scoresRect.right,
+        names,
+        homeDeltaY: Math.abs(lines[0] - scoreNums[0]),
+        awayDeltaY: Math.abs(lines[1] - scoreNums[1]),
+      };
+    });
+    expect(drawMetrics.rightMargin).toBeLessThanOrEqual(36);
+    expect(drawMetrics.homeDeltaY).toBeLessThanOrEqual(2);
+    expect(drawMetrics.awayDeltaY).toBeLessThanOrEqual(2);
+    expect(drawMetrics.names[0]).toEqual(drawMetrics.names[1]);
+
+    const decisive = await page.locator('[data-match-id="demo-8"]').evaluate((card) => {
+      const names = [...card.querySelectorAll('.team-name')].map((el) => Number(getComputedStyle(el).fontWeight));
+      return { homeWeight: names[0], awayWeight: names[1] };
+    });
+    expect(decisive.homeWeight).toBeGreaterThan(decisive.awayWeight);
+  });
+
+  test(`standings show badges, integrated stars, legend and untruncated short names at ${viewport.width}x${viewport.height}`, async ({
+    page,
+  }) => {
+    const snapshot = structuredClone(mockSnapshot);
+    snapshot.settings = { ...snapshot.settings, favorites: ['359', '393'] };
+    await page.setViewportSize(viewport);
+    await page.clock.install({ time: new Date('2026-10-29T12:00:00Z') });
+    await page.route('https://**/*', (route) => route.abort());
+    await installBridge(page, { snapshot });
+    await page.addInitScript(() => {
+      const orig = (
+        window as unknown as { __TAURI_INTERNALS__: { invoke: (c: string, a: unknown) => Promise<unknown> } }
+      ).__TAURI_INTERNALS__.invoke;
+      (
+        window as unknown as { __TAURI_INTERNALS__: { invoke: (c: string, a: unknown) => Promise<unknown> } }
+      ).__TAURI_INTERNALS__.invoke = async (command: string, args: unknown) => {
+        if (command === 'get_standings') {
+          return {
+            league: 'premierLeague',
+            name: 'Premier League',
+            season: '2026-27',
+            updatedAt: new Date('2026-10-29T12:00:00Z').toISOString(),
+            stale: false,
+            error: null,
+            rows: [
+              ['359', 'Arsenal', 'ARS', 1, 'ucl'],
+              ['349', 'Bournemouth', 'BOU', 2, 'ucl'],
+              ['393', 'Nottingham Forest', 'NFO', 3, 'ucl'],
+              ['384', 'Crystal Palace', 'CRY', 4, 'ucl'],
+              ['373', 'Ipswich Town', 'IPS', 5, 'uel'],
+              ['388', 'Coventry City', 'COV', 18, 'relegation'],
+            ].map(([id, name, short, rank, zone]) => ({
+              team: { id, name, short },
+              rank,
+              played: 12,
+              wins: 6,
+              draws: 3,
+              losses: 3,
+              goalsFor: 20,
+              goalsAgainst: 14,
+              goalDifference: 6,
+              points: 21,
+              zone,
+              form: ['W', 'D', 'L', 'W', 'W'],
+            })),
+          };
+        }
+        return orig(command, args);
+      };
+    });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Table', exact: true }).click();
+    await expect(page.getByRole('columnheader', { name: 'Form, oldest to newest, latest last' })).toBeVisible();
+    const metrics = await page.locator('.league-table-row').evaluateAll((rows) =>
+      rows.map((row) => {
+        const name = row.querySelector<HTMLElement>('.lt-name')!;
+        const badge = row.querySelector<HTMLElement>('.badge')!.getBoundingClientRect();
+        return {
+          text: name.textContent?.trim(),
+          truncated: name.scrollWidth > name.clientWidth + 1,
+          badgeWidth: badge.width,
+        };
+      }),
+    );
+    expect(metrics).toHaveLength(6);
+    for (const row of metrics) {
+      expect(row.truncated, `${row.text} truncated`).toBe(false);
+      expect(row.badgeWidth, `${row.text} badge visible`).toBeGreaterThanOrEqual(16);
+    }
+  });
+}

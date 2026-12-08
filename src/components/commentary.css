@@ -1,150 +1,466 @@
 @layer base {
   .match-centre .commentary-controls .timeline-toolbar {
     display: flex;
-    flex-direction: column;
-    align-items: stretch;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
     gap: 6px;
+    flex-wrap: nowrap;
   }
   .match-centre .commentary-filter-chips {
     display: flex;
     flex: 1 1 auto;
     min-width: 0;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     align-items: center;
     gap: 4px;
-    row-gap: 5px;
+    overflow: visible;
   }
-  .match-centre .commentary-filter-chips button {
+  .match-centre .commentary-filter-chips > button {
     flex: 0 0 auto;
     white-space: nowrap;
   }
+  .match-centre .commentary-filter-overflow {
+    position: relative;
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .match-centre .commentary-filter-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    max-width: 100%;
+    white-space: nowrap;
+  }
+  .match-centre .commentary-filter-trigger-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .match-centre .commentary-filter-trigger svg {
+    flex: none;
+  }
+  .match-centre .commentary-filter-menu {
+    position: absolute;
+    top: calc(100% + 4px);
+    left: 0;
+    z-index: 20;
+    min-width: 162px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 4px;
+  }
+  .match-centre .commentary-filter-menu button {
+    display: grid;
+    grid-template-columns: 11px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 5px;
+    width: 100%;
+    text-align: left;
+    white-space: nowrap;
+  }
+  .match-centre .commentary-filter-menu .filter-menu-check {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 11px;
+    height: 11px;
+  }
   .match-centre .commentary-controls .sort-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
     flex: 0 0 auto;
     white-space: nowrap;
   }
   .match-centre .commentary-toolbar-meta {
     display: flex;
-    flex: 0 0 auto;
-    flex-direction: row-reverse;
-    justify-content: space-between;
     align-items: center;
-    gap: 4px;
+    justify-content: flex-start;
+    min-height: 0;
+    margin-top: 6px;
   }
   .match-centre .commentary .event-icon {
     display: flex;
-    align-items: flex-start;
+    align-items: center;
     justify-content: center;
     width: 15px;
-    min-height: 17px;
+    height: 18px;
+  }
+  .match-centre .commentary .event-body {
+    display: grid;
+    grid-template-columns: subgrid;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .match-centre .commentary .event-meta {
+    display: block;
+    grid-column: 1;
+    grid-row: 1;
+    min-width: 0;
+  }
+  .match-centre .commentary .event-body > p {
+    grid-column: 1 / -1;
+    grid-row: 2;
   }
   .match-centre .commentary .event-kind {
     display: block;
     min-width: 0;
+    overflow-wrap: anywhere;
   }
 }
 
 @layer scoreboard {
+  .match-centre .commentary {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .match-centre .commentary > section {
+    padding: 10px 10px 8px;
+  }
+  .match-centre .commentary .timeline-period {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 2px 6px;
+    padding: 0;
+  }
+  .match-centre .commentary > section:first-child .timeline-period {
+    margin-top: 0;
+  }
+  .match-centre .commentary .timeline-period::after {
+    content: none;
+  }
   .match-centre .commentary .event {
-    grid-template-columns: 39px 15px minmax(0, 1fr) auto auto;
+    grid-template-columns: 38px 15px minmax(0, 1fr) auto auto;
     column-gap: 7px;
     align-items: start;
-    margin-inline: -6px;
-    padding: 9px 6px;
+    margin-inline: 0;
+    padding: 6px 8px 6px 10px;
+    border: 0;
+    border-top: 1px solid transparent;
+    border-radius: var(--radius-sm);
+  }
+  .match-centre .commentary .event + .event:not(.goal):not(.own-goal):not(.red):not(.major):not(.is-boundary) {
+    border-top-color: var(--row-hairline);
+    border-top-left-radius: 0;
+    border-top-right-radius: 0;
+  }
+  .match-centre
+    .commentary
+    .event:is(.goal, .own-goal, .red, .major, .is-boundary)
+    + .event:not(.goal):not(.own-goal):not(.red):not(.major):not(.is-boundary) {
+    border-top-color: transparent;
   }
   .match-centre .commentary .event.is-routine {
-    padding: 5px 6px;
+    padding: 5px 8px 5px 10px;
+  }
+  .match-centre .commentary .event.is-routine.yellow {
+    padding: 6px 8px 6px 10px;
+  }
+  .match-centre .commentary .event.is-routine:not(.yellow) time {
+    color: var(--faint);
+    font-weight: 500;
+  }
+  .match-centre .commentary .event.is-routine:not(.yellow) .event-icon {
+    color: var(--faint);
+    opacity: 0.78;
+  }
+  .match-centre .commentary .event.is-routine:not(.yellow) .event-kind {
+    color: var(--beaten-text);
+    font-weight: 450;
+  }
+  .match-centre .commentary .event.is-routine:not(.yellow) .event-team {
+    opacity: 0.76;
+  }
+  .match-centre .commentary .event.goal {
+    position: relative;
+    overflow: hidden;
+    margin-block: 4px;
+    padding: 7px 8px 7px 10px;
+    background: color-mix(in srgb, var(--live) 4%, transparent);
+    box-shadow: none;
+  }
+  .match-centre .commentary .event.own-goal,
+  .match-centre .commentary .event.red {
+    position: relative;
+    overflow: hidden;
+    margin-block: 4px;
+    padding: 7px 8px 7px 10px;
+    background: color-mix(in srgb, var(--danger) 4.5%, transparent);
+    box-shadow: none;
+  }
+  .match-centre .commentary .event.major {
+    position: relative;
+    overflow: hidden;
+    margin-block: 4px;
+    padding: 7px 8px 7px 10px;
+    background: color-mix(in srgb, var(--warning) 4.5%, transparent);
+    box-shadow: none;
+  }
+  .match-centre .commentary .event:is(.goal, .own-goal, .red, .major)::before {
+    content: '';
+    position: absolute;
+    inset-block: 6px;
+    left: 2px;
+    width: 2px;
+    border-radius: var(--radius-pill);
+    pointer-events: none;
+  }
+  .match-centre .commentary .event.goal::before {
+    background: color-mix(in srgb, var(--live) 65%, transparent);
+  }
+  .match-centre .commentary .event.own-goal::before,
+  .match-centre .commentary .event.red::before {
+    background: color-mix(in srgb, var(--danger) 75%, transparent);
+  }
+  .match-centre .commentary .event.major::before {
+    background: color-mix(in srgb, var(--warning) 75%, transparent);
+  }
+  .match-centre .commentary .event.is-boundary {
+    margin-block: 3px;
+    padding: 5px 8px 5px 10px;
+    border-top: 1px solid var(--row-hairline);
+    border-bottom: 1px solid var(--row-hairline);
+    border-radius: 0;
+    background: color-mix(in srgb, var(--band-bg) 52%, transparent);
+  }
+  .match-centre .commentary .event.is-boundary time,
+  .match-centre .commentary .event.is-boundary .event-icon,
+  .match-centre .commentary .event.is-boundary .event-kind {
+    color: var(--text);
+    font-weight: 650;
+  }
+  .match-centre .commentary .event.is-boundary .event-kind {
+    letter-spacing: 0.01em;
   }
   .match-centre .commentary .event time {
     grid-column: 1;
     grid-row: 1;
-    padding-top: 1px;
+    padding-top: 0;
+    text-align: right;
     color: var(--muted);
     font-size: var(--font-xs);
-    font-weight: 650;
-    line-height: 16px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 18px;
   }
   .match-centre .commentary .event-icon {
     grid-column: 2;
     grid-row: 1;
-    padding-top: 2px;
+    padding-top: 0;
     color: var(--muted);
   }
   .match-centre .commentary .event-body {
-    grid-column: 3;
+    grid-column: 3 / -1;
     grid-row: 1;
     min-width: 0;
   }
   .match-centre .commentary .event-meta {
-    display: block;
     margin: 0;
   }
   .match-centre .commentary .event > .incident-score {
     grid-column: 4;
     grid-row: 1;
+    z-index: 1;
     align-self: start;
-    margin-top: -1px;
-    min-height: 17px;
-    padding: 1px 6px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    margin-top: 0;
+    height: 18px;
+    min-height: 18px;
+    padding: 0 5px;
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-sm);
-    background: transparent;
+    background: var(--surface-solid);
     color: var(--text);
     font-family: var(--font-scoreboard);
     font-size: var(--font-xs);
-    font-weight: 700;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
     line-height: 1;
+  }
+  .match-centre .commentary .event.goal > .incident-score {
+    border-color: color-mix(in srgb, var(--live) 38%, transparent);
+    background: color-mix(in srgb, var(--live) 14%, var(--surface-solid));
+  }
+  .match-centre .commentary .event.own-goal > .incident-score {
+    border-color: color-mix(in srgb, var(--danger) 38%, transparent);
+    background: color-mix(in srgb, var(--danger) 12%, var(--surface-solid));
   }
   .match-centre .commentary .event > .event-team {
     grid-column: 5;
     grid-row: 1;
+    z-index: 1;
     justify-self: end;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    height: 18px;
     margin-left: 0;
-    padding: 1px 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
     color: var(--muted);
     font-family: var(--font-ui);
     font-size: var(--font-xs);
-    font-weight: 700;
-    letter-spacing: 0.03em;
-    line-height: 15px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    line-height: 18px;
     white-space: nowrap;
   }
-  .match-centre .commentary .event.home > .event-team {
-    background: var(--accent-soft);
-    color: var(--accent);
+  .match-centre .commentary .event > .event-team::before {
+    content: '';
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--muted);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 12%, transparent);
   }
+  .match-centre .commentary .event.home > .event-team,
   .match-centre .commentary .event.away > .event-team {
-    background: var(--ov-away-soft);
-    color: var(--ov-away-text, var(--ov-away));
+    background: transparent;
+    color: color-mix(in srgb, var(--text) 78%, var(--muted));
+  }
+  .match-centre .commentary .event.home > .event-team::before {
+    background: var(--commentary-home, var(--accent));
+  }
+  .match-centre .commentary .event.away > .event-team::before {
+    background: var(--commentary-away, var(--away));
   }
   .match-centre .commentary-controls {
-    padding: 6px 0 4px;
+    padding: 8px 0 7px;
   }
   .match-centre .commentary-controls .timeline-toolbar {
     margin: 0;
   }
-  .match-centre .commentary-filter-chips button {
-    min-height: 27px;
+  .match-centre .commentary-filter-chips > button,
+  .match-centre .commentary-filter-trigger {
+    min-height: 26px;
+    padding: 2px 9px;
+    border: 1px solid var(--border);
     border-radius: var(--radius-pill);
+    background: var(--surface-solid);
+    color: var(--muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-xs);
+    font-weight: 600;
+    line-height: 1.15;
+    cursor: pointer;
+    transition:
+      border-color var(--duration-fast) var(--ease-out),
+      background-color var(--duration-fast) var(--ease-out),
+      color var(--duration-fast) var(--ease-out);
+  }
+  .match-centre .commentary-filter-chips > button:hover:not(:disabled),
+  .match-centre .commentary-filter-trigger:hover:not(:disabled) {
+    border-color: var(--border-strong);
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+  .match-centre .commentary-filter-chips > button:active:not(:disabled),
+  .match-centre .commentary-filter-trigger:active:not(:disabled) {
+    transform: translateY(0.5px);
+  }
+  .match-centre .commentary-filter-chips > button.is-active,
+  .match-centre .commentary-filter-trigger.is-active {
+    border-color: var(--border-strong);
+    background: var(--surface-hover);
+    box-shadow: var(--shadow-control);
+    color: var(--text);
+    font-weight: 700;
+  }
+  .match-centre .commentary-filter-chips > button.is-active:hover:not(:disabled),
+  .match-centre .commentary-filter-trigger.is-active:hover:not(:disabled) {
+    border-color: var(--accent-border);
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+  .shell.theme-light .match-centre .commentary-filter-chips > button:not(.is-active),
+  .shell.theme-light .match-centre .commentary-filter-trigger:not(.is-active) {
+    background: transparent;
+  }
+  .shell.theme-light .match-centre .commentary-filter-chips > button.is-active,
+  .shell.theme-light .match-centre .commentary-filter-trigger.is-active {
+    border-color: var(--border-strong);
+    background: var(--surface-solid);
+  }
+  .match-centre .commentary-filter-menu {
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-control);
+    background: var(--surface-elevated);
+    box-shadow: var(--shadow-menu);
+  }
+  .match-centre .commentary-filter-menu button {
+    min-height: 28px;
+    padding: 5px 8px 5px 6px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text);
+    font-family: var(--font-ui);
+    font-size: var(--font-xs);
+    font-weight: 550;
+    cursor: pointer;
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      color var(--duration-fast) var(--ease-out),
+      transform var(--duration-fast) var(--ease-out);
+  }
+  .match-centre .commentary-filter-menu button:hover {
+    background: var(--surface-hover);
+  }
+  .match-centre .commentary-filter-menu button:active {
+    transform: scale(0.985);
+  }
+  .match-centre .commentary-filter-menu button.is-active {
+    background: var(--interactive-soft);
+    color: var(--interactive-text);
+    font-weight: 700;
+  }
+  .match-centre .commentary-filter-menu .filter-menu-count {
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--font-xs);
+  }
+  .match-centre .commentary-filter-menu button.is-active .filter-menu-count {
+    color: inherit;
   }
   .match-centre .commentary-controls .sort-toggle {
-    min-height: 24px;
-    padding: 1px 7px;
-    border: 1px solid var(--border);
+    min-height: 26px;
+    padding: 2px 6px;
+    border: 1px solid transparent;
     border-radius: var(--radius-sm);
     background: transparent;
     color: var(--muted);
     font-size: var(--font-xs);
     font-weight: 600;
+    line-height: 1.15;
+    cursor: pointer;
+    transition:
+      border-color var(--duration-fast) var(--ease-out),
+      background-color var(--duration-fast) var(--ease-out),
+      color var(--duration-fast) var(--ease-out);
   }
-  .match-centre .commentary-controls .sort-toggle:hover {
-    border-color: var(--border-strong);
+  .match-centre .commentary-controls .sort-toggle:hover:not(:disabled) {
+    border-color: transparent;
     background: var(--surface-hover);
     color: var(--text);
+  }
+  .match-centre .commentary-controls .sort-toggle:active:not(:disabled) {
+    transform: translateY(0.5px);
   }
   .match-centre .commentary-controls .sort-toggle svg {
     flex: none;
   }
   .match-centre .commentary-toolbar-meta .timeline-count {
+    color: var(--muted);
     font-size: var(--font-xs);
     line-height: 1.1;
     white-space: nowrap;
@@ -158,51 +474,78 @@
     height: 14px;
   }
   .match-centre .commentary .event-kind {
-    color: var(--muted);
-    font-size: var(--font-body);
-    font-weight: 500;
-    line-height: 16px;
-    overflow-wrap: break-word;
-  }
-  .match-centre .commentary .event p {
-    margin-top: 3px;
     color: var(--text);
     font-size: var(--font-body);
+    font-weight: 600;
+    line-height: 18px;
+    overflow-wrap: anywhere;
+  }
+  .match-centre .commentary .event p {
+    margin-top: 2px;
+    color: var(--muted);
+    font-size: var(--font-xs);
+    font-weight: 400;
     line-height: 1.42;
+    overflow-wrap: anywhere;
   }
   .match-centre .commentary .event.goal .event-icon,
-  .match-centre .commentary .event.goal .event-kind {
-    color: var(--accent);
-  }
   .match-centre .commentary .event.goal time {
-    color: var(--accent);
+    color: var(--text);
   }
-  .match-centre .commentary .event.yellow time,
+  .match-centre .commentary .event.goal .event-kind {
+    color: var(--text);
+  }
+  .match-centre .commentary .event.yellow time {
+    color: var(--muted);
+  }
   .match-centre .commentary .event.yellow .event-kind {
     color: var(--text);
   }
+  .match-centre .commentary .event.major time,
+  .match-centre .commentary .event.major .event-icon {
+    color: var(--warning);
+  }
+  .match-centre .commentary .event.major .event-kind {
+    color: var(--text);
+  }
   .match-centre .commentary .event.own-goal .event-icon,
-  .match-centre .commentary .event.own-goal .event-kind,
+  .match-centre .commentary .event.own-goal time,
   .match-centre .commentary .event.red .event-icon,
-  .match-centre .commentary .event.red .event-kind {
+  .match-centre .commentary .event.red time {
     color: var(--danger);
   }
-  .match-centre .commentary :is(.goal, .own-goal, .red, .yellow, .major) .event-kind {
+  .match-centre .commentary .event.own-goal .event-kind,
+  .match-centre .commentary .event.red .event-kind {
+    color: var(--text);
+  }
+  .match-centre .commentary :is(.goal, .own-goal, .red, .major) .event-kind {
+    font-weight: 650;
+  }
+  .match-centre .commentary :is(.goal, .own-goal, .red, .major) time {
     font-weight: 700;
   }
-  .match-centre .commentary :is(.goal, .own-goal, .red, .yellow, .major) time {
-    font-weight: 750;
+  .match-centre .commentary :is(.goal, .own-goal, .red, .major) p {
+    color: color-mix(in srgb, var(--text) 76%, var(--muted));
   }
   @media (max-width: 340px) {
     .match-centre .commentary-controls .timeline-toolbar {
-      gap: 5px;
+      gap: 4px;
     }
-    .match-centre .commentary-filter-chips button {
-      min-height: 25px;
-      padding-inline: 8px;
+    .match-centre .commentary-filter-chips > button,
+    .match-centre .commentary-filter-trigger {
+      min-height: 24px;
+      padding-inline: 7px;
+      font-size: var(--font-xs);
+    }
+    .match-centre .commentary-controls .sort-toggle {
+      min-height: 24px;
+      padding: 2px 6px;
+    }
+    .match-centre .commentary-controls .sort-toggle-label {
+      display: none;
     }
     .match-centre .commentary .event {
-      grid-template-columns: 36px 14px minmax(0, 1fr) auto auto;
+      grid-template-columns: 34px 14px minmax(0, 1fr) auto auto;
       column-gap: 6px;
     }
   }

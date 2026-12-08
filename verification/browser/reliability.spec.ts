@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { installBridge } from './bridge';
+import { installBridge, openRowAlerts } from './bridge';
 import { mockSnapshot, mockSnapshotWithUcl } from '../../src/test-fixtures/fixtures';
 import { largeSnapshot } from '../fixtures/large';
 import { matchesView } from '../../src/matchViews';
@@ -121,10 +121,10 @@ test('a save failure after the native write reconciles the persisted preference 
   page,
 }) => {
   await open(page, { failures: { save: 1 }, savePersistsBeforeFail: true });
-  const bell = page.locator('[data-match-id="demo-1"] .match-bell');
+  const bell = page.locator('[data-match-id="demo-1"] .card-more');
   await expect(bell).toHaveAttribute('data-alert-state', 'team-active');
 
-  await bell.click();
+  await openRowAlerts(page, bell);
   await page.getByRole('button', { name: 'On', exact: true }).click();
   await expect(errorBanner(page)).toHaveText(/Could not save settings/);
   // The IPC error happened after Rust persisted: the reconciliation read must surface it.
@@ -141,8 +141,8 @@ test('a save failure after the native write reconciles the persisted preference 
 
 test('a rejected save rolls the optimistic bell back and a later retry succeeds', async ({ page }) => {
   await open(page, { failures: { save: 1 } });
-  const bell = page.locator('[data-match-id="demo-1"] .match-bell');
-  await bell.click();
+  const bell = page.locator('[data-match-id="demo-1"] .card-more');
+  await openRowAlerts(page, bell);
   await page.getByRole('button', { name: 'On', exact: true }).click();
   await expect(errorBanner(page)).toHaveText(/Could not save settings/);
   await expect(bell).toHaveAttribute('data-alert-state', 'team-active');
@@ -157,8 +157,8 @@ test('a rejected save rolls the optimistic bell back and a later retry succeeds'
 
 test('a save retry survives failure of the first reconciliation read', async ({ page }) => {
   await open(page);
-  const bell = page.locator('[data-match-id="demo-1"] .match-bell');
-  await bell.click();
+  const bell = page.locator('[data-match-id="demo-1"] .card-more');
+  await openRowAlerts(page, bell);
   await setFailures(page, { save: 1, load: 1 });
   await page.getByRole('button', { name: 'On', exact: true }).click();
   await expect(errorBanner(page)).toHaveText(/Could not save settings/);
@@ -175,8 +175,8 @@ test('a save retry survives failure of the first reconciliation read', async ({ 
 
 test('rapid bell toggles stay serialized and the last persisted preference wins', async ({ page }) => {
   await open(page, { saveDelayMs: 150 });
-  const bell = page.locator('[data-match-id="demo-1"] .match-bell');
-  await bell.click();
+  const bell = page.locator('[data-match-id="demo-1"] .card-more');
+  await openRowAlerts(page, bell);
   await page.getByRole('button', { name: 'On', exact: true }).click();
   await page.getByRole('button', { name: 'Muted', exact: true }).click();
   await page.getByRole('button', { name: 'On', exact: true }).click();
@@ -239,7 +239,7 @@ for (const theme of ['dark', 'light'] as const) {
     const themed = partialSnapshot();
     themed.settings = { ...themed.settings, theme };
     await open(page, { snapshot: themed, failures: { save: 1 } });
-    const bell = page.locator('[data-match-id="demo-1"] .match-bell');
+    const bell = page.locator('[data-match-id="demo-1"] .card-more');
     const violations = async () =>
       (await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()).violations
         .filter((rule) => rule.impact === 'serious' || rule.impact === 'critical')
@@ -247,7 +247,7 @@ for (const theme of ['dark', 'light'] as const) {
 
     expect(await violations()).toEqual([]);
     await expect(offlineBanner(page)).toBeVisible();
-    await bell.click();
+    await openRowAlerts(page, bell);
     await page.getByRole('button', { name: 'On', exact: true }).click();
     await expect(errorBanner(page)).toHaveText(/Could not save settings/);
     expect(await violations()).toEqual([]);
@@ -298,7 +298,8 @@ test('switching competition in Results shows a pending state instead of a false 
   await expect(page.getByRole('button', { name: /Match details:.*Brighton & Hove Albion.*Everton/ })).toBeVisible();
 
   await page.getByRole('button', { name: /^Competition:/ }).click();
-  await page.getByRole('option', { name: 'Champions League' }).click();
+  await page.getByRole('option', { name: 'Champions League', exact: true }).click();
+  await page.getByRole('option', { name: 'Premier League', exact: true }).click();
   await expect(page.getByRole('status', { name: 'Loading fixtures' })).toBeVisible();
   await expect(page.getByText('No recent results')).toBeVisible();
 });
@@ -364,6 +365,15 @@ test('a season-density fixture list filters and navigates without losing focus',
   });
   expect(Math.abs(scrollMetrics.after - scrollMetrics.before)).toBeLessThanOrEqual(8);
 
+  const denseRow = page.locator('.match-card:has(.card-more[data-alert-state])').nth(6);
+  await denseRow.locator('.match-open').click({ button: 'right' });
+  await expect(page.locator('.card-menu')).toBeInViewport({ ratio: 1 });
+  await page.getByRole('menuitem', { name: 'Match alerts' }).click();
+  const denseAlerts = page.locator('.alert-menu');
+  await expect(denseAlerts).toBeInViewport({ ratio: 1 });
+  await denseAlerts.getByRole('button').last().click({ trial: true });
+  await page.keyboard.press('Escape');
+
   await page.getByRole('button', { name: 'Following only', exact: true }).click();
   await expect(page.locator('.match-card')).toHaveCount(expectedFollowing);
   const first = page.getByRole('button', { name: /^Match details:/ }).first();
@@ -373,9 +383,9 @@ test('a season-density fixture list filters and navigates without losing focus',
   await page.keyboard.press('Escape');
   await expect(first).toBeFocused();
 
-  const bell = page.locator('.match-card .match-bell').first();
+  const bell = page.locator('.match-card .card-more[data-alert-state]').first();
   await bell.scrollIntoViewIfNeeded();
-  await bell.click();
+  await openRowAlerts(page, bell);
   const alertMenu = page.locator('.alert-menu');
   await expect(alertMenu).toBeVisible();
   const alertBox = await alertMenu.boundingBox();
@@ -421,9 +431,9 @@ test('a complete mocked journey raises no uncaught page or console errors', asyn
     await expect(page.getByRole('tabpanel', { name: tab, exact: true })).toBeVisible();
   }
   await page.keyboard.press('Escape');
-  await page.locator('[data-match-id="demo-1"] .match-bell').click();
+  await openRowAlerts(page, page.locator('[data-match-id="demo-1"] .card-more'));
   await page.getByRole('button', { name: 'On', exact: true }).click();
-  await expect(page.locator('[data-match-id="demo-1"] .match-bell')).toHaveAttribute('data-alert-state', 'on');
+  await expect(page.locator('[data-match-id="demo-1"] .card-more')).toHaveAttribute('data-alert-state', 'on');
   await page.getByRole('button', { name: 'Results', exact: true }).click();
   await expect(page.getByRole('button', { name: /Match details:.*Brighton & Hove Albion.*Everton/ })).toBeVisible();
   expect(errors).toEqual([]);

@@ -1,12 +1,4 @@
 @layer scoreboard {
-  /* The compact table swaps the crest for the club's full name at 351px, but the name
-     needs about 25px more than the crest leaves it until the widget reaches roughly
-     412px. In that band the name wins and the crest steps aside, so no club prints as
-     half a word ("Slovan Bratislav…", "Bayern Mun…") at the widget's 390px default.
-     Column tracks, the 24px follow target and the name's hit area are untouched. */
-  @media (min-width: 351px) and (max-width: 411px) {
-    .standings-view .lt-club .badge {
-      display: none;
-    }
-  }
+  /* Club crests stay visible across all supported window widths, paired with
+     compact club names and an integrated favorite indicator inside the club cell. */
 }

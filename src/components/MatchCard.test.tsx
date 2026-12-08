@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { MatchAlertsButton, MatchCard } from './MatchCard';
 import { MatchDetails } from './MatchDetails';
 import { defaults, mockMatches } from '../test-fixtures/fixtures';
+import { openRowAlerts } from '../test-fixtures/rowAlerts';
 import type { Settings } from '../types';
 import { useApp } from '../store';
 
@@ -39,7 +40,7 @@ it('offers the same explicit alert choices from the list and details', () => {
   useApp.setState({ save });
   const match = mockMatches[2];
   const { unmount } = render(<MatchCard match={match} settings={defaults} onOpen={() => {}} />);
-  fireEvent.click(screen.getByRole('button', { name: /Match alerts:/ }));
+  openRowAlerts(/More actions:/);
   const menu = screen.getByRole('dialog');
   expect(within(menu).getByRole('button', { name: 'Club default' }).getAttribute('aria-pressed')).toBe('true');
   fireEvent.click(within(menu).getByRole('button', { name: 'On' }));
@@ -82,7 +83,7 @@ it('lets Tab leave the context menu in the pressed direction', () => {
   // Shift+Tab dismisses back onto the card control just before the menu.
   fireEvent.keyDown(within(open()).getAllByRole('menuitem')[0], { key: 'Tab', shiftKey: true });
   expect(screen.queryByRole('menu')).toBeNull();
-  expect((document.activeElement as HTMLElement | null)?.className).toContain('alert-trigger');
+  expect((document.activeElement as HTMLElement | null)?.className).toContain('card-more');
 });
 
 it('hides alert controls for completed and cancelled matches', () => {
@@ -90,7 +91,9 @@ it('hides alert controls for completed and cancelled matches', () => {
   const { rerender } = render(<MatchAlertsButton match={{ ...match, status: 'fulltime' }} settings={defaults} />);
   expect(screen.queryByRole('button', { name: /Match alerts:/ })).toBeNull();
   rerender(<MatchCard match={{ ...match, status: 'cancelled' }} settings={defaults} onOpen={() => {}} />);
-  expect(screen.queryByRole('button', { name: /Match alerts:/ })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /More actions:/ }));
+  expect(screen.getByRole('menuitem', { name: 'Open match details' })).toBeTruthy();
+  expect(screen.queryByRole('menuitem', { name: 'Match alerts' })).toBeNull();
 });
 
 it('returns keyboard focus to the match details button after using the card menu', () => {
@@ -130,14 +133,28 @@ it('explains what team defaults mean for this fixture', () => {
   rerender(
     <MatchAlertsButton
       match={match}
-      settings={{ ...defaults, favorites: [match.home.id], reminders: false, starts: false, goals: false }}
+      settings={{
+        ...defaults,
+        favorites: [match.home.id],
+        reminders: false,
+        starts: false,
+        goals: false,
+        halfTime: false,
+      }}
     />,
   );
   expect(screen.getByText(/Club alerts are off in Settings/)).toBeTruthy();
   rerender(
     <MatchAlertsButton
       match={match}
-      settings={{ ...defaults, favorites: [match.home.id], reminders: false, starts: false, goals: true }}
+      settings={{
+        ...defaults,
+        favorites: [match.home.id],
+        reminders: false,
+        starts: false,
+        goals: true,
+        halfTime: false,
+      }}
     />,
   );
   expect(screen.getByText(`Club alerts for ${match.home.name}: goals.`)).toBeTruthy();
@@ -370,15 +387,25 @@ it('answers whether this match will notify, one event at a time', () => {
 
   // Club default: a followed club only sends the events whose switch is on.
   expect(
-    opened({ ...defaults, favorites: [match.home.id], reminders: true, starts: false, goals: false, fullTime: false }),
+    opened({
+      ...defaults,
+      favorites: [match.home.id],
+      reminders: true,
+      starts: false,
+      goals: false,
+      halfTime: false,
+      fullTime: false,
+      redCards: false,
+    }),
   ).toEqual({
     state: 'team-active',
     answer: 'Will notify you about: Kick-off reminder (15 min before).',
-    silent: 'Silent here: Kick-off, Goals, Full-time result — those switches are off in Settings.',
+    silent:
+      'Silent here: Kick-off, Goals, Half-time score, Full-time result, Red cards — those switches are off in Settings.',
   });
 
-  // Override On: it replaces the club default for reminder, kick-off and goals, so no
-  // club has to be followed, but the final whistle still needs its own switch.
+  // Override On: it replaces the club default for reminder, kick-off, goals and half-time, so no
+  // club has to be followed, while full-time and red cards still need their own switches.
   expect(
     opened({
       ...defaults,
@@ -386,13 +413,15 @@ it('answers whether this match will notify, one event at a time', () => {
       reminders: false,
       starts: false,
       goals: false,
+      halfTime: false,
       fullTime: false,
+      redCards: false,
       matchAlerts: { [match.id]: { enabled: true, expiresAt: '2099-01-01T00:00:00Z' } },
     }),
   ).toEqual({
     state: 'on',
-    answer: 'Will notify you about: Kick-off reminder (15 min before), Kick-off, Goals.',
-    silent: 'Silent here: Full-time result — that switch is off in Settings.',
+    answer: 'Will notify you about: Kick-off reminder (15 min before), Kick-off, Goals, Half-time score.',
+    silent: 'Silent here: Full-time result, Red cards — those switches are off in Settings.',
   });
 
   // Override Muted: nothing survives, whatever the global switches say, so the verdict
@@ -404,20 +433,42 @@ it('answers whether this match will notify, one event at a time', () => {
       reminders: true,
       starts: true,
       goals: true,
+      halfTime: true,
       fullTime: true,
+      redCards: true,
       matchAlerts: { [match.id]: { enabled: false, expiresAt: '2099-01-01T00:00:00Z' } },
     }),
   ).toEqual({ state: 'muted', answer: 'Muted for this match: nothing will notify you.', silent: null });
 
   // A followed club with every switch off, and an unfollowed fixture with no override.
   expect(
-    opened({ ...defaults, favorites: [match.home.id], reminders: false, starts: false, goals: false, fullTime: false }),
+    opened({
+      ...defaults,
+      favorites: [match.home.id],
+      reminders: false,
+      starts: false,
+      goals: false,
+      halfTime: false,
+      fullTime: false,
+      redCards: false,
+    }),
   ).toEqual({
     state: 'off',
     answer: 'Every alert switch is off in Settings: nothing will notify you.',
     silent: null,
   });
-  expect(opened({ ...defaults, favorites: [], reminders: true, starts: true, goals: true, fullTime: true })).toEqual({
+  expect(
+    opened({
+      ...defaults,
+      favorites: [],
+      reminders: true,
+      starts: true,
+      goals: true,
+      halfTime: true,
+      fullTime: true,
+      redCards: true,
+    }),
+  ).toEqual({
     state: 'off',
     answer: 'No club is followed and no override is set: nothing will notify you.',
     silent: null,
@@ -425,17 +476,77 @@ it('answers whether this match will notify, one event at a time', () => {
 
   // Everything switched on and followed: one sentence, no silent list.
   expect(
-    opened({ ...defaults, favorites: [match.home.id], reminders: true, starts: true, goals: true, fullTime: true }),
+    opened({
+      ...defaults,
+      favorites: [match.home.id],
+      reminders: true,
+      starts: true,
+      goals: true,
+      halfTime: true,
+      fullTime: true,
+      redCards: true,
+    }),
   ).toEqual({
     state: 'team-active',
-    answer: 'Will notify you about: Kick-off reminder (15 min before), Kick-off, Goals, Full-time result.',
+    answer:
+      'Will notify you about: Kick-off reminder (15 min before), Kick-off, Goals, Half-time score, Full-time result, Red cards.',
     silent: null,
   });
 });
 
 it('describes the alert popover with the resolved answer', () => {
   const match = mockMatches[2];
-  render(<MatchAlertsButton match={match} settings={{ ...defaults, favorites: [match.home.id], fullTime: true }} />);
+  render(
+    <MatchAlertsButton
+      match={match}
+      settings={{ ...defaults, favorites: [match.home.id], fullTime: true, redCards: true }}
+    />,
+  );
   fireEvent.click(screen.getByRole('button', { name: /^Match alerts:/ }));
-  expect(alertAnswer()).toBe('Will notify you about: Kick-off reminder (15 min before), Kick-off, Full-time result.');
+  expect(alertAnswer()).toBe(
+    'Will notify you about: Kick-off reminder (15 min before), Kick-off, Half-time score, Full-time result, Red cards.',
+  );
+});
+
+it('gives drawn matches equal emphasis while marking winners and beaten clubs on decisive results', () => {
+  const draw = mockMatches[4];
+  const { container, rerender } = render(<MatchCard match={draw} settings={defaults} onOpen={() => {}} />);
+  expect(container.querySelectorAll('.team-line.is-winner')).toHaveLength(0);
+  expect(container.querySelectorAll('.team-line.is-beaten')).toHaveLength(0);
+  expect(container.querySelectorAll('.scores strong.is-beaten')).toHaveLength(0);
+
+  const decisive = { ...draw, homeScore: 2, awayScore: 0 };
+  rerender(<MatchCard match={decisive} settings={defaults} onOpen={() => {}} />);
+  const lines = container.querySelectorAll('.team-line');
+  expect(lines[0].classList.contains('is-winner')).toBe(true);
+  expect(lines[1].classList.contains('is-beaten')).toBe(true);
+  const scores = container.querySelectorAll('.scores strong');
+  expect(scores[0].classList.contains('is-beaten')).toBe(false);
+  expect(scores[1].classList.contains('is-beaten')).toBe(true);
+});
+
+it('shows the relative day inside the card when showDate is enabled for a future fixture', () => {
+  const now = new Date('2026-11-14T12:00:00Z');
+  const { container } = render(
+    <MatchCard
+      match={{ ...mockMatches[2], kickoff: '2026-11-15T19:45:00Z' }}
+      settings={defaults}
+      onOpen={() => {}}
+      now={now}
+      showDate
+    />,
+  );
+  expect(container.querySelector('.fixture-time .kickoff-date')?.textContent).toBe('Tomorrow');
+});
+
+it('omits routine FT labels when hideRoutineFt is set while keeping special statuses such as AET', () => {
+  const ft = { ...mockMatches[0], status: 'fulltime' as const, detail: 'Full-time', homeScore: 2, awayScore: 1 };
+  const { container, rerender } = render(
+    <MatchCard match={ft} settings={defaults} onOpen={() => {}} showCompetition hideRoutineFt />,
+  );
+  expect(container.querySelector('.fixture-time')?.textContent).not.toContain('FT');
+
+  const aet = { ...ft, detail: 'After Extra Time' };
+  rerender(<MatchCard match={aet} settings={defaults} onOpen={() => {}} showCompetition hideRoutineFt />);
+  expect(container.querySelector('.fixture-time')?.textContent).toContain('AET');
 });

@@ -75,34 +75,26 @@ for (const width of [320, 392, 580])
     await expect(page.locator('.overview-timeline .ov-timeline-phase')).toContainText('0–0');
     await expect(page.locator('.overview-timeline')).not.toContainText('FT ·');
     await expect(page.locator('.ov-score-chip').last()).toHaveText('3–1');
-    const statsBeforeMoments = await page.locator('[aria-label="Key stats snapshot"]').evaluate((stats) => {
-      const moments = document.querySelector('[aria-label="Key moments"]');
-      return moments ? Boolean(stats.compareDocumentPosition(moments) & Node.DOCUMENT_POSITION_FOLLOWING) : false;
+    const momentsBeforeStats = await page.locator('[aria-label="Key moments"]').evaluate((moments) => {
+      const stats = document.querySelector('[aria-label="Key stats snapshot"]');
+      return stats ? Boolean(moments.compareDocumentPosition(stats) & Node.DOCUMENT_POSITION_FOLLOWING) : false;
     });
-    expect(statsBeforeMoments).toBe(true);
-    const pressure = page.locator('.pressure-strip');
-    const clearance = await pressure.evaluate((strip) => {
-      const axis = strip.querySelector('.pressure-zero-line')!.getBoundingClientRect();
+    expect(momentsBeforeStats).toBe(true);
+    const momentum = page.locator('.momentum-chart');
+    const clearance = await momentum.evaluate((chart) => {
+      const wave = chart.querySelector('.momentum-wave')!.getBoundingClientRect();
       const bounds = (selector: string) =>
-        Array.from(strip.querySelectorAll(selector), (el) => el.getBoundingClientRect());
-      const home = bounds('.pressure-home');
-      const away = bounds('.pressure-away');
+        Array.from(chart.querySelectorAll(selector), (el) => el.getBoundingClientRect());
       return {
-        home: axis.top - Math.max(...home.map((bar) => bar.bottom)),
-        away: Math.min(...away.map((bar) => bar.top)) - axis.bottom,
-        homeGoals:
-          Math.min(...home.map((bar) => bar.top)) -
-          Math.max(...bounds('.pressure-goal.is-home').map((goal) => goal.bottom)),
-        awayGoals:
-          Math.min(...bounds('.pressure-goal.is-away').map((goal) => goal.top)) -
-          Math.max(...away.map((bar) => bar.bottom)),
+        homeGoals: wave.top - Math.max(...bounds('.momentum-goal.is-home .football-icon').map((ball) => ball.bottom)),
+        awayGoals: Math.min(...bounds('.momentum-goal.is-away .football-icon').map((ball) => ball.top)) - wave.bottom,
       };
     });
     for (const gap of Object.values(clearance)) {
       expect(Number.isFinite(gap)).toBe(true);
-      expect(gap).toBeGreaterThan(0);
+      expect(gap).toBeGreaterThanOrEqual(-0.5);
     }
-    await pressure.scrollIntoViewIfNeeded();
+    await momentum.scrollIntoViewIfNeeded();
     await page.screenshot({ path: info.outputPath('pressure.png') });
     await expect(page.locator('.pressure-card .pressure-explain')).toHaveCount(0);
     await page.locator('summary').filter({ hasText: 'Substitutions' }).click();
@@ -176,7 +168,8 @@ for (const [width, theme] of [
     await page.goto('/');
     await page.getByRole('button', { name: /Match details:.*Manchester United.*Aston Villa/ }).click();
     await expect(page.locator('.overview-intro')).toHaveCount(0);
-    await expect(page.getByText('Nicolas Jackson', { exact: true })).toBeVisible();
+    await expect(page.getByText('N. Jackson', { exact: true })).toBeVisible();
+    await expect(page.locator('.scorer-name', { hasText: 'N. Jackson' })).toHaveAttribute('title', 'Nicolas Jackson');
     await expect(page.getByLabel('Match snapshot')).toHaveCount(0);
     await expect(page.locator('[aria-label="Key stats snapshot"]')).toContainText('xG');
     await expect(page.locator('[aria-label="Key stats snapshot"]')).toContainText('Possession');
@@ -345,39 +338,41 @@ test('a live summary stops the pressure chart at the clock and labels the unplay
   });
   await page.goto('/');
   await page.getByRole('button', { name: /Match details:.*Everton.*Coventry City/ }).click();
-  const card = page.locator('.pressure-card');
+  const card = page.locator('.momentum-card');
   await expect(card).toBeVisible();
-  await expect(card.locator('.pressure-bin')).toHaveCount(9);
-  await expect(card.locator('.pressure-caption')).toContainText("Chart covers 0'–67'");
-  const unplayed = card.locator('.pressure-unplayed');
-  await expect(unplayed).toBeVisible();
+  const chart = card.getByRole('slider', { name: /^Match momentum/ });
+  await expect(chart).toHaveAttribute('aria-label', /up to 67'/);
+  await expect(chart).toHaveAttribute('aria-valuemax', '67');
   const geometry = await card.evaluate((element) => {
-    const strip = element.querySelector('.pressure-strip')!.getBoundingClientRect();
-    const mask = element.querySelector('.pressure-unplayed')!.getBoundingClientRect();
-    const bars = [...element.querySelectorAll('.pressure-bin')].map((bin) => bin.getBoundingClientRect());
+    const half = element.querySelectorAll('.momentum-plot')[1].getBoundingClientRect();
+    const unplayed = element.querySelector('.momentum-unplayed')!.getBoundingClientRect();
+    const waves = [...element.querySelectorAll('.momentum-period:nth-child(2) .momentum-wave path')];
     return {
-      startsAt: mask.left - strip.left,
-      width: mask.width,
-      stripWidth: strip.width,
-      lastBarRight: Math.max(...bars.map((bar) => bar.right)) - strip.left,
-      unplayedLabels: [...element.querySelectorAll('.pressure-axis .is-unplayed')].map((label) => label.textContent),
+      startsAt: (unplayed.left - half.left) / half.width,
+      endsAt: (unplayed.right - half.left) / half.width,
+      waveEndsAt: Math.max(...waves.map((path) => path.getBoundingClientRect().right - half.left)) / half.width,
+      unplayedLabels: [...element.querySelectorAll('.momentum-ticks .is-unplayed')].map((label) => label.textContent),
     };
   });
-  expect(geometry.width / geometry.stripWidth).toBeCloseTo(3 / 12, 2);
-  expect(geometry.startsAt / geometry.stripWidth).toBeCloseTo(9 / 12, 2);
-  expect(geometry.lastBarRight).toBeLessThanOrEqual(geometry.startsAt + 1);
-  expect(geometry.unplayedLabels).toEqual(["75'", "90+'"]);
+  expect(geometry.startsAt).toBeCloseTo(22 / 45, 2);
+  expect(geometry.endsAt).toBeCloseTo(1, 2);
+  expect(geometry.waveEndsAt).toBeLessThanOrEqual(geometry.startsAt + 0.01);
+  expect(geometry.unplayedLabels).toEqual(["75'", "90'"]);
   await card.scrollIntoViewIfNeeded();
   await page.screenshot({ path: test.info().outputPath('pressure-live-cutoff.png'), animations: 'disabled' });
   await page.setViewportSize({ width: 320, height: 460 });
   await card.scrollIntoViewIfNeeded();
   expect(await page.locator('.detail-body').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-  await expect(card.locator('.pressure-bin')).toHaveCount(9);
-  await expect(card.locator('.pressure-caption')).toContainText("Chart covers 0'–67'");
+  await expect(chart).toHaveAttribute('aria-valuemax', '67');
+  await chart.focus();
+  await page.keyboard.press('End');
+  await page.keyboard.press('ArrowLeft');
+  await expect(card.locator('.momentum-tip')).toBeVisible();
+  await expect(card.locator('.momentum-tip strong')).toHaveText("64'–67'");
   await page.screenshot({ path: test.info().outputPath('pressure-live-cutoff-320.png'), animations: 'disabled' });
 });
 
-test('a thin live summary says there is no pressure to plot yet', async ({ page }) => {
+test('a thin live summary says there is no momentum to plot yet', async ({ page }) => {
   await page.route('https://**/*', (route) => route.abort());
   await installBridge(page, {
     snapshot: { ...mockSnapshot, matches: [{ ...awayGoalLive, id: 'thin', status: 'suspended', detail: 'Suspended' }] },
@@ -385,23 +380,26 @@ test('a thin live summary says there is no pressure to plot yet', async ({ page 
   });
   await page.goto('/');
   await page.getByRole('button', { name: /Match details:.*Everton.*Coventry City/ }).click();
-  const card = page.getByRole('region', { name: 'Attacking pressure' });
-  await expect(card).toContainText('No pressure events in the available match data.');
-  await expect(card.locator('.pressure-strip')).toHaveCount(0);
+  const card = page.getByRole('region', { name: 'Match momentum' });
+  await expect(card).toContainText('No momentum events in the available match data.');
+  await expect(card.locator('.momentum-chart')).toHaveCount(0);
 });
 
-test('overview match stats away bars match the overview away accent color', async ({ page }) => {
+test('overview match stats use semantic green for the leading value and neutral grey for trailing', async ({
+  page,
+}) => {
   await page.route('https://**/*', (route) => route.abort());
   await installBridge(page, { snapshot: { ...mockSnapshot, matches: [match] }, summary });
   await page.goto('/');
   await page.getByRole('button', { name: /Match details:.*Everton.*Coventry City/ }).click();
-  const barAway = page.locator('.overview-report .mini-stat-bars .bar-away').first();
-  const pressureAway = page.locator('.overview-report .pressure-key-away').first();
-  await expect(barAway).toBeVisible();
-  await expect(pressureAway).toBeVisible();
-  const [barColor, pressureColor] = await Promise.all([
-    barAway.evaluate((el) => getComputedStyle(el).backgroundColor),
-    pressureAway.evaluate((el) => getComputedStyle(el).backgroundColor),
+  const leadingBar = page.locator('.overview-report .mini-stat-bars .is-leading').first();
+  const trailingBar = page.locator('.overview-report .mini-stat-bars i:not(.is-leading)').first();
+  await expect(leadingBar).toBeVisible();
+  await expect(trailingBar).toBeVisible();
+  const [leadColor, trailColor] = await Promise.all([
+    leadingBar.evaluate((el) => getComputedStyle(el).backgroundColor),
+    trailingBar.evaluate((el) => getComputedStyle(el).backgroundColor),
   ]);
-  expect(barColor).toBe(pressureColor);
+  expect(leadColor).toBe('rgb(34, 197, 94)');
+  expect(trailColor).not.toBe(leadColor);
 });

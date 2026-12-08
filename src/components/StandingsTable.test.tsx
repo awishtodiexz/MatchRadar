@@ -52,14 +52,14 @@ function TableView(over: Partial<Parameters<typeof StandingsTable>[0]>) {
 const view = (over: Partial<Parameters<typeof StandingsTable>[0]> = {}) => render(<TableView {...over} />);
 
 describe('league table', () => {
-  it('renders every row with its zone class and a legend that names each zone and its ranks', () => {
+  it('renders every row with its zone class and keeps zone labels on the rank cell without a separate legend', () => {
     const { container } = view();
     expect(container.querySelectorAll('.league-table-row')).toHaveLength(2);
     expect(container.querySelector('.league-table-row.zone-ucl')).toBeTruthy();
     expect(container.querySelector('.league-table-row.zone-relegation')).toBeTruthy();
-    const legend = within(screen.getByRole('group', { name: 'Table zones' }));
-    expect(legend.getByText('Champions League').textContent).toMatch(/Champions League\s+1$/);
-    expect(legend.getByText('Relegation').textContent).toMatch(/Relegation\s+18$/);
+    expect(screen.queryByRole('group', { name: 'Table zones' })).toBeNull();
+    expect(screen.getByRole('cell', { name: '1 Champions League' })).toBeTruthy();
+    expect(screen.getByRole('cell', { name: '18 Relegation' })).toBeTruthy();
   });
 
   it('names the same zone differently for a Champions League table', () => {
@@ -68,12 +68,38 @@ describe('league table', () => {
       table: table({
         league: 'championsLeague',
         name: 'UEFA Champions League',
-        rows: [row('86', 'Real Madrid', 1, 'ucl')],
+        season: '2026-27 UEFA Champions League',
+        rows: [
+          row('86', 'Real Madrid', 1, 'ucl'),
+          row('132', 'Bayern Munich', 10, 'playoff'),
+          row('521', 'Slovan Bratislava', 35, 'eliminated'),
+        ],
       }),
     });
-    const legend = within(screen.getByRole('group', { name: 'Table zones' }));
-    expect(legend.getByText(/Round of 16/)).toBeTruthy();
-    expect(legend.queryByText(/^Champions League/)).toBeNull();
+    expect(screen.getByRole('cell', { name: '1 Round of 16' })).toBeTruthy();
+    expect(screen.getByRole('cell', { name: '10 Knockout play-offs' })).toBeTruthy();
+    expect(screen.getByRole('cell', { name: '35 Eliminated' })).toBeTruthy();
+    expect(screen.queryByRole('cell', { name: /Champions League/ })).toBeNull();
+    expect(screen.getByLabelText('Season 2026–27').textContent).toBe('2026–27');
+  });
+
+  it('distinguishes domestic relegation play-off places from automatic relegation', () => {
+    view({
+      tableLeague: 'bundesliga',
+      homeLeague: 'bundesliga',
+      table: table({
+        league: 'bundesliga',
+        name: 'German Bundesliga',
+        season: '2026-27 German Bundesliga',
+        rows: [
+          row('132', 'Bayern Munich', 1, 'ucl'),
+          row('134', 'VfB Stuttgart', 16, 'relegationPlayoff'),
+          row('125', 'Eintracht Frankfurt', 17, 'relegation'),
+        ],
+      }),
+    });
+    expect(screen.getByRole('cell', { name: '16 Relegation play-off' })).toBeTruthy();
+    expect(screen.getByRole('cell', { name: '17 Relegation' })).toBeTruthy();
   });
 
   it('gives every column a name a screen reader can read, not a hover-only title', () => {
@@ -98,15 +124,15 @@ describe('league table', () => {
     expect(toggle.getAttribute('title')).toBe('Arsenal');
   });
 
-  it('says the zone in words beside the colour and states which end of the form is latest', () => {
+  it('says the zone in words beside the colour and keeps all five form indicators consistent', () => {
     const t = table();
     t.rows[0] = { ...t.rows[0], form: ['W', 'D', 'L', 'W', 'W'] };
     const { container } = view({ table: t, matches: [] });
     expect(screen.getByRole('cell', { name: '1 Champions League' })).toBeTruthy();
     const form = screen.getByRole('cell', { name: 'Form W D L W W · oldest first, latest last' });
     expect(form).toBeTruthy();
-    expect(container.querySelectorAll('.lt-form .is-latest')).toHaveLength(1);
-    expect(container.querySelector('.lt-form .is-latest')?.textContent).toBe('W');
+    expect(container.querySelectorAll('.lt-form .is-latest')).toHaveLength(0);
+    expect(container.querySelectorAll('.lt-form i')).toHaveLength(5);
   });
 
   it('prints a dash and the column words instead of NaN when a provider row is sparse', () => {
@@ -123,13 +149,16 @@ describe('league table', () => {
     expect(document.body.textContent).not.toMatch(/NaN|undefined/);
   });
 
-  it('always offers the league switch as the single table competition selector', () => {
+  it('always offers the single-select competition dropdown for the table', () => {
     const onSelectLeague = vi.fn();
     view({ onSelectLeague });
-    const group = within(screen.getByRole('group', { name: 'Table competition' }));
-    fireEvent.click(group.getByRole('button', { name: 'Champions League' }));
+    const trigger = screen.getByRole('button', { name: 'Table competition: Premier League' });
+    fireEvent.click(trigger);
+    const listbox = screen.getByRole('listbox', { name: 'Table competition' });
+    expect(within(listbox).queryByRole('option', { name: 'All competitions' })).toBeNull();
+    expect(within(listbox).getByRole('option', { name: 'Premier League' }).getAttribute('aria-selected')).toBe('true');
+    fireEvent.click(within(listbox).getByRole('option', { name: 'Champions League' }));
     expect(onSelectLeague).toHaveBeenCalledWith('championsLeague');
-    expect(group.getByRole('button', { name: 'Premier League' }).getAttribute('aria-pressed')).toBe('true');
   });
 
   it('follows and unfollows a club from its row', () => {
@@ -183,14 +212,26 @@ describe('league table', () => {
     expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(3);
   });
 
-  it('prefers full 5-match standings form and marks the rightmost pill as latest', () => {
+  it('prefers full 5-match standings form in oldest-to-newest order with hover match details', () => {
     const t = table();
-    t.rows[0] = { ...t.rows[0], form: ['W', 'D', 'L', 'W', 'W'] };
+    t.rows[0] = {
+      ...t.rows[0],
+      form: ['W', 'D', 'L', 'W', 'W'],
+      formMatches: [
+        { result: 'W', opponent: 'Chelsea', home: true, goalsFor: 2, goalsAgainst: 1, date: '2026-11-01T15:00:00Z' },
+        { result: 'D', opponent: 'Liverpool', home: false, goalsFor: 1, goalsAgainst: 1, date: '2026-11-08T15:00:00Z' },
+        { result: 'L', opponent: 'Brighton', home: true, goalsFor: 0, goalsAgainst: 2, date: '2026-11-15T15:00:00Z' },
+        { result: 'W', opponent: 'Everton', home: false, goalsFor: 3, goalsAgainst: 0, date: '2026-11-22T15:00:00Z' },
+        { result: 'W', opponent: 'Fulham', home: true, goalsFor: 2, goalsAgainst: 0, date: '2026-11-29T15:00:00Z' },
+      ],
+    };
     const { container } = view({ table: t, matches: [] });
     const pills = [...container.querySelectorAll('.league-table-row:nth-of-type(2) .lt-form i')];
     expect(pills.map((el) => el.textContent)).toEqual(['W', 'D', 'L', 'W', 'W']);
-    expect(pills[4].classList.contains('is-latest')).toBe(true);
-    expect(pills[0].classList.contains('is-latest')).toBe(false);
+    expect(pills[0].getAttribute('title')).toMatch(/^W · vs Chelsea 2–1 · /);
+    expect(pills[1].getAttribute('title')).toMatch(/^D · at Liverpool 1–1 · /);
+    expect(pills[4].getAttribute('title')).toMatch(/^W · vs Fulham 2–0 · /);
+    expect(pills.every((el) => !el.classList.contains('is-latest'))).toBe(true);
   });
 
   it('fallback form uses the latest five results oldest first', () => {
@@ -241,5 +282,60 @@ describe('league table', () => {
     expect(detail.textContent).toContain('28 scored · 9 conceded');
     fireEvent.click(within(detail).getByRole('button', { name: /Live.*Chelsea/ }));
     expect(onOpenMatch).toHaveBeenCalledWith(clubMatch, 'standings-match-359');
+  });
+
+  it('omits the redundant form key line and uses recognizable short names for long clubs', () => {
+    const t = table({
+      rows: [
+        { ...row('349', 'Bournemouth', 1, 'ucl'), form: ['W', 'D', 'W', 'L', 'W'] },
+        row('388', 'Coventry City', 2, null),
+        row('306', 'Hull City', 3, null),
+        row('393', 'Nottingham Forest', 4, null),
+        row('373', 'Ipswich Town', 5, null),
+        row('384', 'Crystal Palace', 6, null),
+      ],
+    });
+    const { container } = view({ table: t, matches: [] });
+    expect(container.querySelector('.legend-form-key')).toBeNull();
+    expect([...container.querySelectorAll('.lt-full')].map((el) => el.textContent)).toEqual([
+      'Bournemouth',
+      'Coventry',
+      'Hull',
+      "Nott'm Forest",
+      'Ipswich',
+      'Crystal Palace',
+    ]);
+  });
+
+  it('qualifies bare zone names and strips empty provider parentheticals in the expanded note', () => {
+    const t = table({
+      rows: [
+        { ...row('359', 'Arsenal', 1, 'ucl'), note: 'Champions League' },
+        { ...row('364', 'Liverpool', 2, 'ucl'), note: 'Qualification - Champions League (Group Stage: )' },
+      ],
+    });
+    view({ table: t, matches: [] });
+    fireEvent.click(screen.getByRole('button', { name: /Arsenal.*breakdown/ }));
+    expect(screen.getByRole('cell', { name: 'Arsenal table breakdown' }).querySelector('.lt-note')?.textContent).toBe(
+      'Qualification · Champions League',
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Liverpool.*breakdown/ }));
+    expect(screen.getByRole('cell', { name: 'Liverpool table breakdown' }).querySelector('.lt-note')?.textContent).toBe(
+      'Qualification - Champions League',
+    );
+  });
+
+  it('explains non-contiguous qualification slots via rank tooltips', () => {
+    const t = table({
+      league: 'laLiga',
+      name: 'La Liga',
+      rows: [
+        { ...row('89', 'Real Sociedad', 6, 'uel'), note: 'Europa League' },
+        { ...row('100', 'Racing Santander', 10, 'uel'), note: 'Europa League' },
+      ],
+    });
+    const { container } = view({ tableLeague: 'laLiga', table: t, matches: [] });
+    const tenthRank = [...container.querySelectorAll('.lt-rank')][1];
+    expect(tenthRank?.getAttribute('title')).toContain('domestic cup');
   });
 });

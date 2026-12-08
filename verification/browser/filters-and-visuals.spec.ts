@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-import { installBridge } from './bridge';
+import { installBridge, openRowAlerts } from './bridge';
 
 test.beforeEach(async ({ page }) => {
   await page.clock.install({ time: new Date('2026-10-29T12:00:00Z') });
@@ -17,12 +17,12 @@ test('explores filters, bells, search and details', async ({ page }) => {
     await expect(page.getByRole('button', { name: /^Match details:/ }).first()).toBeVisible();
   }
   await page.getByRole('button', { name: 'All', exact: true }).click();
-  const bell = page.getByRole('button', { name: /Match alerts: Arsenal versus Chelsea/ });
-  await bell.click();
+  const bell = page.getByRole('button', { name: /More actions: Arsenal versus Chelsea/ });
+  await openRowAlerts(page, bell);
   await expect(page.getByRole('button', { name: 'Club default', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'On', exact: true }).click();
   await expect(bell).toHaveAttribute('data-alert-state', 'on');
-  await bell.click();
+  await openRowAlerts(page, bell);
   await page.getByRole('button', { name: 'Muted', exact: true }).click();
   await expect(bell).toHaveAttribute('data-alert-state', 'muted');
   await page.getByRole('button', { name: /Match details:.*Arsenal.*Chelsea/ }).click();

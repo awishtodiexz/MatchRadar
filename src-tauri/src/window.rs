@@ -266,9 +266,10 @@ pub(crate) fn resize(window: &tauri::WebviewWindow, size: ExpandedSize) -> Resul
         .map_err(|e| format!("Resize widget: {e}"))
 }
 
-/// Request Windows 11 native 8px rounded corners (`DWMWCP_ROUND`) and disable
-/// the duplicate DWM border stroke so the frameless transparent window's native
-/// corner mask and shadow align pixel-for-pixel with `.shell`'s CSS border.
+/// Request Windows 11 native 8px rounded corners (`DWMWCP_ROUND`), disable the
+/// duplicate DWM border stroke, and remove tao's 1-2px Windows 11 top non-client
+/// inset in `WM_NCCALCSIZE` so the WebView2 client area and `.shell`'s custom
+/// title bar sit flush against the window's top edge with seamless rounded corners.
 /// On Windows 10 or non-Windows platforms, unsupported attributes are ignored.
 #[cfg(target_os = "windows")]
 pub(crate) fn apply_native_frame(window: &tauri::WebviewWindow) {
@@ -278,6 +279,31 @@ pub(crate) fn apply_native_frame(window: &tauri::WebviewWindow) {
     const DWMWA_BORDER_COLOR: u32 = 34;
     const DWMWCP_ROUND: u32 = 2;
     const DWMWA_COLOR_NONE: u32 = 0xFFFFFFFE;
+    const WM_NCCALCSIZE: u32 = 0x0083;
+    const WM_NCDESTROY: u32 = 0x0082;
+    const SWP_NOSIZE: u32 = 0x0001;
+    const SWP_NOMOVE: u32 = 0x0002;
+    const SWP_NOZORDER: u32 = 0x0004;
+    const SWP_NOACTIVATE: u32 = 0x0010;
+    const SWP_FRAMECHANGED: u32 = 0x0020;
+    const TOP_FLUSH_SUBCLASS_ID: usize = 0x4D52_4E43;
+
+    #[repr(C)]
+    struct Rect {
+        left: i32,
+        top: i32,
+        right: i32,
+        bottom: i32,
+    }
+
+    type SubclassProc = unsafe extern "system" fn(
+        hwnd: *mut c_void,
+        u_msg: u32,
+        w_param: usize,
+        l_param: isize,
+        u_id_subclass: usize,
+        dw_ref_data: usize,
+    ) -> isize;
 
     #[link(name = "dwmapi")]
     extern "system" {
@@ -289,6 +315,64 @@ pub(crate) fn apply_native_frame(window: &tauri::WebviewWindow) {
         ) -> i32;
     }
 
+    #[link(name = "comctl32")]
+    extern "system" {
+        fn SetWindowSubclass(
+            hwnd: *mut c_void,
+            pfn_subclass: SubclassProc,
+            u_id_subclass: usize,
+            dw_ref_data: usize,
+        ) -> i32;
+        fn RemoveWindowSubclass(
+            hwnd: *mut c_void,
+            pfn_subclass: SubclassProc,
+            u_id_subclass: usize,
+        ) -> i32;
+        fn DefSubclassProc(hwnd: *mut c_void, u_msg: u32, w_param: usize, l_param: isize) -> isize;
+    }
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn IsZoomed(hwnd: *mut c_void) -> i32;
+        fn SetWindowPos(
+            hwnd: *mut c_void,
+            hwnd_insert_after: *mut c_void,
+            x: i32,
+            y: i32,
+            cx: i32,
+            cy: i32,
+            u_flags: u32,
+        ) -> i32;
+    }
+
+    // tao's Windows 11 undecorated-shadow handler adds a 1-2px `top_inset` in
+    // `WM_NCCALCSIZE` to avoid overlapping a DWM border. Because MatchRadar
+    // disables the DWM border (`DWMWA_COLOR_NONE`) and paints its own rounded
+    // shell, that inset exposes a thin dark non-client strip above the title bar
+    // and shifts the CSS top corners below the native corner mask. Restoring
+    // `rgrc[0].top` keeps tao's left/right/bottom shadow and resize borders
+    // intact while making the title bar flush with the top edge.
+    unsafe extern "system" fn top_flush_subclass_proc(
+        hwnd: *mut c_void,
+        u_msg: u32,
+        w_param: usize,
+        l_param: isize,
+        u_id_subclass: usize,
+        _dw_ref_data: usize,
+    ) -> isize {
+        if u_msg == WM_NCCALCSIZE && l_param != 0 && IsZoomed(hwnd) == 0 {
+            let rect = l_param as *mut Rect;
+            let original_top = (*rect).top;
+            let result = DefSubclassProc(hwnd, u_msg, w_param, l_param);
+            (*rect).top = original_top;
+            return result;
+        }
+        if u_msg == WM_NCDESTROY {
+            let _ = RemoveWindowSubclass(hwnd, top_flush_subclass_proc, u_id_subclass);
+        }
+        DefSubclassProc(hwnd, u_msg, w_param, l_param)
+    }
+
     let Ok(hwnd) = window.hwnd() else {
         return;
     };
@@ -298,7 +382,8 @@ pub(crate) fn apply_native_frame(window: &tauri::WebviewWindow) {
     let preference = DWMWCP_ROUND;
     let border_color = DWMWA_COLOR_NONE;
     // SAFETY: `hwnd.0` is a valid non-null top-level HWND owned by the Tauri
-    // window, and each pointer references an aligned `u32` matching `cb_attribute`.
+    // window, each DWM pointer references an aligned `u32` matching
+    // `cb_attribute`, and the subclass removes itself on `WM_NCDESTROY`.
     unsafe {
         let _ = DwmSetWindowAttribute(
             hwnd.0,
@@ -312,11 +397,59 @@ pub(crate) fn apply_native_frame(window: &tauri::WebviewWindow) {
             (&border_color as *const u32).cast(),
             std::mem::size_of::<u32>() as u32,
         );
+        let _ = SetWindowSubclass(hwnd.0, top_flush_subclass_proc, TOP_FLUSH_SUBCLASS_ID, 0);
+        let _ = SetWindowPos(
+            hwnd.0,
+            std::ptr::null_mut(),
+            0,
+            0,
+            0,
+            0,
+            SWP_FRAMECHANGED | SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+        );
     }
 }
 
 #[cfg(not(target_os = "windows"))]
 pub(crate) fn apply_native_frame(_window: &tauri::WebviewWindow) {}
+
+/// Ask WebView2 to aggressively trim renderer/cache memory while hidden in the
+/// system tray (`LOW`) and return to `NORMAL` when shown. Also updates
+/// `ICoreWebView2Controller::SetIsVisible` so cold hidden launches engage
+/// background trimming without waiting for a visible->hidden transition.
+/// Does not destroy the WebView or affect Rust-side polling/notifications.
+#[cfg(target_os = "windows")]
+pub(crate) fn set_webview_low_memory(window: &tauri::WebviewWindow, low: bool) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
+        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+    };
+    use windows_core::Interface;
+
+    let level = if low {
+        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
+    } else {
+        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
+    };
+    let _ = window.with_webview(move |webview| unsafe {
+        let controller = webview.controller();
+        let _ = controller.SetIsVisible(!low);
+        if let Ok(core) = controller.CoreWebView2() {
+            if let Ok(wv19) = core.cast::<ICoreWebView2_19>() {
+                if low {
+                    // Toggle NORMAL -> LOW so WebView2 runs a trim pass even if
+                    // LOW was already set before initial page hydration finished.
+                    let _ = wv19
+                        .SetMemoryUsageTargetLevel(COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL);
+                }
+                let _ = wv19.SetMemoryUsageTargetLevel(level);
+            }
+        }
+    });
+}
+
+#[cfg(not(target_os = "windows"))]
+pub(crate) fn set_webview_low_memory(_window: &tauri::WebviewWindow, _low: bool) {}
 pub(crate) fn rollback_window(
     window: &tauri::WebviewWindow,
     settings: &Settings,

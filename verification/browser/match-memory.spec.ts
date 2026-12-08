@@ -47,7 +47,8 @@ test('commentary keeps its filter, order, and scroll through Settings, ticker mo
   await page.screenshot({ path: 'verification/artifacts/match-memory-home.png', animations: 'disabled' });
   await card.click();
   await page.getByRole('tab', { name: 'Commentary', exact: true }).click();
-  await page.getByRole('button', { name: 'Goals' }).click();
+  await page.getByRole('button', { name: 'More' }).click();
+  await page.getByRole('menuitemradio', { name: /Goals/ }).click();
   await page.getByRole('button', { name: 'Newest first' }).click();
   const body = page.locator('.detail-body');
   await body.evaluate((element) => {
@@ -62,7 +63,7 @@ test('commentary keeps its filter, order, and scroll through Settings, ticker mo
   );
   await page.getByRole('button', { name: 'Back to match', exact: true }).click();
   await expect(page.getByRole('tab', { name: 'Commentary', exact: true })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('button', { name: 'Goals' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: /^Goals/ })).toHaveClass(/is-active/);
   await expect(page.getByRole('button', { name: 'Oldest first' })).toBeVisible();
   await expect(body).toHaveJSProperty('scrollTop', settledScroll);
   await page.getByRole('button', { name: 'Ticker mode' }).click();
@@ -76,7 +77,7 @@ test('commentary keeps its filter, order, and scroll through Settings, ticker mo
   await page.getByRole('button', { name: 'Back to matches', exact: true }).click();
   await expect(card).toBeFocused();
   await card.click();
-  await expect(page.getByRole('button', { name: 'Goals' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('button', { name: /^Goals/ })).toHaveClass(/is-active/);
   await expect(page.getByRole('button', { name: 'Oldest first' })).toBeVisible();
   await expect(body).toHaveJSProperty('scrollTop', settledScroll);
   await body.evaluate((element) => {

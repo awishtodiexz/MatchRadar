@@ -147,15 +147,6 @@ test('match shell stays compact, quiet and consistent at the reference size', as
 
   await expect(page.locator('.versus .table-pill')).toHaveCount(0);
 
-  const favorite = await page.evaluate(() => {
-    const crest = document.querySelector('.versus .crest-ring')?.getBoundingClientRect();
-    const star = document.querySelector('.versus .follow-team')?.getBoundingClientRect();
-    return crest && star ? { crestRight: crest.right, starLeft: star.left, starRight: star.right } : null;
-  });
-  expect(favorite).not.toBeNull();
-  expect(favorite!.starLeft).toBeGreaterThanOrEqual(favorite!.crestRight - 0.5);
-  expect(favorite!.starLeft - favorite!.crestRight).toBeLessThanOrEqual(2);
-
   const body = page.locator('.detail-body');
   await body.evaluate((element) => {
     element.scrollTop = 48;
@@ -185,6 +176,73 @@ test('match shell stays compact, quiet and consistent at the reference size', as
   await expect(page.locator('.mini-score')).toHaveCount(0);
 });
 
+for (const [width, status, textSize] of [
+  [320, 'halftime', 100],
+  [392, 'halftime', 100],
+  [392, 'fulltime', 100],
+  [392, 'scheduled', 100],
+  [586, 'live', 100],
+  [392, 'halftime', 150],
+] as const) {
+  test(`match header lines up as a mirrored grid at ${width}px, ${status}, text ${textSize}%`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width, height: 756 });
+    await page.route('https://**/*', (route) => route.abort());
+    await installBridge(page, {
+      snapshot: {
+        ...mockSnapshot,
+        matches: [{ ...match, status, detail: status === 'live' ? "63'" : '' }],
+        settings: { ...mockSnapshot.settings, theme: 'light', textSize },
+      },
+      summary,
+    });
+    await page.goto('/');
+    if (status === 'scheduled') await page.getByRole('button', { name: 'Upcoming', exact: true }).click();
+    await page.locator(`[data-match-id="${match.id}"] .match-open`).click();
+    await expect(page.locator('.detail-hero')).toBeVisible();
+    if (status !== 'scheduled') await expect(page.locator('.hero-scorers')).toBeVisible();
+    await page.screenshot({ path: info.outputPath('header.png'), clip: { x: 0, y: 0, width, height: 260 } });
+
+    const header = await page.evaluate(() => {
+      const measure = (selector: string) =>
+        [...document.querySelectorAll(`.detail-hero ${selector}`)].map((element) => {
+          const rect = element.getBoundingClientRect();
+          return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2, top: rect.top, left: rect.left };
+        });
+      const name = document.querySelector('.versus-name')!;
+      const hero = document.querySelector('.detail-hero')!.getBoundingClientRect();
+      return {
+        top: hero.top,
+        middle: hero.left + hero.width / 2,
+        nameLine: name.getBoundingClientRect().top + parseFloat(getComputedStyle(name).lineHeight) / 2,
+        crests: measure('.crest-ring'),
+        stars: measure('.follow-team'),
+        names: measure('.versus-name'),
+        scorers: measure('.hero-scorers-side'),
+        score: measure('.detail-score > span')[0],
+        status: measure('.detail-status')[0],
+        label: measure('.detail-status > span')[0],
+      };
+    });
+    const near = (actual: number, expected: number) => expect(Math.abs(actual - expected)).toBeLessThanOrEqual(0.6);
+    const mirrored = ([left, right]: { x: number }[]) => near(left.x + right.x, header.middle * 2);
+    mirrored(header.crests);
+    mirrored(header.stars);
+    mirrored(header.names);
+    expect(header.stars[0].x).toBeLessThan(header.crests[0].x);
+    expect(header.crests[0].top - header.top).toBeGreaterThanOrEqual(12);
+    near(header.score.x, header.middle);
+    near(header.status.x, header.middle);
+    near(header.score.y, header.crests[0].y);
+    near(header.stars[0].y, header.crests[0].y);
+    near(header.status.y, header.nameLine);
+    near(header.label.y, header.status.y);
+    if (status !== 'live') near(header.label.x, header.status.x);
+    header.scorers.forEach((side, index) => near(side.x, header.crests[index].x));
+  });
+}
+
 test('match shell keeps the compact geometry at a larger desktop size', async ({ page }) => {
   await page.setViewportSize({ width: 586, height: 756 });
   await openMatch(page);
@@ -201,38 +259,42 @@ test('match shell keeps the compact geometry at a larger desktop size', async ({
   await expect(page.locator('.detail-score')).not.toBeInViewport({ ratio: 0.5 });
 });
 
-test('key moments put the minute in the middle with home events left and away events right', async ({ page }) => {
+test('key moments align timestamps, icons, descriptions and team tags cleanly with a centered HT divider', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 392, height: 756 });
   await openMatch(page);
   const rows = await page.locator('.ov-moments .overview-timeline').evaluate((timeline) => {
     const box = timeline.getBoundingClientRect();
-    const centre = (rect: DOMRect) => rect.left + rect.width / 2;
-    const phase = timeline.querySelector('.ov-timeline-phase')!;
-    const phaseText = phase.querySelector('span')!.getBoundingClientRect();
-    const phaseScore = phase.querySelector('strong')!.getBoundingClientRect();
+    const phase = timeline.querySelector('.ov-timeline-phase .ov-phase-pill')!.getBoundingClientRect();
     return {
       middle: box.left + box.width / 2,
-      phaseCentre: (phaseText.left + phaseScore.right) / 2,
+      phaseCentre: phase.left + phase.width / 2,
       events: [...timeline.querySelectorAll(':scope > .ov-timeline-event')].map((row) => {
         const time = row.querySelector('time')!.getBoundingClientRect();
+        const icon = row.querySelector('.ov-event-icon')!.getBoundingClientRect();
         const copy = row.querySelector('.ov-event-copy')!.getBoundingClientRect();
+        const team = row.querySelector('.ov-event-team')!.getBoundingClientRect();
         return {
           side: row.classList.contains('is-home') ? 'home' : 'away',
-          minute: centre(time),
+          timeRight: time.right,
+          iconLeft: icon.left,
+          iconRight: icon.right,
           copyLeft: copy.left,
           copyRight: copy.right,
-          timeLeft: time.left,
-          timeRight: time.right,
+          teamLeft: team.left,
           tint: getComputedStyle(row).backgroundColor,
         };
       }),
     };
   });
   expect(rows.events.map((row) => row.side)).toEqual(expect.arrayContaining(['home', 'away']));
+  const firstCopyLeft = rows.events[0].copyLeft;
   for (const row of rows.events) {
-    expect(Math.abs(row.minute - rows.middle)).toBeLessThanOrEqual(1);
-    if (row.side === 'home') expect(row.copyRight).toBeLessThanOrEqual(row.timeLeft);
-    else expect(row.copyLeft).toBeGreaterThanOrEqual(row.timeRight);
+    expect(row.timeRight).toBeLessThanOrEqual(row.iconLeft);
+    expect(row.iconRight).toBeLessThanOrEqual(row.copyLeft);
+    expect(row.copyRight).toBeLessThanOrEqual(row.teamLeft);
+    expect(Math.abs(row.copyLeft - firstCopyLeft)).toBeLessThanOrEqual(1);
     expect(row.tint).toBe('rgba(0, 0, 0, 0)');
   }
   expect(Math.abs(rows.phaseCentre - rows.middle)).toBeLessThanOrEqual(1);
@@ -286,7 +348,9 @@ test('a pre-match lineup tab explains the wait and always scrolls back to the fu
   await expect(page.locator('.mini-score')).toBeVisible();
   await expect(page.getByRole('tab', { name: /Lineups/ })).toBeDisabled();
   await expect(page.locator('.lineup-tabs')).toHaveCount(0);
-  await expect(page.locator('.centre-panel')).toContainText('Lineups usually appear about an hour before kick-off.');
+  await expect(page.locator('.match-centre .prekickoff-note')).toContainText(
+    'Lineups usually appear about an hour before kick-off.',
+  );
   await body.hover();
   await page.mouse.wheel(0, -800);
   await expect(page.locator('.detail-hero')).toBeInViewport();

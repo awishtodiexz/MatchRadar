@@ -1,0 +1,273 @@
+@layer base, scoreboard;
+
+@layer base {
+  .momentum-card .momentum-title {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .momentum-card .momentum-info-btn {
+    margin: -2px 0;
+  }
+  .momentum-card .momentum-body {
+    --momentum-top: 2px;
+    --momentum-bottom: 2px;
+    position: relative;
+    display: flex;
+    gap: 8px;
+  }
+  .momentum-card .momentum-body.has-home-goals {
+    --momentum-top: 14px;
+  }
+  .momentum-card .momentum-body.has-away-goals {
+    --momentum-bottom: 14px;
+  }
+  .momentum-card .momentum-teams {
+    display: grid;
+    flex: none;
+    grid-template-rows: repeat(2, 38px);
+    place-items: center;
+    align-self: start;
+    padding-top: var(--momentum-top);
+  }
+  .momentum-card .momentum-teams .badge {
+    width: 18px;
+    height: 18px;
+    font-size: 8px;
+  }
+  .momentum-card .momentum-chart {
+    display: flex;
+    flex: 1;
+    gap: 6px;
+    min-width: 0;
+  }
+  .momentum-card .momentum-period {
+    flex-basis: 0;
+    min-width: 0;
+  }
+  .momentum-card .momentum-plot {
+    position: relative;
+    height: calc(var(--momentum-top) + 76px + var(--momentum-bottom));
+    touch-action: pan-y;
+  }
+  .momentum-card .momentum-track,
+  .momentum-card .momentum-wave {
+    position: absolute;
+    top: var(--momentum-top);
+    left: 0;
+    height: 76px;
+  }
+  .momentum-card .momentum-wave {
+    width: 100%;
+    overflow: visible;
+  }
+  .momentum-card .momentum-track::after,
+  .momentum-card .momentum-unplayed {
+    position: absolute;
+    right: 0;
+    height: 0;
+  }
+  .momentum-card .momentum-track::after {
+    content: '';
+    top: 38px;
+    left: 0;
+  }
+  .momentum-card .momentum-unplayed {
+    top: calc(var(--momentum-top) + 38px);
+  }
+  .momentum-card .momentum-goal {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    width: 9px;
+    left: clamp(4.5px, var(--at), calc(100% - 4.5px));
+    transform: translateX(-50%);
+  }
+  .momentum-card .momentum-goal.is-home {
+    top: 0;
+    height: calc(var(--momentum-top) + 38px);
+  }
+  .momentum-card .momentum-goal.is-away {
+    bottom: 0;
+    height: calc(var(--momentum-bottom) + 38px);
+    flex-direction: column-reverse;
+  }
+  .momentum-card .momentum-goal::after {
+    content: '';
+    flex: 1;
+    width: 1px;
+  }
+  .momentum-card .momentum-goal .football-icon {
+    flex: none;
+  }
+  .momentum-card .momentum-now,
+  .momentum-card .momentum-cursor {
+    position: absolute;
+    top: var(--momentum-top);
+    height: 76px;
+    transform: translateX(-50%);
+    pointer-events: none;
+  }
+  .momentum-card .momentum-ticks {
+    position: relative;
+    height: calc(15px * var(--text-scale, 1));
+  }
+  .momentum-card .momentum-ticks span {
+    position: absolute;
+    transform: translateX(-50%);
+    white-space: nowrap;
+  }
+  .momentum-card .momentum-ticks .is-start {
+    transform: none;
+  }
+  .momentum-card .momentum-ticks .is-end {
+    transform: translateX(-100%);
+  }
+  .momentum-card .momentum-ticks .is-break {
+    left: -3px;
+  }
+  .momentum-card .momentum-tip {
+    position: absolute;
+    top: calc(100% + 4px);
+    z-index: 5;
+    display: grid;
+    gap: 3px;
+    width: max-content;
+    max-width: 100%;
+    pointer-events: none;
+  }
+  .momentum-card .momentum-tip-row {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, 1fr);
+    align-items: baseline;
+    gap: 5px;
+  }
+  .momentum-card .momentum-tip-row > span {
+    display: grid;
+    gap: 2px;
+  }
+  .momentum-card .momentum-tip em {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .momentum-card .momentum-tip-row i {
+    width: 7px;
+    height: 7px;
+  }
+}
+
+@layer scoreboard {
+  .momentum-card {
+    --momentum-home: var(--momentum-home-dark);
+    --momentum-away: var(--momentum-away-dark);
+  }
+  .shell.theme-light .momentum-card {
+    --momentum-home: var(--momentum-home-light);
+    --momentum-away: var(--momentum-away-light);
+  }
+  .momentum-card .momentum-explanation {
+    margin: 4px 0 6px;
+    padding: 6px 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--surface-soft);
+    color: var(--muted);
+    font-size: var(--font-xs);
+    line-height: 1.4;
+  }
+  .momentum-card .momentum-chart {
+    border-radius: var(--radius-sm);
+    cursor: crosshair;
+  }
+  .momentum-card .momentum-track {
+    border-radius: var(--radius-sm);
+    background-color: var(--surface-soft);
+    background-image:
+      linear-gradient(
+        to right,
+        transparent calc(33.333% - 0.5px),
+        var(--row-hairline) calc(33.333% - 0.5px),
+        var(--row-hairline) calc(33.333% + 0.5px),
+        transparent calc(33.333% + 0.5px)
+      ),
+      linear-gradient(
+        to right,
+        transparent calc(66.667% - 0.5px),
+        var(--row-hairline) calc(66.667% - 0.5px),
+        var(--row-hairline) calc(66.667% + 0.5px),
+        transparent calc(66.667% + 0.5px)
+      );
+    box-shadow: inset 0 0 0 1px var(--border);
+  }
+  .momentum-card .momentum-track::after {
+    border-top: 1px solid var(--border-strong);
+  }
+  .momentum-card .momentum-unplayed {
+    border-top: 1px dashed var(--border-strong);
+  }
+  .momentum-card .momentum-wave path {
+    vector-effect: non-scaling-stroke;
+  }
+  .momentum-card .momentum-goal::after {
+    background: color-mix(in srgb, var(--muted) 35%, transparent);
+  }
+  .momentum-card .momentum-goal .football-icon {
+    border-radius: 50%;
+    box-shadow: 0 0 0 1.5px var(--surface-solid);
+  }
+  .momentum-card .momentum-now {
+    width: 1.5px;
+    background: var(--live);
+  }
+  .momentum-card .momentum-cursor {
+    width: 1px;
+    background: var(--text);
+  }
+  .momentum-card .momentum-ticks {
+    margin-top: 5px;
+    color: var(--faint);
+    font-size: var(--font-xs);
+    font-variant-numeric: tabular-nums;
+  }
+  .momentum-card .momentum-body.has-away-goals .momentum-ticks {
+    margin-top: 8px;
+  }
+  .momentum-card .momentum-ticks .is-break {
+    color: var(--muted);
+    font-weight: 650;
+  }
+  .momentum-card .momentum-ticks .is-unplayed {
+    color: var(--faint);
+  }
+  .momentum-card .momentum-tip {
+    padding: 6px 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--surface-elevated);
+    box-shadow: var(--shadow-tip);
+    color: var(--muted);
+    font-size: var(--font-xs);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.3;
+  }
+  .momentum-card .momentum-tip strong,
+  .momentum-card .momentum-tip b,
+  .momentum-card .momentum-tip em {
+    color: var(--text);
+    font-weight: 650;
+  }
+  .momentum-card .momentum-tip em {
+    font-style: normal;
+  }
+  .momentum-card .momentum-tip-row i {
+    border-radius: 50%;
+  }
+  .momentum-card .momentum-tip-row i.is-home {
+    background: var(--momentum-home);
+  }
+  .momentum-card .momentum-tip-row i.is-away {
+    background: var(--momentum-away);
+  }
+}

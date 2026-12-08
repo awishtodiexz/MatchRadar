@@ -3,7 +3,7 @@ import { liveEmptyState } from './emptyState';
 
 const base = { scoreError: false, savedLive: false, live: 0, followedOnly: false, view: 'Live' as const };
 it('distinguishes confirmed quiet, filtered, unavailable and unconfirmed live states', () => {
-  expect(liveEmptyState(base)?.title).toBe('No Premier League matches are live right now');
+  expect(liveEmptyState(base)?.title).toBe('No live matches');
   expect(liveEmptyState({ ...base, live: 1, followedOnly: true })).toMatchObject({
     title: 'No followed clubs are live',
     canShowAll: true,

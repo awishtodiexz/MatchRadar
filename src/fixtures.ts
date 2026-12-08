@@ -1,3 +1,4 @@
+import { ALL_COMPETITIONS } from './leagues';
 import type { Match } from './types';
 
 export const isLive = (match: Match) => match.status === 'live' || match.status === 'halftime';
@@ -12,6 +13,9 @@ const kickoffTime = (kickoff: string) => {
   const value = Date.parse(kickoff);
   return Number.isFinite(value) ? value : Number.POSITIVE_INFINITY;
 };
+const competitionRank = (match: Match) => ALL_COMPETITIONS.indexOf(match.league ?? 'premierLeague');
+export const compareSimultaneous = (a: Match, b: Match) =>
+  competitionRank(a) - competitionRank(b) || a.home.name.localeCompare(b.home.name) || a.id.localeCompare(b.id);
 export function groupKickoffClusters(matches: Match[]): KickoffCluster[] {
   const clusters: KickoffCluster[] = [];
   for (const match of matches) {
@@ -38,9 +42,12 @@ export function groupFixtures(
   sort: 'fixtures' | 'results' = 'fixtures',
 ) {
   void _favorites;
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
   const tomorrow = new Date(now);
   tomorrow.setDate(now.getDate() + 1);
   const todayKey = dayKey(now);
+  const yesterdayKey = dayKey(yesterday);
   const fixtureOrder = (match: Match) => {
     if (isInProgress(match)) return 0;
     if (match.status === 'fulltime') return 2;
@@ -59,16 +66,7 @@ export function groupFixtures(
       sort === 'results' || (a.status === 'fulltime' && b.status === 'fulltime')
         ? Number(!Number.isFinite(aTime)) - Number(!Number.isFinite(bTime)) || bTime - aTime
         : aTime - bTime;
-    if (kickoffOrder) return kickoffOrder;
-    if (
-      sort === 'fixtures' &&
-      a.status === 'scheduled' &&
-      b.status === 'scheduled' &&
-      Number.isFinite(aTime) &&
-      aTime === bTime
-    )
-      return 0;
-    return a.id.localeCompare(b.id);
+    return kickoffOrder || compareSimultaneous(a, b);
   });
   const groups = new Map<string, { label: string; matches: Match[] }>();
   for (const match of ordered) {
@@ -85,9 +83,11 @@ export function groupFixtures(
           ? 'DATE UNAVAILABLE'
           : dayKey(date) === todayKey
             ? relativeDayLabel(date, 'Today')
-            : dayKey(date) === dayKey(tomorrow)
-              ? relativeDayLabel(date, 'Tomorrow')
-              : groupDayLabel.format(date);
+            : dayKey(date) === yesterdayKey
+              ? relativeDayLabel(date, 'Yesterday')
+              : dayKey(date) === dayKey(tomorrow)
+                ? relativeDayLabel(date, 'Tomorrow')
+                : groupDayLabel.format(date);
     if (!groups.has(key)) groups.set(key, { label: dateLabel, matches: [] });
     groups.get(key)!.matches.push(match);
   }

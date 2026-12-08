@@ -61,7 +61,7 @@ test('ticker prioritizes followed clubs, cycles, pins across updates, and fits t
     (snapshot) => window.dispatchEvent(new CustomEvent('test:set-snapshot', { detail: snapshot })),
     saved,
   );
-  await expect(page.locator('.ticker-meta')).toContainText('SAVED');
+  await expect(page.locator('.ticker-meta')).toContainText('Saved');
   await expect(page.locator('.ticker .dot')).toHaveCount(0);
   const ended = structuredClone(snapshot);
   ended.matches = ended.matches.map((match) =>
@@ -137,7 +137,7 @@ test('ticker refresh updates the score feed even when the table was selected', a
   await page.getByRole('button', { name: 'Ticker mode' }).click();
   const refresh = page.getByRole('button', { name: 'Refresh scores' });
   await expect(refresh).toBeEnabled();
-  await expect(page.locator('.ticker-freshness')).toHaveAttribute('title', /^Updated/);
+  await expect(page.locator('.ticker-freshness')).toHaveAttribute('title', /^Live scores updated/);
   const standingsBefore = await page.evaluate(
     () =>
       Reflect.get(window, '__MATCHRADAR_BRIDGE_STATS__').commands.filter((command) => command === 'get_standings')
@@ -326,11 +326,10 @@ test('a populated table stays legible and keyboard-reachable at 320 with zones i
   await expect(page.getByRole('columnheader', { name: 'Points' })).toBeVisible();
   await expect(page.locator('.league-table-head [title]')).toHaveCount(0);
 
-  const legend = page.getByRole('group', { name: 'Table zones' });
-  await expect(legend).toContainText('Champions League 1–2');
-  await expect(legend).toContainText('Relegation 20');
+  await expect(page.getByRole('group', { name: 'Table zones' })).toHaveCount(0);
   await expect(page.getByRole('cell', { name: '1 Champions League' })).toBeVisible();
   await expect(page.getByRole('cell', { name: '6 Knockout play-offs' })).toBeVisible();
+  await expect(page.getByRole('cell', { name: '20 Relegation' })).toBeVisible();
 
   await expect(page.getByRole('cell', { name: 'Points not available' })).toBeVisible();
   await expect(page.locator('.league-table')).not.toContainText('NaN');

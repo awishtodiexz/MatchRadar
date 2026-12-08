@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-import { installBridge } from './bridge';
+import { installBridge, openRowAlerts } from './bridge';
 
 test.beforeEach(async ({ page }) => {
   await page.clock.install({ time: new Date('2026-10-29T12:00:00Z') });
@@ -42,8 +42,8 @@ test('Following stays active when selecting All until explicitly disabled', asyn
 });
 
 test('bell is independent and Match Centre tabs support keyboard navigation', async ({ page }) => {
-  const bell = page.getByRole('button', { name: /Match alerts: Arsenal versus Chelsea/ });
-  await bell.click();
+  const bell = page.getByRole('button', { name: /More actions: Arsenal versus Chelsea/ });
+  await openRowAlerts(page, bell);
   await page.getByRole('button', { name: 'On', exact: true }).click();
   await expect(bell).toHaveAttribute('data-alert-state', 'on');
   await expect(page.getByRole('heading', { name: 'Match details', exact: true })).toHaveCount(0);
@@ -102,13 +102,12 @@ test('theme changes and demo controls are absent from settings', async ({ page }
 test('upcoming match shows supplied venue and marks detail sections as coming soon', async ({ page }, info) => {
   await page.getByRole('button', { name: 'Upcoming', exact: true }).click();
   await page.getByRole('button', { name: /Match details:.*Manchester City.*Manchester United/ }).click();
-  await expect(page.getByText('Lineups usually appear about an hour before kick-off.')).toBeVisible();
+  await expect(page.getByText(/Lineups usually appear about an hour before kick-off\./)).toBeVisible();
   await expect(page.getByText('Test Stadium')).toBeVisible();
   await page.screenshot({ path: info.outputPath('upcoming-details.png'), animations: 'disabled' });
   for (const name of ['Stats', 'Lineups', 'Commentary']) {
     const tab = page.getByRole('tab', { name: new RegExp(name) });
     await expect(tab).toBeDisabled();
-    await expect(tab).toContainText('Soon');
   }
 });
 

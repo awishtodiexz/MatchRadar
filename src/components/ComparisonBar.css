@@ -2,29 +2,31 @@
 
 @layer base {
   .comparison-bar {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    height: 6px;
+  }
+  .comparison-bar .comparison-track {
     display: flex;
     align-items: center;
-    gap: 2px;
     width: 100%;
-    height: 5px;
-  }
-  .comparison-bar .comparison-side {
-    display: flex;
-    flex: 1;
-    min-width: 0;
-    height: 5px;
+    height: 6px;
     overflow: hidden;
   }
-  .comparison-bar .comparison-side.is-home {
+  .comparison-bar .comparison-track-home {
     justify-content: flex-end;
   }
-  .comparison-bar .comparison-side.is-away {
+  .comparison-bar .comparison-track-away {
     justify-content: flex-start;
   }
   .comparison-bar i {
     display: block;
-    height: 5px;
+    height: 6px;
     min-width: 0;
+    flex: 0 0 auto;
   }
 }
 
@@ -32,28 +34,22 @@
   .comparison-bar {
     margin-top: 2px;
   }
-  .comparison-bar .comparison-side {
-    border-radius: 999px;
-    background: var(--surface-hover);
+  .comparison-bar i {
+    transition:
+      width 320ms var(--ease-out),
+      background-color var(--duration-normal) var(--ease-out);
   }
-  .comparison-bar .comparison-side.is-home {
-    border-radius: 999px 0 0 999px;
+  .comparison-bar .comparison-track {
+    border-radius: var(--radius-pill);
+    background: var(--stat-neutral-track);
   }
-  .comparison-bar .comparison-side.is-away {
-    border-radius: 0 999px 999px 0;
-  }
-  .comparison-bar .bar-home {
-    background: var(--home);
-    border-radius: 999px 0 0 999px;
-    opacity: 0.88;
-  }
+  .comparison-bar .bar-home,
   .comparison-bar .bar-away {
-    background: var(--away);
-    border-radius: 0 999px 999px 0;
-    opacity: 0.88;
+    background: var(--stat-neutral);
+    border-radius: var(--radius-pill);
   }
-  .comparison-bar.is-neutral .bar-home,
-  .comparison-bar.is-neutral .bar-away {
-    opacity: 0.58;
+  .comparison-bar .bar-home.is-leading,
+  .comparison-bar .bar-away.is-leading {
+    background: var(--stat-lead);
   }
 }

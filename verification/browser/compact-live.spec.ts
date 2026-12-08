@@ -70,12 +70,13 @@ for (const width of [320, 390])
         expect((await row.boundingBox())?.height).toBeLessThanOrEqual(54);
       await page.screenshot({ path: info.outputPath('summary.png') });
       await page.getByRole('tab', { name: 'Lineups', exact: true }).click();
-      await expect(page.locator('.detail-hero')).toBeVisible();
+      await expect(page.locator('.detail-hero')).toHaveCount(0);
+      await expect(page.locator('.mini-score')).toBeVisible();
       await expect(page.getByRole('button', { name: 'Refresh', exact: true })).toBeVisible();
       await expect(page.getByRole('button', { name: 'About this lineup' })).toHaveAttribute('aria-expanded', 'false');
       await expect(page.locator('.lineup-tab-formation').first()).toHaveCSS('white-space', 'nowrap');
-      await expect(page.locator('.badge-off')).toHaveText("83'");
-      const marker = await page.locator('.badge-off').boundingBox();
+      await expect(page.locator('.pitch-off')).toHaveText("83'");
+      const marker = await page.locator('.pitch-off').boundingBox();
       const shirt = await page.locator('.pitch-shirt').first().boundingBox();
       const playerName = await page.locator('.pitch-name').first().boundingBox();
       expect(
@@ -115,8 +116,8 @@ for (const width of [320, 390])
         el.scrollTop = el.scrollHeight;
       });
       await page.getByRole('tab', { name: /Brentford/ }).press('ArrowLeft');
-      await expect(page.getByRole('group', { name: 'Brighton & Hove Albion starting XI at kickoff' })).toBeVisible();
+      await expect(page.getByRole('group', { name: 'Brighton & Hove Albion starting XI at kick-off' })).toBeVisible();
       await page.getByRole('tab', { name: 'Overview', exact: true }).click();
-      await expect(page.locator('.detail-hero')).not.toBeInViewport();
-      await expect(page.locator('.mini-score')).toBeVisible();
+      await expect(page.locator('.detail-hero')).toBeVisible();
+      await expect(page.locator('.mini-score')).toHaveCount(0);
     });

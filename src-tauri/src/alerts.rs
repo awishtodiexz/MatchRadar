@@ -97,6 +97,8 @@ pub fn plan(snapshot: &mut Snapshot, now: DateTime<Utc>) -> Vec<(String, String)
         let previous_reminder = previous.and_then(|p| p.reminder_kickoff.clone());
         let mut planned_reminder_kickoff = previous_reminder.clone();
         let name = format!("{} vs {}", m.home.name, m.away.name);
+        let mut reset_score_ceiling = false;
+        let mut reset_red_card_ceiling = false;
         if override_eligible {
             let within_reminder_window = m.status == "scheduled"
                 && kickoff.is_some_and(|k| {
@@ -169,15 +171,21 @@ pub fn plan(snapshot: &mut Snapshot, now: DateTime<Utc>) -> Vec<(String, String)
                     && m.detail != crate::provider::FORFEIT_DETAIL
                 {
                     if let (Some(home), Some(away)) = (m.home_score, m.away_score) {
-                        if u64::from(home) + u64::from(away) > previous.high_water {
-                            let prev_home = previous.home.unwrap_or(0);
-                            let prev_away = previous.away.unwrap_or(0);
-                            let detail = m.detail.trim();
-                            let clock = if m.status == "live" && !detail.is_empty() {
-                                format!(" ({detail})")
-                            } else {
-                                String::new()
-                            };
+                        let prev_home = previous.home.unwrap_or(0);
+                        let prev_away = previous.away.unwrap_or(0);
+                        let home_ceil = previous.home_high_water.unwrap_or(prev_home);
+                        let away_ceil = previous.away_high_water.unwrap_or(prev_away);
+                        let total_increased =
+                            u64::from(home) + u64::from(away) > previous.high_water;
+                        let side_reached_new_high = (home > prev_home && home > home_ceil)
+                            || (away > prev_away && away > away_ceil);
+                        let detail = m.detail.trim();
+                        let clock = if m.status == "live" && !detail.is_empty() {
+                            format!(" ({detail})")
+                        } else {
+                            String::new()
+                        };
+                        if total_increased || side_reached_new_high {
                             let prefix = if home > prev_home && away == prev_away {
                                 format!("GOAL {}!", m.home.name)
                             } else if away > prev_away && home == prev_home {
@@ -192,6 +200,100 @@ pub fn plan(snapshot: &mut Snapshot, now: DateTime<Utc>) -> Vec<(String, String)
                                     m.home.name, m.away.name
                                 ),
                             ));
+                        } else if home < prev_home || away < prev_away {
+                            // VAR-disallowed goal or score correction: if the higher
+                            // scoreline was already delivered, notify the correction and
+                            // re-arm so a subsequent legitimate goal by the same team alerts.
+                            let prev_score_id = format!("{}:score:{prev_home}:{prev_away}", m.id);
+                            let higher_was_sent =
+                                snapshot.sent_notifications.contains(&prev_score_id);
+                            let higher_was_pending = snapshot
+                                .pending_notifications
+                                .iter()
+                                .any(|event| event.id == prev_score_id);
+                            if higher_was_sent || higher_was_pending {
+                                reset_score_ceiling = true;
+                            }
+                            if higher_was_sent {
+                                snapshot
+                                    .sent_notifications
+                                    .retain(|sent_id| sent_id != &prev_score_id);
+                                alerts.push((
+                                    format!("{}:correction:{home}:{away}", m.id),
+                                    format!(
+                                        "Score corrected · {} {home}–{away} {}{clock}",
+                                        m.home.name, m.away.name
+                                    ),
+                                ));
+                            }
+                        }
+                    }
+                }
+                if (subscribed || snapshot.settings.half_time)
+                    && fresh_score
+                    && m.status == "halftime"
+                    && matches!(previous.status.as_str(), "scheduled" | "live" | "suspended")
+                    && m.detail != crate::provider::FORFEIT_DETAIL
+                {
+                    if let (Some(home), Some(away)) = (m.home_score, m.away_score) {
+                        alerts.push((
+                            format!("{}:halftime", m.id),
+                            format!("Half-time · {} {home}–{away} {}", m.home.name, m.away.name),
+                        ));
+                    }
+                }
+                if snapshot.settings.red_cards
+                    && fresh_score
+                    && previous.has_red_card_baseline
+                    && matches!(m.status.as_str(), "live" | "halftime" | "fulltime")
+                    && matches!(previous.status.as_str(), "live" | "halftime" | "suspended")
+                {
+                    if let Some(cards) = m.red_cards {
+                        let home_red = cards.home > previous.red_cards_home;
+                        let away_red = cards.away > previous.red_cards_away;
+                        if home_red || away_red {
+                            let detail = m.detail.trim();
+                            let clock = if m.status == "live" && !detail.is_empty() {
+                                format!(" ({detail})")
+                            } else {
+                                String::new()
+                            };
+                            let side = match (home_red, away_red) {
+                                (true, false) => m.home.name.as_str(),
+                                (false, true) => m.away.name.as_str(),
+                                _ => &name,
+                            };
+                            let score_part = match (m.home_score, m.away_score) {
+                                (Some(h), Some(a)) => {
+                                    format!(" · {} {h}–{a} {}", m.home.name, m.away.name)
+                                }
+                                _ => String::new(),
+                            };
+                            alerts.push((
+                                format!("{}:red:{}:{}", m.id, cards.home, cards.away),
+                                format!("Red card · {side}{clock}{score_part}"),
+                            ));
+                        } else if cards.home < previous.red_cards_home
+                            || cards.away < previous.red_cards_away
+                        {
+                            let prev_red_id = format!(
+                                "{}:red:{}:{}",
+                                m.id, previous.red_cards_home, previous.red_cards_away
+                            );
+                            let higher_was_sent =
+                                snapshot.sent_notifications.contains(&prev_red_id);
+                            let higher_was_pending = snapshot
+                                .pending_notifications
+                                .iter()
+                                .any(|event| event.id == prev_red_id);
+                            if higher_was_sent || higher_was_pending {
+                                reset_red_card_ceiling = true;
+                            }
+                            if higher_was_sent {
+                                snapshot
+                                    .sent_notifications
+                                    .retain(|sent_id| sent_id != &prev_red_id);
+                            }
                         }
                     }
                 }
@@ -225,7 +327,52 @@ pub fn plan(snapshot: &mut Snapshot, now: DateTime<Utc>) -> Vec<(String, String)
             }
         }
         let total = u64::from(m.home_score.unwrap_or(0)) + u64::from(m.away_score.unwrap_or(0));
-        let high_water = previous.map(|p| p.high_water.max(total)).unwrap_or(total);
+        let high_water = if reset_score_ceiling {
+            total
+        } else {
+            previous.map(|p| p.high_water.max(total)).unwrap_or(total)
+        };
+        let home_high_water = if reset_score_ceiling {
+            m.home_score
+        } else {
+            match (
+                previous.and_then(|p| p.home_high_water.or(p.home)),
+                m.home_score,
+            ) {
+                (Some(prev), Some(curr)) => Some(prev.max(curr)),
+                (Some(prev), None) => Some(prev),
+                (None, curr) => curr,
+            }
+        };
+        let away_high_water = if reset_score_ceiling {
+            m.away_score
+        } else {
+            match (
+                previous.and_then(|p| p.away_high_water.or(p.away)),
+                m.away_score,
+            ) {
+                (Some(prev), Some(curr)) => Some(prev.max(curr)),
+                (Some(prev), None) => Some(prev),
+                (None, curr) => curr,
+            }
+        };
+        let (red_cards_home, red_cards_away, has_red_card_baseline) = match m.red_cards {
+            Some(cards) if reset_red_card_ceiling => (cards.home, cards.away, true),
+            Some(cards) => (
+                previous
+                    .map(|p| p.red_cards_home.max(cards.home))
+                    .unwrap_or(cards.home),
+                previous
+                    .map(|p| p.red_cards_away.max(cards.away))
+                    .unwrap_or(cards.away),
+                true,
+            ),
+            None => (
+                previous.map(|p| p.red_cards_home).unwrap_or(0),
+                previous.map(|p| p.red_cards_away).unwrap_or(0),
+                previous.is_some_and(|p| p.has_red_card_baseline),
+            ),
+        };
         snapshot.alert_baselines.insert(
             m.id.clone(),
             AlertBaseline {
@@ -234,6 +381,11 @@ pub fn plan(snapshot: &mut Snapshot, now: DateTime<Utc>) -> Vec<(String, String)
                 home: m.home_score,
                 away: m.away_score,
                 high_water,
+                home_high_water,
+                away_high_water,
+                red_cards_home,
+                red_cards_away,
+                has_red_card_baseline,
                 seen_at: now.to_rfc3339(),
                 reminder_kickoff: planned_reminder_kickoff,
             },
@@ -264,6 +416,9 @@ mod tests {
         snapshot.settings.reminders = false;
         snapshot.settings.starts = false;
         snapshot.settings.goals = false;
+        snapshot.settings.half_time = false;
+        snapshot.settings.full_time = false;
+        snapshot.settings.red_cards = false;
         snapshot
     }
     fn subscribe(snapshot: &mut Snapshot, enabled: bool) {
@@ -337,12 +492,153 @@ mod tests {
             .1
             .starts_with(&format!("GOAL {}!", s.matches[0].home.name)));
         assert!(goal[0].1.contains("(62')"));
+        s.matches[0].status = "halftime".into();
+        s.matches[0].detail = "HT".into();
+        s.settings.half_time = true;
+        let ht = plan(
+            &mut s,
+            now() + Duration::minutes(21) + Duration::seconds(30),
+        );
+        assert_eq!(ht.len(), 1);
+        assert_eq!(ht[0].0, "match-1:halftime");
+        assert!(ht[0].1.starts_with("Half-time · "));
+        assert!(ht[0].1.contains("1–0"));
         s.matches[0].status = "fulltime".into();
         s.matches[0].detail = "FT".into();
         let ft = plan(&mut s, now() + Duration::minutes(22));
         assert_eq!(ft.len(), 1);
         assert_eq!(ft[0].0, "match-1:fulltime");
         assert!(ft[0].1.starts_with("Full-time · "));
+    }
+
+    #[test]
+    fn var_disallowed_goal_notifies_correction_when_already_sent_and_allows_other_side_to_score() {
+        let mut s = fixture();
+        s.settings.favorites.push(s.matches[0].home.id.clone());
+        s.settings.goals = true;
+        s.matches[0].status = "live".into();
+        s.matches[0].detail = "28'".into();
+        plan(&mut s, now());
+
+        // Home scores 1-0 and notification is delivered.
+        s.matches[0].home_score = Some(1);
+        s.matches[0].detail = "30'".into();
+        let goal = plan(&mut s, now() + Duration::minutes(1));
+        assert_eq!(goal.len(), 1);
+        s.sent_notifications.push(goal[0].0.clone());
+
+        // VAR disallows the goal -> score drops back to 0-0.
+        s.matches[0].home_score = Some(0);
+        s.matches[0].detail = "32'".into();
+        let correction = plan(&mut s, now() + Duration::minutes(2));
+        assert_eq!(correction.len(), 1);
+        assert_eq!(correction[0].0, "match-1:correction:0:0");
+        assert!(correction[0].1.contains("Score corrected"));
+        assert!(correction[0].1.contains("0–0"));
+        s.sent_notifications.push(correction[0].0.clone());
+
+        // Same team scores again (1-0) after VAR disallow -> must alert again!
+        s.matches[0].home_score = Some(1);
+        s.matches[0].detail = "36'".into();
+        let same_team_goal = plan(&mut s, now() + Duration::minutes(3));
+        assert_eq!(same_team_goal.len(), 1);
+        assert_eq!(same_team_goal[0].0, "match-1:score:1:0");
+        assert!(same_team_goal[0]
+            .1
+            .starts_with(&format!("GOAL {}!", s.matches[0].home.name)));
+        s.sent_notifications.push(same_team_goal[0].0.clone());
+
+        // Away team also scores (1-1).
+        s.matches[0].away_score = Some(1);
+        s.matches[0].detail = "40'".into();
+        let away_goal = plan(&mut s, now() + Duration::minutes(4));
+        assert_eq!(away_goal.len(), 1);
+        assert_eq!(away_goal[0].0, "match-1:score:1:1");
+        assert!(away_goal[0].1.contains("1–1"));
+    }
+
+    #[test]
+    fn multi_goal_both_teams_simultaneous_favorites_and_extra_time_penalties() {
+        let mut s = fixture();
+        let mut second = crate::demo::mock().remove(1);
+        second.id = "match-2".into();
+        second.status = "live".into();
+        second.detail = "15'".into();
+        second.home_score = Some(0);
+        second.away_score = Some(0);
+        s.matches[0].status = "live".into();
+        s.matches[0].detail = "15'".into();
+        s.matches.push(second);
+        let fav1 = s.matches[0].home.id.clone();
+        let fav2 = s.matches[1].away.id.clone();
+        s.settings.favorites = vec![fav1, fav2];
+        s.settings.goals = true;
+        s.settings.full_time = true;
+
+        // Cold start during live matches: establishes baselines with zero spam.
+        assert!(plan(&mut s, now()).is_empty());
+
+        // Multiple goals by home in match-1 (0-0 -> 2-0) AND both teams score in match-2 (0-0 -> 1-1).
+        s.matches[0].home_score = Some(2);
+        s.matches[0].detail = "35'".into();
+        s.matches[1].home_score = Some(1);
+        s.matches[1].away_score = Some(1);
+        s.matches[1].detail = "35'".into();
+        let batch = plan(&mut s, now() + Duration::minutes(1));
+        assert_eq!(batch.len(), 2);
+        assert!(batch[0]
+            .1
+            .starts_with(&format!("GOAL {}!", s.matches[0].home.name)));
+        assert!(batch[0].1.contains("2–0"));
+        assert!(batch[1].1.starts_with("GOAL! "));
+        assert!(batch[1].1.contains("1–1"));
+
+        // Extra time goal (105') and penalty shootout full-time.
+        s.matches[0].home_score = Some(2);
+        s.matches[0].away_score = Some(2);
+        s.matches[0].detail = "105'".into();
+        let et_goal = plan(&mut s, now() + Duration::minutes(2));
+        assert_eq!(et_goal.len(), 1);
+        assert!(et_goal[0].1.contains("(105')"));
+        s.matches[0].status = "fulltime".into();
+        s.matches[0].detail = "FT-Pens".into();
+        s.matches[0].shootout = Some(crate::model::Shootout { home: 5, away: 4 });
+        let pen_ft = plan(&mut s, now() + Duration::minutes(3));
+        assert_eq!(pen_ft.len(), 1);
+        assert!(pen_ft[0].1.contains("(PEN 5–4)"));
+    }
+
+    #[test]
+    fn optional_red_card_alerts_require_a_live_baseline_and_do_not_spam_history() {
+        let mut s = fixture();
+        s.settings.favorites.push(s.matches[0].home.id.clone());
+        s.settings.red_cards = true;
+        s.matches[0].status = "live".into();
+        s.matches[0].detail = "55'".into();
+        s.matches[0].red_cards = Some(crate::model::RedCards { home: 1, away: 0 });
+        // First observation establishes baseline without alerting historical red cards.
+        assert!(plan(&mut s, now()).is_empty());
+
+        // Second red card (away side) triggers a notification.
+        s.matches[0].detail = "64'".into();
+        s.matches[0].red_cards = Some(crate::model::RedCards { home: 1, away: 1 });
+        let red = plan(&mut s, now() + Duration::minutes(1));
+        assert_eq!(red.len(), 1);
+        assert_eq!(red[0].0, "match-1:red:1:1");
+        assert!(red[0].1.starts_with("Red card · "));
+        assert!(red[0].1.contains("(64')"));
+    }
+
+    #[test]
+    fn default_notification_preferences_cover_goals_halftime_and_fulltime() {
+        let defaults = Settings::default();
+        assert!(defaults.goals);
+        assert!(defaults.half_time);
+        assert!(defaults.full_time);
+        assert!(defaults.close_to_tray);
+        assert!(!defaults.starts);
+        assert!(!defaults.reminders);
+        assert!(!defaults.red_cards);
     }
 
     #[test]
@@ -694,5 +990,33 @@ mod tests {
         let alerts = plan(&mut s, now() + Duration::seconds(30));
         assert!(alerts.iter().any(|(id, _)| id == "match-1:start"));
         assert!(alerts.iter().any(|(id, _)| id == "match-1:score:1:0"));
+    }
+
+    #[test]
+    fn overturned_red_card_rearms_baseline_for_subsequent_dismissal() {
+        let mut s = fixture();
+        subscribe(&mut s, true);
+        s.settings.red_cards = true;
+        s.matches[0].status = "live".into();
+        s.matches[0].home_score = Some(0);
+        s.matches[0].away_score = Some(0);
+        s.matches[0].red_cards = Some(crate::model::RedCards { home: 0, away: 0 });
+        assert!(plan(&mut s, now()).is_empty());
+
+        // First red card alerts and is marked sent.
+        s.matches[0].red_cards = Some(crate::model::RedCards { home: 1, away: 0 });
+        let first = plan(&mut s, now() + Duration::minutes(1));
+        assert!(first.iter().any(|(id, _)| id == "match-1:red:1:0"));
+        s.sent_notifications.push("match-1:red:1:0".into());
+
+        // VAR overturns the red card back to 0: baseline re-arms.
+        s.matches[0].red_cards = Some(crate::model::RedCards { home: 0, away: 0 });
+        assert!(plan(&mut s, now() + Duration::minutes(2)).is_empty());
+        assert_eq!(s.alert_baselines["match-1"].red_cards_home, 0);
+
+        // Later legitimate red card fires again.
+        s.matches[0].red_cards = Some(crate::model::RedCards { home: 1, away: 0 });
+        let second = plan(&mut s, now() + Duration::minutes(3));
+        assert!(second.iter().any(|(id, _)| id == "match-1:red:1:0"));
     }
 }

@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { installBridge } from './bridge';
+import { installBridge, openRowAlerts } from './bridge';
 import { firstRunSnapshot } from '../../src/test-fixtures/fixtures';
 
 test.beforeEach(async ({ page }) => {
@@ -13,8 +13,10 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('bottom fixture alert menu stays inside the minimum viewport', async ({ page }) => {
-  const bells = page.getByRole('button', { name: /^Match alerts:/ });
-  await bells.last().click();
+  const last = page.getByRole('button', { name: /^More actions:.*match alerts/ }).last();
+  await last.scrollIntoViewIfNeeded();
+  await last.hover();
+  await openRowAlerts(page, last);
   const menu = page.getByRole('dialog', { name: 'Match alerts' });
   const bounds = await menu.boundingBox();
   if (!bounds) throw new Error('Alert menu has no visible bounds');
@@ -103,8 +105,8 @@ test('keyboard opacity changes batch into a single debounced save', async ({ pag
 });
 
 test('Escape closes an open alert menu even when focus leaves it', async ({ page }) => {
-  const bell = page.getByRole('button', { name: /Match alerts: Arsenal versus Chelsea/ });
-  await bell.click();
+  const bell = page.getByRole('button', { name: /More actions: Arsenal versus Chelsea/ });
+  await openRowAlerts(page, bell);
   await expect(page.getByRole('dialog', { name: 'Match alerts' })).toBeVisible();
   await page.getByRole('button', { name: 'Settings' }).focus();
   await page.keyboard.press('Escape');
@@ -119,7 +121,7 @@ test('match-card accessible names pass axe without an exemption', async ({ page 
 
 test('failed alert saves report failure and retain the inherited state', async ({ page }) => {
   await page.evaluate(() => window.dispatchEvent(new CustomEvent('test:set-failures', { detail: { save: 1 } })));
-  await page.getByRole('button', { name: /Match alerts: Arsenal versus Chelsea/ }).click();
+  await openRowAlerts(page, page.getByRole('button', { name: /More actions: Arsenal versus Chelsea/ }));
   const menu = page.getByRole('dialog', { name: 'Match alerts' });
   await menu.getByRole('button', { name: 'On', exact: true }).click();
   await expect(menu.getByRole('status')).toHaveText('Could not save alert preference. Please try again.');
@@ -129,8 +131,8 @@ test('failed alert saves report failure and retain the inherited state', async (
 test('a successful queued alert save reports its own outcome after an earlier failure', async ({ page }) => {
   await installBridge(page, { saveDelayMs: 150, failures: { save: 1 } });
   await page.reload();
-  const bell = page.getByRole('button', { name: /Match alerts: Arsenal versus Chelsea/ });
-  await bell.click();
+  const bell = page.getByRole('button', { name: /More actions: Arsenal versus Chelsea/ });
+  await openRowAlerts(page, bell);
   const menu = page.getByRole('dialog', { name: 'Match alerts' });
   await menu.getByRole('button', { name: 'On', exact: true }).click();
   await menu.getByRole('button', { name: 'Muted', exact: true }).click();
@@ -159,7 +161,7 @@ test('Following selection rolls back when its preference cannot be saved', async
 });
 
 test('reset confirmation moves and returns keyboard focus', async ({ page }) => {
-  await page.getByRole('button', { name: /Match alerts: Arsenal versus Chelsea/ }).click();
+  await openRowAlerts(page, page.getByRole('button', { name: /More actions: Arsenal versus Chelsea/ }));
   await page.getByRole('dialog', { name: 'Match alerts' }).getByRole('button', { name: 'On', exact: true }).click();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('tab', { name: 'Alerts' }).click();
@@ -222,7 +224,7 @@ test('first-run search states its scope and a skip cannot discard picks silently
     await expect(setup.getByRole('button', { name, exact: true })).toHaveCount(1);
 
   await setup.getByRole('button', { name: 'Leeds United', exact: true }).click();
-  await setup.getByRole('button', { name: 'Champions League' }).click();
+  await search.fill('');
   await expect(setup.getByText('Selected (1)')).toBeVisible();
   await expect(setup.getByRole('button', { name: 'Follow 1 club' })).toBeVisible();
 

@@ -36,7 +36,7 @@ it('renders a dash for a missing score instead of undefined', () => {
 
 it('labels saved scores and removes the live treatment', () => {
   const { container } = render(<TickerView match={{ ...live, scoreStale: true }} onExpand={vi.fn()} />);
-  expect(screen.getByText(/SAVED/)).toBeTruthy();
+  expect(screen.getByText(/Saved/)).toBeTruthy();
   expect(container.querySelector('.is-live')).toBeNull();
   expect(container.querySelector('.dot')).toBeNull();
 });

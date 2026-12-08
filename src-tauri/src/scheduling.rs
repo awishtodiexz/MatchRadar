@@ -23,12 +23,12 @@ impl RequestGate {
 pub fn sleep_chunk(delay: Duration) -> Duration {
     delay.min(Duration::from_secs(86400))
 }
-// A deferred wake must come back around at the live cadence: each chunk re-runs
+// A deferred wake must come back around promptly: each chunk re-runs
 // revalidate so baselines stay inside the alert freshness windows and kickoff
 // reminders are planned as their windows open mid-deferral. Sleeping the whole
 // Retry-After would let a goal scored during the deferral expire unseen.
 pub fn deferred_sleep(delay: Duration) -> Duration {
-    delay.min(Duration::from_secs(LIVE_CADENCE_SECONDS))
+    delay.min(Duration::from_secs(LIVE_RETRY_FLOOR_SECONDS))
 }
 // The combined aggregate is the max across leagues: borrowing it for a league
 // that already has its own status row suppresses that league's fixture retry for
@@ -78,7 +78,8 @@ pub fn scores_due(snapshot: &Snapshot, league: Competition, now: DateTime<Utc>) 
         .cloned()
         .collect();
     let cadence = base_poll_seconds(&league_matches, now);
-    now.signed_duration_since(updated).num_seconds() >= cadence.saturating_sub(5) as i64
+    let margin = (cadence / 5).min(5);
+    now.signed_duration_since(updated).num_seconds() >= cadence.saturating_sub(margin) as i64
 }
 pub fn failure_delay(failures: u32, retry_after: Option<u64>) -> u64 {
     // A server-requested cooldown is honoured, but a bogus header must not freeze
@@ -89,23 +90,25 @@ pub fn failure_delay(failures: u32, retry_after: Option<u64>) -> u64 {
             .min(3600)
     })
 }
-/// Score-fetch retry delay. While matches poll at the 60s live cadence, cap
-/// transport-error backoff at that cadence: two back-to-back failures would
-/// otherwise push the next poll past the five-minute alert baseline window
-/// (alerts::fresh_score) and silently swallow a goal scored during the outage.
+/// Score-fetch retry delay. While matches poll at the live cadence, cap
+/// transport-error backoff at 30s so retries neither hammer a down network at
+/// 10s nor push the next poll past the five-minute alert baseline window.
 /// A server-requested Retry-After is still honoured as-is.
 pub fn score_delay(failures: u32, retry_after: Option<u64>, live_cadence: bool) -> u64 {
     let delay = failure_delay(failures, retry_after);
     if live_cadence && retry_after.is_none() {
-        delay.min(LIVE_CADENCE_SECONDS)
+        delay.min(LIVE_RETRY_FLOOR_SECONDS)
     } else {
         delay
     }
 }
-/// The once-a-minute cadence used while a match is live, at halftime, or a
-/// kickoff has just passed unconfirmed. Score retries during this window must
-/// stay inside it or the five-minute alert baseline goes stale.
-pub const LIVE_CADENCE_SECONDS: u64 = 60;
+/// The 10-second cadence used while a match is live, at halftime, or a
+/// kickoff has just passed unconfirmed (aligned above ESPN's 6s CDN TTL).
+pub const LIVE_CADENCE_SECONDS: u64 = 10;
+
+/// Cap for transport-error retries and rate-limit deferral re-checks while
+/// matches are live: stays well inside the five-minute alert baseline window.
+pub const LIVE_RETRY_FLOOR_SECONDS: u64 = 30;
 
 /// A kickoff that has passed while the provider still reports the match as
 /// scheduled is about to start (ESPN often flips state minutes late). Keep
@@ -144,6 +147,30 @@ pub fn base_poll_seconds(matches: &[Match], now: DateTime<Utc>) -> u64 {
         1800
     }
 }
+
+/// How long the poller sleeps. Waiting out a full matchday interval that starts
+/// just before kickoff would show the match as unstarted for up to five minutes,
+/// so wake at the kickoff instead. Kickoffs more than a day away never shorten it.
+pub fn poll_delay_seconds(matches: &[Match], now: DateTime<Utc>) -> u64 {
+    matches
+        .iter()
+        .filter(|m| m.status == "scheduled")
+        .filter_map(|m| DateTime::parse_from_rfc3339(&m.kickoff).ok())
+        .filter_map(|kickoff| u64::try_from((kickoff.with_timezone(&Utc) - now).num_seconds()).ok())
+        .filter(|seconds| *seconds > 0)
+        .map(|seconds| seconds + 1)
+        .fold(base_poll_seconds(matches, now), u64::min)
+}
+
+/// Sort key: leagues with a match in play go first, so a slow or failing idle league can
+/// never hold back a live score.
+pub fn idle_league(snapshot: &Snapshot, league: Competition) -> bool {
+    !snapshot
+        .matches
+        .iter()
+        .any(|m| m.league == league && matches!(m.status.as_str(), "live" | "halftime"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -157,19 +184,84 @@ mod tests {
     fn passed_kickoff_still_marked_scheduled_polls_at_live_cadence() {
         let now = Utc::now();
         // Regression: this used to fall through to the 30-minute idle interval.
-        assert_eq!(base_poll_seconds(&[at("scheduled", -2, now)], now), 60);
-        assert_eq!(base_poll_seconds(&[at("scheduled", -170, now)], now), 60);
-        assert_eq!(base_poll_seconds(&[at("scheduled", 0, now)], now), 60);
+        assert_eq!(base_poll_seconds(&[at("scheduled", -2, now)], now), 10);
+        assert_eq!(base_poll_seconds(&[at("scheduled", -170, now)], now), 10);
+        assert_eq!(base_poll_seconds(&[at("scheduled", 0, now)], now), 10);
         // A stale leftover far past kickoff does not pin the poller at 60s.
         assert_eq!(base_poll_seconds(&[at("scheduled", -200, now)], now), 1800);
         // Postponed games are not about to start.
         assert_eq!(base_poll_seconds(&[at("postponed", -2, now)], now), 1800);
     }
     #[test]
+    fn the_poller_wakes_at_the_next_kickoff_instead_of_a_full_interval_later() {
+        let now = Utc::now();
+        // Regression: a poll two minutes before kickoff slept 300s and showed the
+        // match as unstarted until three minutes in.
+        let wait = poll_delay_seconds(&[at("scheduled", 2, now)], now);
+        assert!((119..=121).contains(&wait), "{wait}");
+        assert_eq!(poll_delay_seconds(&[at("scheduled", 120, now)], now), 300);
+        assert_eq!(poll_delay_seconds(&[at("postponed", 2, now)], now), 300);
+        assert_eq!(poll_delay_seconds(&[at("scheduled", -2, now)], now), 10);
+        assert_eq!(
+            poll_delay_seconds(&[at("live", -20, now), at("scheduled", 2, now)], now),
+            10
+        );
+    }
+    #[test]
+    fn leagues_in_play_are_fetched_before_idle_ones() {
+        let now = Utc::now();
+        let mut playing = at("live", -20, now);
+        playing.league = Competition::Ligue1;
+        let s = Snapshot {
+            matches: vec![playing, at("scheduled", 120, now)],
+            ..Snapshot::default()
+        };
+        let mut order = Competition::ALL;
+        order.sort_by_key(|league| idle_league(&s, *league));
+        assert_eq!(order[0], Competition::Ligue1);
+    }
+    #[test]
+    fn all_competitions_polls_every_live_league_at_live_cadence() {
+        let now = Utc::now();
+        let mut s = Snapshot::default();
+        s.settings.competition_view = crate::model::CompetitionView::All;
+        s.settings.favorites.clear();
+        let live = [
+            Competition::LaLiga,
+            Competition::Ligue1,
+            Competition::SerieA,
+        ];
+        s.matches = live
+            .iter()
+            .map(|league| {
+                let mut m = at("live", -20, now);
+                m.id = league.slug().into();
+                m.league = *league;
+                m
+            })
+            .collect();
+        for league in Competition::ALL {
+            s.league_status.insert(
+                league.slug().into(),
+                crate::model::LeagueStatus {
+                    updated_at: Some((now - chrono::Duration::seconds(60)).to_rfc3339()),
+                    ..crate::model::LeagueStatus::default()
+                },
+            );
+        }
+        let due: Vec<_> = Competition::ALL
+            .into_iter()
+            .filter(|league| crate::league_expansion::should_poll(*league, &s))
+            .filter(|league| scores_due(&s, *league, now))
+            .collect();
+        assert_eq!(due.len(), live.len());
+        assert!(live.iter().all(|league| due.contains(league)));
+    }
+    #[test]
     fn base_cadence_by_state() {
         let now = Utc::now();
-        assert_eq!(base_poll_seconds(&[at("live", -20, now)], now), 60);
-        assert_eq!(base_poll_seconds(&[at("halftime", -50, now)], now), 60);
+        assert_eq!(base_poll_seconds(&[at("live", -20, now)], now), 10);
+        assert_eq!(base_poll_seconds(&[at("halftime", -50, now)], now), 10);
         assert_eq!(base_poll_seconds(&[at("scheduled", 120, now)], now), 300);
         assert_eq!(base_poll_seconds(&[at("suspended", -300, now)], now), 300);
         assert_eq!(
@@ -199,12 +291,12 @@ mod tests {
         assert!(!scores_due(
             &s,
             Competition::ChampionsLeague,
-            now + chrono::Duration::seconds(30)
+            now + chrono::Duration::seconds(5)
         ));
         assert!(scores_due(
             &s,
             Competition::ChampionsLeague,
-            now + chrono::Duration::seconds(60)
+            now + chrono::Duration::seconds(10)
         ));
         assert!(!scores_due(
             &s,
@@ -322,8 +414,8 @@ mod tests {
         // Regression: two transport failures used to back scores off 120s then
         // 240s, pushing the next poll past alerts::fresh_score's five-minute
         // baseline and swallowing a goal scored during the outage.
-        assert_eq!(score_delay(1, None, true), 60);
-        assert_eq!(score_delay(2, None, true), 60);
+        assert_eq!(score_delay(1, None, true), 30);
+        assert_eq!(score_delay(2, None, true), 30);
         // Off the live cadence the full backoff still applies.
         assert_eq!(score_delay(2, None, false), 240);
         // A server-requested cooldown is honoured even while live.
@@ -336,16 +428,16 @@ mod tests {
         // the whole deferral let a mid-deferral goal expire unseen.
         assert_eq!(
             deferred_sleep(Duration::from_secs(3600)),
-            Duration::from_secs(60)
+            Duration::from_secs(30)
         );
         assert_eq!(
             deferred_sleep(Duration::from_secs(300)),
-            Duration::from_secs(60)
+            Duration::from_secs(30)
         );
         // The tail of a deferral sleeps only what remains, never past the deadline.
         assert_eq!(
-            deferred_sleep(Duration::from_secs(45)),
-            Duration::from_secs(45)
+            deferred_sleep(Duration::from_secs(20)),
+            Duration::from_secs(20)
         );
     }
     #[test]

@@ -137,12 +137,14 @@ for (const [width, theme] of [
     await expect(page.getByRole('row', { name: /Ball recoveries/ })).toContainText('40');
     await expect(page.getByRole('row', { name: /Expected goals/ })).toHaveCount(0);
     await page.getByRole('tab', { name: 'Commentary', exact: true }).click();
-    await page.getByRole('button', { name: 'Substitutions' }).click();
+    await page.getByRole('button', { name: 'More', exact: true }).click();
+    await page.getByRole('menuitemradio', { name: /Substitutions/ }).click();
     await expect(page.locator('.commentary .event')).toHaveCount(10);
     const newest = await page.locator('.commentary .event time').first().textContent();
     await page.getByRole('button', { name: 'Newest first' }).click();
     expect(await page.locator('.commentary .event time').first().textContent()).not.toBe(newest);
-    await page.getByRole('button', { name: 'Shots' }).click();
+    await page.locator('.commentary-filter-trigger').click();
+    await page.getByRole('menuitemradio', { name: /Shots/ }).click();
     expect(await page.locator('.commentary .event').count()).toBeGreaterThan(10);
     await page.getByRole('button', { name: 'All' }).click();
     expect(await page.locator('.commentary .event').count()).toBeGreaterThan(80);

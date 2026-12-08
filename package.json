@@ -1,9 +1,9 @@
 {
   "name": "matchradar",
-  "version": "1.1.2",
+  "version": "2.0.0",
   "private": true,
   "license": "MIT",
-  "description": "A compact Premier League and Champions League widget for Windows.",
+  "description": "Compact desktop football scores widget for Windows.",
   "repository": {
     "type": "git",
     "url": "https://github.com/awishtodiexz/MatchRadar.git"

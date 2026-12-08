@@ -2,7 +2,7 @@ import type { Match } from './types';
 
 export const SCORE_CHANGE_MS = 3 * 60_000;
 type Scores = [Match['homeScore'], Match['awayScore']];
-export type ScoreChange = {
+type ScoreChange = {
   at: number;
   home: boolean;
   away: boolean;

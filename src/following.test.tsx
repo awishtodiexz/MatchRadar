@@ -16,10 +16,22 @@ async function load(snapshot: Snapshot) {
   await useApp.getState().load();
 }
 async function choose(name: 'Premier League' | 'Champions League' | 'Both') {
-  const label = name === 'Both' ? 'Both competitions' : name;
+  const target = name === 'Both' ? ['Premier League', 'Champions League'] : [name];
+  const expected = name === 'Both' ? '2 leagues' : name;
   fireEvent.click(screen.getByRole('button', { name: /^Competition:/ }));
-  fireEvent.click(screen.getByRole('option', { name: new RegExp(`^${label}`) }));
-  await waitFor(() => expect(screen.getByRole('button', { name: /^Competition:/ }).textContent).toContain(label));
+  const options = screen.getAllByRole('option');
+  const wanted = new Set(target);
+  for (const opt of options) {
+    const label = opt.getAttribute('aria-label') ?? '';
+    if (wanted.has(label) && opt.getAttribute('aria-selected') !== 'true') fireEvent.click(opt);
+  }
+  for (const opt of options) {
+    const label = opt.getAttribute('aria-label') ?? '';
+    if (label === 'All competitions') continue;
+    if (!wanted.has(label) && opt.getAttribute('aria-selected') === 'true') fireEvent.click(opt);
+  }
+  fireEvent.mouseDown(document.body);
+  await waitFor(() => expect(screen.getByRole('button', { name: /^Competition:/ }).textContent).toContain(expected));
 }
 const card = (name: string) =>
   screen.queryByRole('button', { name: new RegExp(`Match details:.*${name.split(' versus ').join('.*')}`) });
@@ -30,7 +42,7 @@ beforeEach(async () => {
 afterEach(cleanup);
 
 describe('unified club following', () => {
-  it('organizes followed, Premier League and Champions League clubs without duplicating them', async () => {
+  it('organizes followed and league clubs without duplicating them', async () => {
     const snapshot = structuredClone(mockSnapshotWithUcl);
     snapshot.settings.matchAlerts = { 'demo-1': { enabled: true, expiresAt: '2099-01-01T00:00:00Z' } };
     await load(snapshot);
@@ -42,7 +54,7 @@ describe('unified club following', () => {
     expect(screen.getByRole('heading', { name: /Premier League/ })).toBeTruthy();
     expect(screen.getByRole('heading', { name: /Champions League/ })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Real Madrid' })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /Show all .* Champions League clubs/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Show all .* La Liga clubs/ }));
     expect(screen.getAllByRole('button', { name: 'Arsenal' })).toHaveLength(1);
 
     fireEvent.click(screen.getByRole('button', { name: 'Real Madrid' }));

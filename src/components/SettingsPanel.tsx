@@ -9,16 +9,16 @@ import Info from 'lucide-react/icons/info';
 import Power from 'lucide-react/icons/power';
 import Search from 'lucide-react/icons/search';
 import X from 'lucide-react/icons/x';
-import { allBundledClubs, clubs, clubMatchesSearch, legacyPremierLeagueClubs, searchText } from '../teams';
+import { allBundledClubs, clubMatchesSearch, domesticClubs, legacyPremierLeagueClubs, searchText } from '../teams';
 import { TEXT_SIZES } from '../types';
-import type { Match, Settings, Team, TemperatureUnit, TimeFormat } from '../types';
+import type { Competition, FixtureGrouping, Match, Settings, Team, TemperatureUnit, TimeFormat } from '../types';
 import { Badge, Toggle, ViewHeading } from './WidgetUi';
 import { APP_VERSION } from '../version';
+import { competitionViewKey, domesticLeagueIds, LEAGUES } from '../leagues';
 import { useApp } from '../store';
 
 const sections = ['Teams', 'Appearance', 'Alerts', 'App'] as const;
 type Section = (typeof sections)[number];
-const PREMIER_LEAGUE_CLUBS = 20;
 
 const SINGLE_KEY_SHORTCUTS = [
   { keys: ['1–5'], label: 'Switch to All, Live, Upcoming, Results or Table' },
@@ -59,7 +59,7 @@ export function SettingsPanel({
   useEffect(() => {
     if (confirmReset) resetConfirmation.current?.focus();
   }, [confirmReset]);
-  const [expandedLeagues, setExpandedLeagues] = useState({ premierLeague: false, championsLeague: false });
+  const [expandedLeagues, setExpandedLeagues] = useState<Partial<Record<Competition, boolean>>>({});
   const [confirmClear, setConfirmClear] = useState(false);
   const clearTrigger = useRef<HTMLButtonElement>(null);
   const clearConfirmation = useRef<HTMLButtonElement>(null);
@@ -109,10 +109,18 @@ export function SettingsPanel({
   const favoriteIds = useMemo(() => [...new Set(settings.favorites)], [settings.favorites]);
   const favoriteSet = useMemo(() => new Set(favoriteIds), [favoriteIds]);
 
-  const plIds = useMemo(() => {
-    const seen = new Set(matches.filter((m) => m.league === 'premierLeague').flatMap((m) => [m.home.id, m.away.id]));
-    return seen.size >= PREMIER_LEAGUE_CLUBS ? seen : new Set([...clubs.map((team) => team.id), ...seen]);
+  const clubLeagues = useMemo(() => {
+    const leagues = new Map<string, Competition>();
+    for (const match of matches) {
+      if (!domesticLeagueIds.includes(match.league)) continue;
+      leagues.set(match.home.id, match.league);
+      leagues.set(match.away.id, match.league);
+    }
+    for (const league of domesticLeagueIds)
+      for (const club of domesticClubs[league] ?? []) if (!leagues.has(club.id)) leagues.set(club.id, league);
+    return leagues;
   }, [matches]);
+  const leagueOf = (id: string): Competition => clubLeagues.get(id) ?? 'championsLeague';
 
   const legacyById = useMemo(() => new Map(legacyPremierLeagueClubs.map((team) => [team.id, team])), []);
   const followedClubs = favoriteIds
@@ -121,30 +129,19 @@ export function SettingsPanel({
     .sort((a, b) => a.name.localeCompare(b.name));
   const unknownFavoriteIds = favoriteIds.filter((id) => !byId.has(id) && !legacyById.has(id));
 
-  const plClubs = useMemo(
-    () =>
-      availableClubs
-        .filter((club) => plIds.has(club.id) && !favoriteSet.has(club.id))
-        .sort((a, b) => a.name.localeCompare(b.name)),
-    [availableClubs, favoriteSet, plIds],
-  );
-  const uclClubs = useMemo(
-    () =>
-      availableClubs
-        .filter((club) => !plIds.has(club.id) && !favoriteSet.has(club.id))
-        .sort((a, b) => a.name.localeCompare(b.name)),
-    [availableClubs, favoriteSet, plIds],
+  const unfollowedClubs = useMemo(
+    () => availableClubs.filter((club) => !favoriteSet.has(club.id)).sort((a, b) => a.name.localeCompare(b.name)),
+    [availableClubs, favoriteSet],
   );
 
   const needle = searchText(query);
   const matchesQuery = (club: Team) => clubMatchesSearch(club, needle);
   const followedVisible = needle ? followedClubs.filter(matchesQuery) : followedClubs;
-  const plVisible = needle ? plClubs.filter(matchesQuery) : plClubs;
-  const uclVisible = needle ? uclClubs.filter(matchesQuery) : uclClubs;
+  const unfollowedVisible = needle ? unfollowedClubs.filter(matchesQuery) : unfollowedClubs;
   const unknownVisible = needle
     ? unknownFavoriteIds.filter((id) => `unavailable club ${id}`.toLocaleLowerCase().includes(needle))
     : unknownFavoriteIds;
-  const anyVisible = !!followedVisible.length || !!plVisible.length || !!uclVisible.length || !!unknownVisible.length;
+  const anyVisible = !!followedVisible.length || !!unfollowedVisible.length || !!unknownVisible.length;
 
   const update = (patch: Partial<Settings>) => {
     void save(patch);
@@ -188,11 +185,7 @@ export function SettingsPanel({
     const favoriteClubs = { ...(settings.favoriteClubs ?? {}) };
     if (following) {
       delete favoriteClubs[id];
-      if (plIds.has(id)) {
-        setExpandedLeagues((current) => (current.premierLeague ? current : { ...current, premierLeague: true }));
-      } else if (byId.has(id)) {
-        setExpandedLeagues((current) => (current.championsLeague ? current : { ...current, championsLeague: true }));
-      }
+      if (byId.has(id)) setExpandedLeagues((current) => ({ ...current, [leagueOf(id)]: true }));
     } else {
       const club = byId.get(id);
       if (club) favoriteClubs[id] = club;
@@ -249,7 +242,7 @@ export function SettingsPanel({
       `MatchRadar ${APP_VERSION} (${native ? 'desktop' : 'browser preview'})`,
       `User agent: ${navigator.userAgent}`,
       `Time zone: ${Intl.DateTimeFormat().resolvedOptions().timeZone}`,
-      `Settings: theme=${settings.theme} view=${settings.competitionView} compact=${settings.compact} onTop=${settings.alwaysOnTop} followed=${settings.favorites.length} bells=${Object.keys(settings.matchAlerts).length}`,
+      `Settings: theme=${settings.theme} view=${competitionViewKey(settings.competitionView)} compact=${settings.compact} onTop=${settings.alwaysOnTop} followed=${settings.favorites.length} bells=${Object.keys(settings.matchAlerts).length}`,
       `Snapshot: matches=${snapshot?.matches.length ?? 0} updated=${snapshot?.updatedAt ?? 'never'} partial=${!!snapshot?.partial} rateLimitedUntil=${snapshot?.rateLimitedUntil ?? 'none'}`,
       ...Object.entries(snapshot?.leagueStatus ?? {}).map(
         ([league, status]) =>
@@ -331,7 +324,7 @@ export function SettingsPanel({
               <p>Follow clubs to filter matches and choose which teams can send alerts.</p>
             </div>
             <label className="search">
-              <Search size={15} aria-hidden="true" />
+              <Search size={14} aria-hidden="true" />
               <input
                 ref={search}
                 type="search"
@@ -423,12 +416,8 @@ export function SettingsPanel({
                 </div>
               </section>
             )}
-            {(
-              [
-                { key: 'premierLeague', label: 'Premier League', teams: plVisible },
-                { key: 'championsLeague', label: 'Champions League', teams: uclVisible },
-              ] as const
-            ).map(({ key, label, teams }) => {
+            {LEAGUES.map(({ id: key, name: label }) => {
+              const teams = unfollowedVisible.filter((club) => leagueOf(club.id) === key);
               if (!teams.length) return null;
               const open = !!needle || expandedLeagues[key];
               const bodyId = `team-group-${key}-clubs`;
@@ -443,7 +432,7 @@ export function SettingsPanel({
                       <button
                         type="button"
                         className="text-button clear-clubs"
-                        aria-expanded={open}
+                        aria-expanded={!!open}
                         aria-controls={bodyId}
                         aria-label={`${open ? 'Hide' : 'Show'} all ${teams.length} ${label} clubs`}
                         onClick={() => setExpandedLeagues((current) => ({ ...current, [key]: !current[key] }))}
@@ -532,6 +521,26 @@ export function SettingsPanel({
               </div>
             </div>
             <div className="segmented-row">
+              <span className="segmented-label">Group matches by</span>
+              <div className="segmented-control" role="group" aria-label="Group matches by">
+                {(
+                  [
+                    ['kickoff', 'Kick-off time'],
+                    ['competition', 'Competition'],
+                  ] as ReadonlyArray<[FixtureGrouping, string]>
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    aria-pressed={(settings.fixtureGrouping ?? 'kickoff') === value}
+                    onClick={() => update({ fixtureGrouping: value })}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="segmented-row">
               <span className="segmented-label">Temperature</span>
               <div className="segmented-control" role="group" aria-label="Temperature unit">
                 {(
@@ -604,7 +613,38 @@ export function SettingsPanel({
               </div>
             )}
             <Toggle
+              label="Goals"
+              description="Notify when a goal is scored in a followed club’s match"
+              value={settings.goals}
+              onChange={(goals) => update({ goals })}
+            />
+            <Toggle
+              label="Half-time score"
+              description="Notify with the score at half-time"
+              value={settings.halfTime !== false}
+              onChange={(halfTime) => update({ halfTime })}
+            />
+            <Toggle
+              label="Full-time result"
+              description="Notify with the final score when a match ends, for followed clubs and match bells"
+              value={!!settings.fullTime}
+              onChange={(fullTime) => update({ fullTime })}
+            />
+            <Toggle
+              label="Match kicks off"
+              description="Notify when a followed club’s match starts"
+              value={settings.starts}
+              onChange={(starts) => update({ starts })}
+            />
+            <Toggle
+              label="Red cards"
+              description="Notify when a player is sent off"
+              value={!!settings.redCards}
+              onChange={(redCards) => update({ redCards })}
+            />
+            <Toggle
               label="Kick-off reminders"
+              description="Remind before a followed club’s match begins"
               value={settings.reminders}
               onChange={(reminders) => update({ reminders })}
             />
@@ -629,25 +669,13 @@ export function SettingsPanel({
                 : 'Match bells use this time too.'}
             </p>
             <Toggle
-              label="Match kicks off"
-              description="Notify when a followed club’s match starts"
-              value={settings.starts}
-              onChange={(starts) => update({ starts })}
-            />
-            <Toggle
-              label="Goals"
-              description="Notify when a goal is confirmed"
-              value={settings.goals}
-              onChange={(goals) => update({ goals })}
-            />
-            <Toggle
-              label="Full-time result"
-              description="Notify with the final score when a match ends, for followed clubs and match bells"
-              value={!!settings.fullTime}
-              onChange={(fullTime) => update({ fullTime })}
+              label="Notification sound"
+              description="Play the Windows notification sound for match alerts"
+              value={settings.notificationSound !== false}
+              onChange={(notificationSound) => update({ notificationSound })}
             />
             <button className="outline-button" onClick={() => void test()} disabled={testing} aria-busy={testing}>
-              <Bell size={15} />
+              <Bell size={14} aria-hidden="true" />
               {testing ? 'Requesting notification…' : 'Send test notification'}
             </button>
             {!!matchAlertEntries.length && (
@@ -694,10 +722,10 @@ export function SettingsPanel({
                         type="button"
                         className="icon-button override-remove"
                         aria-label={`Remove alert override for ${entry.label}`}
-                        title="Reset to team default"
+                        title="Reset to club default"
                         onClick={() => removeMatchAlert(entry.id)}
                       >
-                        <X size={12} />
+                        <X size={12} aria-hidden="true" />
                       </button>
                     </li>
                   ))}
@@ -718,6 +746,13 @@ export function SettingsPanel({
               description="Keep the widget above other windows"
               value={settings.alwaysOnTop}
               onChange={(alwaysOnTop) => update({ alwaysOnTop })}
+            />
+            <Toggle
+              label="Close to system tray"
+              description="Keep MatchRadar running in the tray when closed so alerts keep arriving"
+              disabled={!native}
+              value={settings.closeToTray !== false}
+              onChange={(closeToTray) => update({ closeToTray })}
             />
             <Toggle
               label="Launch with Windows"
@@ -813,11 +848,22 @@ export function SettingsPanel({
             </div>
             <div className="app-footer-actions">
               <button
+                type="button"
+                className="outline-button"
+                onClick={() => {
+                  update({ onboardingCompleted: false });
+                  back();
+                }}
+                title="Reopen the quick club picker"
+              >
+                Pick your clubs
+              </button>
+              <button
                 className="outline-button"
                 onClick={() => void copyDiagnostics()}
                 title="Copy version, settings summary and feed status for a bug report"
               >
-                <ClipboardCopy size={15} />
+                <ClipboardCopy size={14} aria-hidden="true" />
                 Copy diagnostics
               </button>
               <button
@@ -827,7 +873,7 @@ export function SettingsPanel({
                 title={native ? 'Exit MatchRadar completely' : 'Quit is available in the desktop app'}
                 onClick={quitApp}
               >
-                <Power size={15} />
+                <Power size={14} aria-hidden="true" />
                 Quit MatchRadar
               </button>
             </div>

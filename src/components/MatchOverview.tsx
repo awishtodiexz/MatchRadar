@@ -12,17 +12,46 @@ import CloudSnow from 'lucide-react/icons/cloud-snow';
 import CloudLightning from 'lucide-react/icons/cloud-lightning';
 import CloudFog from 'lucide-react/icons/cloud-fog';
 import Info from 'lucide-react/icons/info';
-import { useId, useMemo, useState, type ReactNode } from 'react';
+import ChevronRight from 'lucide-react/icons/chevron-right';
+import { useId, useState, type ReactNode } from 'react';
 import type { Match, TemperatureUnit } from '../types';
 import type { MatchScorer, MatchSummary } from '../useMatchSummary';
-import { MatchOverviewTimeline } from './MatchOverviewTimeline';
+import { MatchOverviewTimeline, OverviewSubstitutions } from './MatchOverviewTimeline';
+import { MatchMomentum } from './MatchMomentum';
+import { MatchPreview } from './MatchPreview';
+import { OverviewCard } from './OverviewCard';
+import { Badge } from './WidgetUi';
 import { ComparisonBar } from './ComparisonBar';
+import { compareStatValues, statPolarity } from '../statComparison';
 import { formatStatisticValue, METRIC_HINTS } from './MatchStats';
-import { FootballIcon, minuteSeconds } from './MatchEvents';
-import { eventIconKey, eventTeamId, isGoal, isIncident, isMatchGoal } from './matchEventKinds';
-import { closedNote, formatMinute, formatTemperature, isForfeit } from '../presentation';
+import { minuteSeconds } from './MatchEvents';
+import { isGoal, isIncident, isMatchGoal, isSubstitution } from './matchEventKinds';
+import { closedNote, formatMinute, formatTemperature, isForfeit, unannouncedLineupNote } from '../presentation';
 import { teamCode } from '../teams';
 import './MatchOverview.css';
+
+const PLACEHOLDER_CITIES = new Set(['tbd', 'tbc', 'unknown', 'n/a', 'none', '-', '—']);
+
+function venueCityFor(venue: string | null | undefined, rawCity: string | null | undefined): string | null {
+  const normalizedVenue = venue
+    ?.trim()
+    .toLowerCase()
+    .replace(/[\u2018\u2019]/g, "'");
+  if (normalizedVenue === "stade de l'aube") return 'Troyes';
+  const trimmed = rawCity?.trim() || '';
+  if (!trimmed || PLACEHOLDER_CITIES.has(trimmed.toLowerCase())) return null;
+  return trimmed;
+}
+
+const foldScorerName = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/ß/g, 'ss')
+    .normalize('NFKD')
+    .replace(/\p{M}/gu, '')
+    .replace(/ø/g, 'o')
+    .replace(/\s+/g, ' ')
+    .trim();
 
 export function goalScorers(data: MatchSummary | null): MatchScorer[] {
   const goals = data?.events.filter((event) => isMatchGoal(event)) ?? [];
@@ -40,45 +69,35 @@ export function goalScorers(data: MatchSummary | null): MatchScorer[] {
         ]
       : [],
   );
+  const canonicalNames = new Map<string, string>();
   const unique = new Map<string, MatchScorer>();
   for (const scorer of [...(data?.scorers ?? []), ...fallback]) {
-    const key = `${scorer.teamId}:${scorer.name}:${scorer.minute.replace(/[′']/g, '')}`;
+    const folded = foldScorerName(scorer.name);
+    const playerKey = `${scorer.teamId}:${folded}`;
+    const prevName = canonicalNames.get(playerKey);
+    const preferredName =
+      !prevName || (/[^\u0020-\u007e]/.test(scorer.name) && !/[^\u0020-\u007e]/.test(prevName))
+        ? scorer.name
+        : prevName;
+    canonicalNames.set(playerKey, preferredName);
+    const key = `${playerKey}:${scorer.minute.replace(/[′']/g, '').trim()}`;
     if (!unique.has(key)) unique.set(key, scorer);
   }
-  return [...unique.values()].sort((a, b) => {
-    const minuteOrder =
-      (minuteSeconds(a.minute) ?? Number.POSITIVE_INFINITY) - (minuteSeconds(b.minute) ?? Number.POSITIVE_INFINITY);
-    return (
-      minuteOrder ||
-      a.name.localeCompare(b.name) ||
-      a.teamId.localeCompare(b.teamId) ||
-      a.minute.localeCompare(b.minute)
-    );
-  });
-}
-
-export function OverviewCard({
-  title,
-  note,
-  label,
-  children,
-  className = '',
-}: {
-  title: ReactNode;
-  note?: ReactNode;
-  label: string;
-  children: ReactNode;
-  className?: string;
-}) {
-  return (
-    <section className={'ov-card ' + className} aria-label={label}>
-      <header className="ov-card-head">
-        <h3>{title}</h3>
-        {note && <span className="ov-card-note">{note}</span>}
-      </header>
-      {children}
-    </section>
-  );
+  return [...unique.values()]
+    .map((scorer) => ({
+      ...scorer,
+      name: canonicalNames.get(`${scorer.teamId}:${foldScorerName(scorer.name)}`) ?? scorer.name,
+    }))
+    .sort((a, b) => {
+      const minuteOrder =
+        (minuteSeconds(a.minute) ?? Number.POSITIVE_INFINITY) - (minuteSeconds(b.minute) ?? Number.POSITIVE_INFINITY);
+      return (
+        minuteOrder ||
+        a.name.localeCompare(b.name) ||
+        a.teamId.localeCompare(b.teamId) ||
+        a.minute.localeCompare(b.minute)
+      );
+    });
 }
 
 const BROADCAST_NAMES: Record<string, string> = {
@@ -87,7 +106,7 @@ const BROADCAST_NAMES: Record<string, string> = {
   'nbc uni': 'NBC Universo',
   'cbs gol': 'CBS Sports Golazo',
   paramount: 'Paramount+',
-  peacock: 'Peacock (US)',
+  peacock: 'Peacock',
 };
 const formatBroadcastName = (raw: string) => BROADCAST_NAMES[raw.trim().toLowerCase()] ?? raw.trim();
 
@@ -97,46 +116,7 @@ const HEADLINE_STATS: Array<{ key: string; label: string }> = [
   { key: 'totalShots', label: 'Shots' },
   { key: 'shotsOnTarget', label: 'On target' },
 ];
-const PRESSURE_WEIGHTS: Record<string, number> = {
-  goal: 5,
-  'penalty-miss': 4,
-  'shot-on': 3,
-  woodwork: 3,
-  'shot-blocked': 2,
-  'shot-off': 1.5,
-  corner: 1,
-};
-type SummaryEvent = MatchSummary['events'][number];
-const PRESSURE_PERIODS = [
-  { period: 1, startsAt: 0, length: 45, bins: 6 },
-  { period: 2, startsAt: 45, length: 45, bins: 6 },
-  { period: 3, startsAt: 90, length: 15, bins: 2 },
-  { period: 4, startsAt: 105, length: 15, bins: 2 },
-];
-const pressureMinute = (event: SummaryEvent) => {
-  const displayMinute = /^(\d+)(?:\s*[′']?\s*\+\s*(\d+))?/.exec(event.minute.trim());
-  if (displayMinute) return Number(displayMinute[1]) + Number(displayMinute[2] ?? 0);
-  return Number.isFinite(event.seconds) ? event.seconds / 60 : 0;
-};
-const pressureBinIndex = (minute: number, periods: typeof PRESSURE_PERIODS) => {
-  let base = 0;
-  for (const period of periods) {
-    if (minute <= period.startsAt + period.length) {
-      const progress = Math.max(0, Math.min(1, (minute - period.startsAt) / period.length));
-      return base + Math.max(0, Math.min(period.bins - 1, Math.ceil(progress * period.bins) - 1));
-    }
-    base += period.bins;
-  }
-  return base - 1;
-};
-const elapsedMinute = (status: Match['status'], detail: string, latestEventMinute: number | null) => {
-  if (status === 'fulltime') return null;
-  if (status === 'halftime') return 45;
-  const clock = /(\d{1,3})\s*[′'’]?\s*(?:\+\s*(\d{1,2}))?/.exec(detail);
-  if (!clock) return latestEventMinute;
-  const fromClock = Number(clock[1]) + Number(clock[2] ?? 0);
-  return latestEventMinute === null ? fromClock : Math.max(fromClock, latestEventMinute);
-};
+const MIN_LIVE_STORY_XG = 0.5;
 const numericStatistic = (name: string, stat?: MatchSummary['statistics'][number]) => {
   if (!stat) return null;
   const cleaned = stat.value.trim().replace(/[,\s%]/g, '');
@@ -152,19 +132,28 @@ export function MatchOverview({
   data,
   temperatureUnit = 'celsius',
   heroShowsScorers = false,
+  hideLineupTimingNote = false,
+  onOpenLineups,
+  onOpenStats,
 }: {
   match: Match;
   data: MatchSummary | null;
   temperatureUnit?: TemperatureUnit;
   heroShowsScorers?: boolean;
+  hideLineupTimingNote?: boolean;
+  onOpenLineups?: () => void;
+  onOpenStats?: () => void;
 }) {
   const overviewId = useId();
   const [openHint, setOpenHint] = useState<string | null>(null);
   const scorers = goalScorers(data);
   const playing = ['live', 'halftime', 'fulltime', 'suspended'].includes(match.status) && !isForfeit(match);
+  const isLiveMatch = playing && match.status !== 'fulltime';
   const hasGoals = scorers.length > 0 || (match.homeScore ?? 0) + (match.awayScore ?? 0) > 0;
   const scoresKnown = match.homeScore != null && match.awayScore != null;
   const incidents = (data?.events ?? []).filter((event) => isIncident(event.kind));
+  const keyIncidents = incidents.filter((event) => !isSubstitution(event.kind));
+  const substitutionEvents = incidents.filter((event) => isSubstitution(event.kind));
 
   const miniStats = playing
     ? HEADLINE_STATS.flatMap(({ key, label }) => {
@@ -177,170 +166,81 @@ export function MatchOverview({
     Number.parseFloat(data?.statistics.find((stat) => stat.name === key && stat.teamId === teamId)?.value ?? '');
   const homeXg = statNumber('expectedGoals', match.home.id);
   const awayXg = statNumber('expectedGoals', match.away.id);
-  const actualGoals = (match.homeScore ?? 0) + (match.awayScore ?? 0);
-  // Finishing is evaluated per team by the largest deviation from expected goals
-  // so an under-finishing side (e.g. 0 from 1.08 xG) is not hidden behind an
-  // on-par opponent (e.g. 2 from 2.03 xG).
-  const homeFinishing = (match.homeScore ?? 0) - homeXg;
-  const awayFinishing = (match.awayScore ?? 0) - awayXg;
-  const standOut =
-    Math.abs(homeFinishing) > Math.abs(awayFinishing)
-      ? 'home'
-      : Math.abs(awayFinishing) > Math.abs(homeFinishing)
-        ? 'away'
-        : homeFinishing >= awayFinishing
-          ? 'home'
-          : 'away';
-  const finishingTeam = standOut === 'home' ? match.home : match.away;
-  const finishingDelta = standOut === 'home' ? homeFinishing : awayFinishing;
-  const finishingGoals = standOut === 'home' ? (match.homeScore ?? 0) : (match.awayScore ?? 0);
-  const finishingXg = standOut === 'home' ? homeXg : awayXg;
-  const finishingLine = !scoresKnown
-    ? null
-    : Math.abs(finishingDelta) >= 0.5
-      ? `${finishingTeam.name}: ${finishingGoals} ${finishingGoals === 1 ? 'goal' : 'goals'} from ${finishingXg.toFixed(2)} xG`
-      : 'Both teams finished close to their xG';
-  const xgWinner = Math.abs(homeXg - awayXg) >= 0.3 ? (homeXg > awayXg ? match.home : match.away) : null;
-  const xgOpeningLine = xgWinner
-    ? `${xgWinner.name} had the better chances (${Math.max(homeXg, awayXg).toFixed(2)} xG to ${Math.min(homeXg, awayXg).toFixed(2)})`
-    : `Both teams had similar chances (${Math.min(homeXg, awayXg).toFixed(2)} to ${Math.max(homeXg, awayXg).toFixed(2)} xG)`;
-  const xgStory =
-    playing && Number.isFinite(homeXg) && Number.isFinite(awayXg) && (homeXg > 0 || awayXg > 0 || actualGoals > 0)
-      ? [xgOpeningLine, finishingLine].filter(Boolean).join(' · ')
-      : null;
-  const pressureStatus = match.status;
-  const pressureDetail = match.detail ?? '';
-  const pressure = useMemo(() => {
-    const source = data?.events ?? [];
-    const extraTime = source.some((event) => event.period >= 3 && event.period <= 4);
-    const periods = extraTime ? PRESSURE_PERIODS : PRESSURE_PERIODS.slice(0, 2);
-    const totalBins = periods.reduce((total, period) => total + period.bins, 0);
-    if (!playing)
-      return {
-        bins: [],
-        goals: [] as Array<{ id: string; side: 'home' | 'away'; position: number; ownGoal: boolean; title: string }>,
-        extraTime,
-        peak: 0,
-        peakWindow: '',
-        totalBins,
-        playedBins: totalBins,
-        coverage: 100,
-        playedTo: null,
-      };
-    const bins = Array.from({ length: totalBins }, () => ({ home: 0, away: 0 }));
-    const periodProgress = (event: SummaryEvent) => {
-      const periodIndex = periods.findIndex((period) => period.period === event.period);
-      if (periodIndex === -1) return null;
-      const period = periods[periodIndex];
-      const base = periods.slice(0, periodIndex).reduce((total, entry) => total + entry.bins, 0);
-      const progress = Math.max(0, Math.min(1, (pressureMinute(event) - period.startsAt) / period.length));
-      return { period, base, progress };
-    };
-    const slotFor = (event: SummaryEvent) => {
-      const loc = periodProgress(event);
-      if (!loc) return null;
-      return loc.base + Math.min(loc.period.bins - 1, Math.floor(loc.progress * loc.period.bins));
-    };
-    const latestEventMinute = source.reduce<number | null>((latest, event) => {
-      const minute = pressureMinute(event);
-      return Number.isFinite(minute) ? Math.max(latest ?? minute, minute) : latest;
-    }, null);
-    const elapsed = elapsedMinute(pressureStatus, pressureDetail, latestEventMinute);
-    const playedBins = elapsed === null ? totalBins : Math.min(totalBins, pressureBinIndex(elapsed, periods) + 1);
-    const rawGoals: Array<{
-      id: string;
-      side: 'home' | 'away';
-      index: number | null;
-      fallbackPosition: number;
-      ownGoal: boolean;
-      title: string;
-    }> = [];
-    for (const event of source) {
-      const weight = PRESSURE_WEIGHTS[eventIconKey(event.kind)] ?? 0;
-      const teamId = eventTeamId(event, match.home, match.away);
-      const index = slotFor(event);
-      if (index !== null && index >= playedBins) continue;
-      if (isMatchGoal(event)) {
-        const loc = periodProgress(event);
-        if (loc && (teamId === match.home.id || teamId === match.away.id)) {
-          const rawPos = ((loc.base + loc.progress * loc.period.bins) / totalBins) * 100;
-          const fallbackPosition = Math.max(3, Math.min(97, rawPos));
-          const side = teamId === match.home.id ? 'home' : 'away';
-          const scorer = event.participants?.[0];
-          const min = formatMinute(event.minute);
-          rawGoals.push({
-            id: event.id,
-            side,
-            index,
-            fallbackPosition,
-            ownGoal: event.kind === 'own-goal',
-            title: [min, scorer, teamCode(side === 'home' ? match.home : match.away)].filter(Boolean).join(' · '),
-          });
+  const ownGoalsFor = (teamId: string) => scorers.filter((scorer) => scorer.ownGoal && scorer.teamId === teamId).length;
+  const homeFinished = Math.max(0, (match.homeScore ?? 0) - ownGoalsFor(match.home.id));
+  const awayFinished = Math.max(0, (match.awayScore ?? 0) - ownGoalsFor(match.away.id));
+  const xgStory = (() => {
+    if (!playing || !Number.isFinite(homeXg) || !Number.isFinite(awayXg)) return null;
+    if (homeXg + awayXg <= 0) return null;
+    if (match.status !== 'fulltime' && homeXg + awayXg < MIN_LIVE_STORY_XG) return null;
+    const xgGap = Math.abs(homeXg - awayXg);
+    const xgLeaderSide = xgGap >= 0.3 ? (homeXg > awayXg ? 'home' : 'away') : null;
+    const leaderTeam = xgLeaderSide === 'home' ? match.home : match.away;
+    const leaderXg = xgLeaderSide === 'home' ? homeXg : awayXg;
+    const trailerXg = xgLeaderSide === 'home' ? awayXg : homeXg;
+    const dominated = xgLeaderSide !== null && (xgGap >= 1.0 || (leaderXg >= 1.0 && trailerXg <= leaderXg * 0.25));
+
+    // Finishing is evaluated per team by the largest deviation from expected goals
+    // so an under-finishing side (e.g. 0 from 1.08 xG) is not hidden behind an
+    // on-par opponent (e.g. 2 from 2.03 xG).
+    const homeFinishing = homeFinished - homeXg;
+    const awayFinishing = awayFinished - awayXg;
+    const standOutSide: 'home' | 'away' =
+      Math.abs(homeFinishing) > Math.abs(awayFinishing)
+        ? 'home'
+        : Math.abs(awayFinishing) > Math.abs(homeFinishing)
+          ? 'away'
+          : homeFinishing >= awayFinishing
+            ? 'home'
+            : 'away';
+    const finishingTeam = standOutSide === 'home' ? match.home : match.away;
+    const finishingDelta = standOutSide === 'home' ? homeFinishing : awayFinishing;
+    const finishingGoals = standOutSide === 'home' ? homeFinished : awayFinished;
+    const finishingXg = standOutSide === 'home' ? homeXg : awayXg;
+    const notableFinishing = scoresKnown && Math.abs(finishingDelta) >= 0.5;
+    const goalWord = (n: number) => (n === 1 ? 'goal' : 'goals');
+
+    if (xgLeaderSide !== null) {
+      const chanceVerb = dominated ? 'dominated the chances' : 'had the better chances';
+      if (notableFinishing && standOutSide === xgLeaderSide) {
+        if (finishingDelta <= -0.5 && finishingGoals === 0) {
+          return `${leaderTeam.name} ${chanceVerb} but failed to convert ${leaderXg.toFixed(2)} xG.`;
         }
+        if (finishingDelta <= -0.5) {
+          return `${leaderTeam.name} ${chanceVerb} (${leaderXg.toFixed(2)} xG) but scored only ${finishingGoals}.`;
+        }
+        return `${leaderTeam.name} ${chanceVerb} and scored ${finishingGoals} ${goalWord(finishingGoals)} from ${leaderXg.toFixed(2)} xG.`;
       }
-      if (!weight || index === null) continue;
-      if (teamId === match.home.id) bins[index].home += weight;
-      else if (teamId === match.away.id) bins[index].away += weight;
+      if (notableFinishing && standOutSide !== xgLeaderSide) {
+        if (finishingDelta <= -0.5 && finishingGoals === 0) {
+          return `${leaderTeam.name} ${chanceVerb} (${leaderXg.toFixed(2)} xG), while ${finishingTeam.name} failed to convert ${finishingXg.toFixed(2)} xG.`;
+        }
+        return `${leaderTeam.name} ${chanceVerb} (${leaderXg.toFixed(2)} xG), while ${finishingTeam.name} scored ${finishingGoals} ${goalWord(finishingGoals)} from ${finishingXg.toFixed(2)} xG.`;
+      }
+      if (!scoresKnown) {
+        return `${leaderTeam.name} ${chanceVerb} (${leaderXg.toFixed(2)} to ${trailerXg.toFixed(2)} xG).`;
+      }
+      return `${leaderTeam.name} ${chanceVerb} (${leaderXg.toFixed(2)} to ${trailerXg.toFixed(2)} xG), with both sides finishing close to their xG.`;
     }
-    const goalsBySlot = new Map<string, number>();
-    for (const g of rawGoals) {
-      if (g.index !== null) {
-        const key = `${g.index}:${g.side}`;
-        goalsBySlot.set(key, (goalsBySlot.get(key) ?? 0) + 1);
-      }
+
+    if (!scoresKnown) {
+      return `Both teams had similar chances (${homeXg.toFixed(2)} to ${awayXg.toFixed(2)} xG).`;
     }
-    const seenBySlot = new Map<string, number>();
-    const goals = rawGoals.map((g) => {
-      let position = g.fallbackPosition;
-      if (g.index !== null) {
-        const key = `${g.index}:${g.side}`;
-        const count = goalsBySlot.get(key) ?? 1;
-        const order = seenBySlot.get(key) ?? 0;
-        seenBySlot.set(key, order + 1);
-        const center = ((g.index + 0.5) / totalBins) * 100;
-        const offset = count > 1 ? (order - (count - 1) / 2) * 2.2 : 0;
-        position = Math.max(3, Math.min(97, center + offset));
+    if (notableFinishing) {
+      if (finishingDelta <= -0.5 && finishingGoals === 0) {
+        return `Chances were even, but ${finishingTeam.name} failed to convert ${finishingXg.toFixed(2)} xG.`;
       }
-      return { id: g.id, side: g.side, position, ownGoal: g.ownGoal, title: g.title };
-    });
-    const played = bins.slice(0, playedBins);
-    const peak = Math.max(...played.flatMap((bin) => [bin.home, bin.away]));
-    let peakIndex = 0;
-    let peakCombined = -1;
-    played.forEach((bin, index) => {
-      const top = Math.max(bin.home, bin.away);
-      const combined = bin.home + bin.away;
-      if (top === peak && combined > peakCombined) {
-        peakIndex = index;
-        peakCombined = combined;
-      }
-    });
-    const peakWindow = `${Math.round(peakIndex * 7.5)}'–${Math.round((peakIndex + 1) * 7.5)}'`;
-    return {
-      bins: peak
-        ? played.map((bin, index) => ({
-            index,
-            home: bin.home / peak,
-            away: bin.away / peak,
-            homeValue: bin.home,
-            awayValue: bin.away,
-          }))
-        : [],
-      goals,
-      extraTime,
-      peak,
-      peakWindow,
-      totalBins,
-      playedBins,
-      coverage: (playedBins / totalBins) * 100,
-      playedTo: playedBins < totalBins && elapsed !== null ? `${Math.floor(elapsed)}'` : null,
-    };
-  }, [data?.events, match.away, match.home, pressureStatus, pressureDetail, playing]);
+      return `Chances were even, with ${finishingTeam.name} scoring ${finishingGoals} ${goalWord(finishingGoals)} from ${finishingXg.toFixed(2)} xG.`;
+    }
+    return `Both teams had similar chances (${homeXg.toFixed(2)} to ${awayXg.toFixed(2)} xG) and finished close to their xG.`;
+  })();
 
   const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
   const competition = text(match.competition);
   const matchweek = data?.matchweek;
-  const season = text(data?.seasonName).match(/\b(\d{4}[-–/]\d{2,4})\b/)?.[1];
+  const season = text(data?.seasonName)
+    .match(/\b(\d{4}[-–/]\d{2,4})\b/)?.[1]
+    ?.replace(/[-/]/g, '–');
   const competitionSub =
     typeof matchweek === 'number' && Number.isInteger(matchweek) && matchweek >= 1
       ? `Matchweek ${matchweek}`
@@ -387,12 +287,14 @@ export function MatchOverview({
       icon: <MapPin size={14} />,
       label: 'Stadium',
       value: data.venue,
-      sub: [data.venueCity, data.capacity && `Capacity ${data.capacity.toLocaleString()}`].filter(Boolean).join(' · '),
+      sub: [venueCityFor(data.venue, data.venueCity), data.capacity && `Capacity ${data.capacity.toLocaleString()}`]
+        .filter(Boolean)
+        .join(' · '),
     },
     !!broadcasts.length && {
       key: 'broadcast',
       icon: <Tv size={14} />,
-      label: 'Broadcast',
+      label: 'Broadcast (US)',
       value: broadcasts.slice(0, 3).join(' · '),
       sub: broadcasts.length > 3 ? `+${broadcasts.length - 3} more` : undefined,
       title: broadcasts.join(' · '),
@@ -427,9 +329,9 @@ export function MatchOverview({
   const lineupsPublished = (data?.players.length ?? 0) > 0;
   const note =
     match.status === 'scheduled'
-      ? lineupsPublished
+      ? lineupsPublished || hideLineupTimingNote
         ? null
-        : 'Lineups usually appear about an hour before kick-off.'
+        : unannouncedLineupNote(match.kickoff)
       : match.status === 'postponed'
         ? 'This match has been postponed.'
         : match.status === 'cancelled'
@@ -439,228 +341,160 @@ export function MatchOverview({
             : match.status === 'unknown'
               ? 'Match status is unavailable. Check back for updates.'
               : null;
-  return (
-    <article className="overview-report" aria-label="Match overview">
-      {!!miniStats.length && (
-        <OverviewCard title="Match stats" label="Key stats snapshot" className="ov-stats">
-          {xgStory && <p className="overview-story">{xgStory}</p>}
-          <div className="mini-stats">
-            {miniStats.map(({ key, label, home, away }) => {
-              const homeValue = numericStatistic(key, home);
-              const awayValue = numericStatistic(key, away);
-              const comparable = homeValue !== null && awayValue !== null;
-              const homeLeads = comparable && homeValue > awayValue;
-              const awayLeads = comparable && awayValue > homeValue;
-              const hint = METRIC_HINTS[key];
-              return (
-                <div className="mini-stat-row" key={key}>
-                  <strong
-                    className={'is-home' + (homeLeads ? ' is-leading' : '') + (homeValue === 0 ? ' is-zero' : '')}
+  const relevantStandings = (data?.standings ?? [])
+    .filter(
+      (row) =>
+        (row.teamId === match.home.id || row.teamId === match.away.id) &&
+        Number.isInteger(row.rank) &&
+        row.rank >= 1 &&
+        Number.isInteger(row.points),
+    )
+    .sort((a, b) => a.rank - b.rank);
+  const homeFormation = data?.formations?.[match.home.id];
+  const awayFormation = data?.formations?.[match.away.id];
+
+  const statsSection = !!miniStats.length && (
+    <OverviewCard
+      title="Match stats"
+      note={
+        onOpenStats ? (
+          <button type="button" className="text-button ov-stats-link" onClick={onOpenStats}>
+            All stats
+            <ChevronRight size={13} aria-hidden="true" />
+          </button>
+        ) : undefined
+      }
+      label="Key stats snapshot"
+      className="ov-stats"
+    >
+      {xgStory && <p className="overview-story">{xgStory}</p>}
+      <div className="ov-stats-teams" aria-hidden="true">
+        <span>
+          <Badge team={match.home} fallback={false} />
+          {teamCode(match.home)}
+        </span>
+        <span>
+          {teamCode(match.away)}
+          <Badge team={match.away} fallback={false} />
+        </span>
+      </div>
+      <div className="mini-stats">
+        {miniStats.map(({ key, label, home, away }) => {
+          const homeValue = numericStatistic(key, home);
+          const awayValue = numericStatistic(key, away);
+          const polarity = statPolarity(key);
+          const pct = key.endsWith('Pct') || !!home?.value.includes('%') || !!away?.value.includes('%');
+          const comparison = compareStatValues(homeValue, awayValue, polarity, { isPercentage: pct });
+          const homeLeads = comparison.winner === 'home';
+          const awayLeads = comparison.winner === 'away';
+          const hint = METRIC_HINTS[key];
+          return (
+            <div className="mini-stat-row" key={key}>
+              <strong className={'is-home' + (homeLeads ? ' is-leading' : '') + (home ? '' : ' is-missing')}>
+                <span className="sr-only">{match.home.name}</span>
+                {formatStatisticValue(key, home, away)}
+              </strong>
+              <span className="mini-stat-label">
+                <span>{label}</span>
+                {hint && (
+                  <button
+                    type="button"
+                    className="stat-info"
+                    aria-label={`Explain ${label}`}
+                    aria-expanded={openHint === key}
+                    aria-controls={`${overviewId}-${key}-explanation`}
+                    onClick={() => setOpenHint((current) => (current === key ? null : key))}
                   >
-                    <span className="sr-only">{match.home.name}</span>
-                    {formatStatisticValue(key, home, away)}
-                  </strong>
-                  <span className="mini-stat-label">
-                    <span>{label}</span>
-                    {hint && (
-                      <button
-                        type="button"
-                        className="stat-info"
-                        aria-label={`Explain ${label}`}
-                        aria-expanded={openHint === key}
-                        aria-controls={`${overviewId}-${key}-explanation`}
-                        onClick={() => setOpenHint((current) => (current === key ? null : key))}
-                      >
-                        <Info size={12} aria-hidden="true" />
-                      </button>
-                    )}
-                  </span>
-                  <strong
-                    className={'is-away' + (awayLeads ? ' is-leading' : '') + (awayValue === 0 ? ' is-zero' : '')}
-                  >
-                    <span className="sr-only">{match.away.name}</span>
-                    {formatStatisticValue(key, away, home)}
-                  </strong>
+                    <Info size={12} aria-hidden="true" />
+                  </button>
+                )}
+              </span>
+              <strong className={'is-away' + (awayLeads ? ' is-leading' : '') + (away ? '' : ' is-missing')}>
+                <span className="sr-only">{match.away.name}</span>
+                {formatStatisticValue(key, away, home)}
+              </strong>
+              {comparison.comparable &&
+                homeValue !== null &&
+                awayValue !== null &&
+                homeValue >= 0 &&
+                awayValue >= 0 && (
                   <ComparisonBar
                     home={homeValue}
                     away={awayValue}
-                    rate={key === 'possessionPct' || key.endsWith('Pct')}
+                    winner={comparison.winner}
+                    isPercentage={pct}
                     className="mini-stat-bars"
                   />
-                  {hint && openHint === key && (
-                    <p className="stat-explanation" role="note" id={`${overviewId}-${key}-explanation`}>
-                      {hint}
-                    </p>
+                )}
+              {hint && openHint === key && (
+                <p className="stat-explanation" role="note" id={`${overviewId}-${key}-explanation`}>
+                  {hint}
+                </p>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </OverviewCard>
+  );
+
+  const keyMomentsSection = (
+    <>
+      {!!keyIncidents.length && (
+        <OverviewCard title="Key moments" label="Key moments" className="ov-moments">
+          <MatchOverviewTimeline match={match} events={data?.events ?? []} includeSubstitutions={false} />
+        </OverviewCard>
+      )}
+      {playing && hasGoals && !heroShowsScorers && !incidents.some((event) => isGoal(event.kind)) && (
+        <OverviewCard title="Goals" label="Goals">
+          <div className="overview-scorers" aria-label="Goalscorers">
+            {[match.home, match.away].map((team, index) => {
+              const grouped = new Map<string, string[]>();
+              for (const scorer of scorers.filter((scorer) => scorer.teamId === team.id)) {
+                const minutes = grouped.get(scorer.name) ?? [];
+                const minute = scorer.minute ? formatMinute(scorer.minute) : 'Time unavailable';
+                minutes.push(`${minute}${scorer.penalty ? ' (pen)' : ''}${scorer.ownGoal ? ' (OG)' : ''}`);
+                grouped.set(scorer.name, minutes);
+              }
+              const score = index === 0 ? match.homeScore : match.awayScore;
+              return (
+                <section key={team.id} aria-label={`${team.name} scorers`}>
+                  <span className="overview-team" title={team.name}>
+                    {teamCode(team)}
+                  </span>
+                  {grouped.size ? (
+                    <ul>
+                      {[...grouped].map(([name, minutes]) => (
+                        <li key={name}>
+                          <strong>{name}</strong>
+                          <span>{minutes.join(', ')}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p>{score === 0 ? 'No goals' : 'Scorers unavailable'}</p>
                   )}
-                </div>
+                </section>
               );
             })}
           </div>
         </OverviewCard>
       )}
-      {!!incidents.length && (
-        <OverviewCard title="Key moments" label="Key moments" className="ov-moments">
-          <MatchOverviewTimeline match={match} events={data?.events ?? []} />
-        </OverviewCard>
-      )}
-      {playing && !heroShowsScorers && !incidents.some((event) => isGoal(event.kind)) && (
-        <OverviewCard title="Goals" label="Goals">
-          {hasGoals ? (
-            <div className="overview-scorers" aria-label="Goalscorers">
-              {[match.home, match.away].map((team, index) => {
-                const grouped = new Map<string, string[]>();
-                for (const scorer of scorers.filter((scorer) => scorer.teamId === team.id)) {
-                  const minutes = grouped.get(scorer.name) ?? [];
-                  const minute = scorer.minute ? formatMinute(scorer.minute) : 'Time unavailable';
-                  minutes.push(`${minute}${scorer.penalty ? ' (pen)' : ''}${scorer.ownGoal ? ' (OG)' : ''}`);
-                  grouped.set(scorer.name, minutes);
-                }
-                const score = index === 0 ? match.homeScore : match.awayScore;
-                return (
-                  <section key={team.id} aria-label={`${team.name} scorers`}>
-                    <span className="overview-team" title={team.name}>
-                      {teamCode(team)}
-                    </span>
-                    {grouped.size ? (
-                      <ul>
-                        {[...grouped].map(([name, minutes]) => (
-                          <li key={name}>
-                            <strong>{name}</strong>
-                            <span>{minutes.join(', ')}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : (
-                      <p>{score === 0 ? 'No goals' : 'Scorers unavailable'}</p>
-                    )}
-                  </section>
-                );
-              })}
-            </div>
-          ) : (
-            <p className="overview-goalless">
-              {!scoresKnown
-                ? 'Score unavailable.'
-                : match.status === 'fulltime'
-                  ? 'No goals in this match.'
-                  : 'No goals yet.'}
-            </p>
-          )}
-        </OverviewCard>
-      )}
-      {!!pressure.bins.length && (
-        <OverviewCard
-          title="Attacking pressure"
-          label="Attacking pressure"
-          className="pressure-card"
-          note={
-            <span className="pressure-key">
-              <span className="is-home" title={match.home.name}>
-                <i className="pressure-key-home" aria-hidden="true" />
-                {teamCode(match.home)}
-              </span>
-              <span className="is-away" title={match.away.name}>
-                <i className="pressure-key-away" aria-hidden="true" />
-                {teamCode(match.away)}
-              </span>
-            </span>
-          }
-        >
-          <p className="pressure-caption">
-            Shots, chances and corners in each 7.5-minute spell ·{' '}
-            <span className="pressure-peak">
-              Busiest: <strong>{pressure.peakWindow}</strong>
-            </span>
-            {pressure.playedTo && <> · Chart covers 0'–{pressure.playedTo}</>}
-          </p>
-          <div
-            className="pressure-strip"
-            role="img"
-            aria-label={`Event-weighted attacking pressure for ${match.home.name} and ${match.away.name}; busiest 7.5 minute stretch is ${pressure.peakWindow} (${Number(
-              pressure.peak.toFixed(1),
-            )} weighted events)${pressure.playedTo ? `; chart covers play up to ${pressure.playedTo} and the rest of the match is unplayed` : ''}`}
-            title={`Peak stretch ${pressure.peakWindow} (${Number(pressure.peak.toFixed(1))} weighted events) · scaled to the busiest 7.5-minute window`}
-            style={{ gridTemplateColumns: `repeat(${pressure.totalBins}, minmax(0, 1fr))` }}
-          >
-            <span className="pressure-zero-line" aria-hidden="true" />
-            <span className="pressure-period-line" style={{ left: `${(6 / pressure.totalBins) * 100}%` }} />
-            {pressure.extraTime && (
-              <span
-                className="pressure-period-line is-regulation"
-                style={{ left: `${(12 / pressure.totalBins) * 100}%` }}
-              />
-            )}
-            {pressure.playedTo && (
-              <span
-                className="pressure-unplayed"
-                style={{ left: `${pressure.coverage}%` }}
-                title={`Not yet played · 0'–${pressure.playedTo} is charted`}
-                aria-hidden="true"
-              />
-            )}
-            {pressure.goals.map((goal) => (
-              <span
-                key={goal.id}
-                className={`pressure-goal is-${goal.side}`}
-                style={{ left: `${goal.position}%` }}
-                title={goal.title}
-                aria-hidden="true"
-              >
-                <FootballIcon size={9} ownGoal={goal.ownGoal} />
-              </span>
-            ))}
-            {pressure.bins.map((bin) => (
-              <span
-                className="pressure-bin"
-                key={bin.index}
-                title={`${bin.index * 7.5}'–${(bin.index + 1) * 7.5}' · ${match.home.name} ${Number(
-                  bin.homeValue.toFixed(1),
-                )} · ${match.away.name} ${Number(bin.awayValue.toFixed(1))} weighted events`}
-              >
-                <i className="pressure-home" style={{ height: `${bin.home * 20}px` }} />
-                <i className="pressure-away" style={{ height: `${bin.away * 20}px` }} />
-              </span>
-            ))}
-          </div>
-          <div className="pressure-axis" aria-hidden="true">
-            {[
-              { label: "0'", position: 0 },
-              { label: "15'", position: (2 / pressure.totalBins) * 100 },
-              { label: "30'", position: (4 / pressure.totalBins) * 100 },
-              { label: 'HT', position: (6 / pressure.totalBins) * 100 },
-              { label: "60'", position: (8 / pressure.totalBins) * 100 },
-              { label: "75'", position: (10 / pressure.totalBins) * 100 },
-              { label: pressure.extraTime ? "90'" : "90+'", position: (12 / pressure.totalBins) * 100 },
-              ...(pressure.extraTime
-                ? [
-                    { label: "105'", position: (14 / pressure.totalBins) * 100 },
-                    { label: "120+'", position: 100 },
-                  ]
-                : []),
-            ].map((marker) => (
-              <span
-                key={marker.label}
-                className={
-                  [
-                    marker.position === 0 ? 'is-start' : marker.position === 100 ? 'is-end' : '',
-                    marker.position > pressure.coverage + 0.5 ? 'is-unplayed' : '',
-                  ]
-                    .filter(Boolean)
-                    .join(' ') || undefined
-                }
-                style={{ left: `${marker.position}%` }}
-              >
-                {marker.label}
-              </span>
-            ))}
-          </div>
-        </OverviewCard>
-      )}
-      {playing && data && !data.error && !pressure.bins.length && (
-        <OverviewCard title="Attacking pressure" label="Attacking pressure" className="pressure-card">
-          <p className="ov-empty">No pressure events in the available match data.</p>
-        </OverviewCard>
-      )}
+    </>
+  );
+
+  const substitutionsSection = !!substitutionEvents.length && (
+    <section className="ov-card ov-substitutions" aria-label="Substitutions">
+      <OverviewSubstitutions match={match} events={data?.events ?? []} />
+    </section>
+  );
+
+  const momentumSection = playing && ((data?.events.length ?? 0) > 0 || (data && !data.error)) && (
+    <MatchMomentum match={match} events={data?.events ?? []} territory={data?.territory?.minutes} />
+  );
+
+  const matchInfoSection = (
+    <>
       {note && (
         <p className={'ov-hint' + (match.status === 'scheduled' ? '' : ' is-warning')}>
           <Clock size={14} aria-hidden="true" />
@@ -689,6 +523,103 @@ export function MatchOverview({
           <p className="ov-empty">Venue and officials have not been announced yet.</p>
         )}
       </OverviewCard>
+    </>
+  );
+
+  const standingsSection = match.status === 'scheduled' && relevantStandings.length > 0 && (
+    <OverviewCard title="Standings" note={competition || undefined} label="Relevant standings" className="ov-standings">
+      <div className="ov-standings-table" role="table" aria-label="Relevant standings">
+        <div className="ov-standings-row is-head" role="row">
+          <span role="columnheader">#</span>
+          <span role="columnheader">Club</span>
+          <span role="columnheader">P</span>
+          <span role="columnheader">Pts</span>
+        </div>
+        {relevantStandings.map((row, index) => {
+          const team = row.teamId === match.home.id ? match.home : match.away;
+          const rankGap = index > 0 && row.rank - relevantStandings[index - 1].rank > 1;
+          return (
+            <div className={'ov-standings-row' + (rankGap ? ' is-rank-gap' : '')} role="row" key={row.teamId}>
+              <span role="cell" className="ov-standings-rank">
+                {row.rank}
+              </span>
+              <span role="cell" className="ov-standings-team">
+                <Badge team={team} fallback={false} />
+                <span>{team.name}</span>
+              </span>
+              <span role="cell" className="ov-standings-num">
+                {row.played ?? '—'}
+              </span>
+              <strong role="cell" className="ov-standings-pts">
+                {row.points}
+              </strong>
+            </div>
+          );
+        })}
+      </div>
+    </OverviewCard>
+  );
+
+  const confirmedLineupsSection = match.status === 'scheduled' && lineupsPublished && (
+    <OverviewCard
+      title="Confirmed lineups"
+      note={
+        homeFormation || awayFormation
+          ? [
+              homeFormation && `${teamCode(match.home)} ${homeFormation}`,
+              awayFormation && `${teamCode(match.away)} ${awayFormation}`,
+            ]
+              .filter(Boolean)
+              .join(' · ')
+          : 'Team sheets published'
+      }
+      label="Confirmed lineups"
+      className="ov-lineups-ready"
+    >
+      <div className="ov-lineups-summary">
+        <span>Starting XIs are confirmed for this match.</span>
+        {onOpenLineups && (
+          <button type="button" className="text-button ov-lineups-link" onClick={onOpenLineups}>
+            View lineups
+            <ChevronRight size={13} aria-hidden="true" />
+          </button>
+        )}
+      </div>
+    </OverviewCard>
+  );
+
+  if (match.status === 'scheduled') {
+    return (
+      <article className="overview-report is-upcoming" aria-label="Match overview">
+        {matchInfoSection}
+        <MatchPreview match={match} data={data} />
+        {standingsSection}
+        {confirmedLineupsSection}
+      </article>
+    );
+  }
+
+  if (isLiveMatch) {
+    return (
+      <article className="overview-report is-live" aria-label="Match overview">
+        {momentumSection}
+        {keyMomentsSection}
+        {statsSection}
+        {substitutionsSection}
+        {matchInfoSection}
+        <MatchPreview match={match} data={data} />
+      </article>
+    );
+  }
+
+  return (
+    <article className="overview-report is-completed" aria-label="Match overview">
+      {keyMomentsSection}
+      {momentumSection}
+      {statsSection}
+      {substitutionsSection}
+      {matchInfoSection}
+      <MatchPreview match={match} data={data} />
     </article>
   );
 }

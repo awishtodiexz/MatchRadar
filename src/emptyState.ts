@@ -47,7 +47,7 @@ export function liveEmptyState({
       canShowAll: true,
     };
   return {
-    title: both ? 'No matches are live right now' : `No ${competition} matches are live right now`,
+    title: 'No live matches',
     message: next ? `Next: ${next}` : '',
     canShowAll: false,
   };

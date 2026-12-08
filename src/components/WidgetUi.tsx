@@ -4,7 +4,7 @@ import ArrowLeft from 'lucide-react/icons/arrow-left';
 import { crestCandidates, competitionLogoCandidates } from '../teams';
 import { leagueInfo } from '../leagues';
 import { useApp } from '../store';
-import type { Competition, Team } from '../types';
+import type { Competition, Match, Team } from '../types';
 
 let schemeQuery: MediaQueryList | undefined;
 let schemeFactory: typeof window.matchMedia | undefined;
@@ -116,6 +116,21 @@ export function Badge({
   );
 }
 
+/** Players sent off. Decorative: callers state the count in their accessible text. */
+export function RedCardMark({ match, side }: { match: Match; side: 'home' | 'away' }) {
+  const count = match.redCards?.[side] ?? 0;
+  if (!count) return null;
+  return (
+    <span
+      className={'red-card-mark' + (count > 1 ? ' has-count' : '')}
+      aria-hidden="true"
+      title={`${match[side].name}: ${count} red ${count === 1 ? 'card' : 'cards'}`}
+    >
+      {count > 1 && count}
+    </span>
+  );
+}
+
 function LeagueGlyph() {
   return (
     <svg viewBox="0 0 32 32" aria-hidden="true">
@@ -181,15 +196,24 @@ function CompetitionArt({ league }: { league: Competition }) {
   );
 }
 
-export function CompetitionMark({ league }: { league: Competition | 'both' }) {
-  if (league === 'both')
+export function CompetitionMark({ league }: { league: Competition | 'all' | 'multi' }) {
+  if (league === 'all' || league === 'multi')
     return (
-      <span className="league-mark both-mark" role="img" aria-label="All competitions">
+      <span
+        className="league-mark both-mark"
+        role="img"
+        aria-label={league === 'all' ? 'All competitions' : 'Multiple competitions'}
+      >
         <AllCompetitionsGlyph />
       </span>
     );
   return (
-    <span className="league-mark" role="img" aria-label={`${leagueInfo(league).name} competition emblem`}>
+    <span
+      className="league-mark"
+      data-league={league}
+      role="img"
+      aria-label={`${leagueInfo(league).name} competition emblem`}
+    >
       <CompetitionArt league={league} />
     </span>
   );
@@ -244,7 +268,7 @@ export function ViewHeading({
   return (
     <div className="subhead">
       <button className="icon-button" onClick={back} aria-label={backLabel} title={`${backLabel} (Esc)`}>
-        <ArrowLeft size={18} />
+        <ArrowLeft size={18} aria-hidden="true" />
       </button>
       <div>
         <span className="sr-only">{eyebrow}</span>

@@ -42,14 +42,27 @@ const standingsCalls = () =>
     .map(([, args]) => (args as { league: Competition }).league);
 const picker = () => screen.getByRole('button', { name: /^Competition:/ });
 const panel = () => screen.getByRole('region', { name: 'League table' });
-const tableSwitcher = (label: string) => within(panel()).getByRole('button', { name: label });
+const tablePicker = () => within(panel()).getByRole('button', { name: /^Table competition:/ });
+const pickTableLeague = (label: string) => {
+  fireEvent.click(tablePicker());
+  fireEvent.click(screen.getByRole('option', { name: label }));
+};
 // The row's full provider name: the table shortens some clubs on screen, so the
 // title is what proves which club the bridge delivered.
 const rows = () => [...panel().querySelectorAll('.lt-name')].map((node) => node.getAttribute('title'));
 
 async function pickLeague(label: string) {
   fireEvent.click(picker());
-  fireEvent.click(screen.getByRole('option', { name: new RegExp(`^${label}`) }));
+  const options = screen.getAllByRole('option');
+  for (const opt of options) {
+    if (opt.getAttribute('aria-label') === label && opt.getAttribute('aria-selected') !== 'true') fireEvent.click(opt);
+  }
+  for (const opt of options) {
+    const name = opt.getAttribute('aria-label') ?? '';
+    if (name === 'All competitions' || name === label) continue;
+    if (opt.getAttribute('aria-selected') === 'true') fireEvent.click(opt);
+  }
+  fireEvent.mouseDown(document.body);
   await waitFor(() => expect(picker().textContent).toContain(label));
 }
 
@@ -93,7 +106,7 @@ describe('standings through the competition picker and the table switcher', () =
     expect(rows()).toContain('Arsenal');
     expect(standingsCalls()).toEqual(['premierLeague']);
 
-    fireEvent.click(tableSwitcher('Champions League'));
+    pickTableLeague('Champions League');
     await waitFor(() => expect(standingsCalls()).toEqual(['premierLeague', 'championsLeague']));
     await waitFor(() => expect(rows()).toContain('Real Madrid'));
     expect(rows()).not.toContain('Arsenal');
@@ -110,7 +123,7 @@ describe('standings through the competition picker and the table switcher', () =
     await waitFor(() => expect(standingsCalls()).toEqual(['premierLeague', 'laLiga']));
     await waitFor(() => expect(rows()).toContain('Barcelona'));
 
-    fireEvent.click(tableSwitcher('Champions League'));
+    pickTableLeague('Champions League');
     await waitFor(() => expect(standingsCalls()).toEqual(['premierLeague', 'laLiga', 'championsLeague']));
     expect(standingsCalls().filter((league) => league === 'laLiga')).toHaveLength(1);
     expect(standingsCalls()).not.toContain('bundesliga');

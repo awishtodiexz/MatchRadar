@@ -36,10 +36,13 @@ export const formatTemperature = (temperatureF: number, unit: TemperatureUnit = 
 // Rust normalizes these outcomes to fixed details (provider.rs).
 const isAbandoned = (match: Match) => match.status === 'cancelled' && match.detail === 'Abandoned';
 export const isForfeit = (match: Match) => match.status === 'fulltime' && match.detail === 'Forfeit';
+export const isAfterExtraTime = (match: Match) => /\baet\b|after extra time/i.test(match.detail);
+export const decidedOnPenalties = (match: Match) =>
+  Boolean(match.shootout) || /\bpen(?:alties|alty|s)?\b/i.test(match.detail);
 export const resultLabel = (match: Match) => {
   if (isForfeit(match)) return 'FF';
-  if (match.shootout || /\bpen(?:alties|alty|s)?\b/i.test(match.detail)) return 'PEN';
-  if (/\baet\b|after extra time/i.test(match.detail)) return 'AET';
+  if (decidedOnPenalties(match)) return 'PEN';
+  if (isAfterExtraTime(match)) return 'AET';
   return 'FT';
 };
 export const shootoutResult = (match: Match) => {
@@ -75,6 +78,13 @@ export const timeParts = (label: string) => {
   const match = label.match(/^(.*?)(\s*[AaPp]\.?\s?[Mm]\.?)$/);
   return match ? ([match[1], match[2]] as const) : ([label, ''] as const);
 };
+export const redCardSummary = (match: Match) =>
+  (['home', 'away'] as const)
+    .flatMap((side) => {
+      const count = match.redCards?.[side] ?? 0;
+      return count ? [`${match[side].name} ${count} red ${count === 1 ? 'card' : 'cards'}`] : [];
+    })
+    .join(', ');
 // "Updated 2m ago" reads faster than a wall-clock time for freshness labels.
 // Older than a day falls back to the date so stale data never looks current.
 export const relativeAge = (date: string, now = Date.now()) => {
@@ -95,11 +105,32 @@ export const formatMinute = (minute: string) => {
   const plain = /^\s*(\d+)\s*[′']?\s*$/.exec(minute);
   return plain ? `${plain[1]}'` : minute;
 };
-// Abbreviate "Brandon Thomas-Asante" → "B. Thomas-Asante", preserving compound surnames.
+const EAST_ASIAN_SURNAMES =
+  /^(?:kim|lee|yi|park|pak|choi|jung|jeong|chung|kang|cho|jo|yoon|yun|jang|chang|lim|im|han|oh|seo|suh|shin|kwon|hwang|ahn|an|song|ryu|yoo|yu|hong|ko|koh|moon|mun|yang|son|bae|baek|paik|heo|huh|nam|sim|shim|noh|roh|ha|jeon|jun|kwak|seong|sung|cha|joo|ju|woo|koo|gu|min|na|eom|um|seol|byun|byeon|ki|koo|ji)$/i;
+
+/**
+ * Detects family-name-first East Asian names in provider feeds (e.g. "Lee Kang-In",
+ * "Kim Min-Jae", "Son Heung-Min", "Lee Kang In") so we never abbreviate the surname
+ * to "L. Kang-In".
+ */
+export const isEastAsianSurnameFirst = (name: string): boolean => {
+  const words = name.trim().split(/\s+/);
+  if (words.length === 2 && EAST_ASIAN_SURNAMES.test(words[0])) {
+    return /^[A-Z][a-z]{1,5}-[A-Za-z][a-z]{1,5}$/.test(words[1]);
+  }
+  if (words.length === 3 && EAST_ASIAN_SURNAMES.test(words[0])) {
+    return /^[A-Z][a-z]{1,5}$/.test(words[1]) && /^[A-Z][a-z]{1,5}$/.test(words[2]);
+  }
+  return false;
+};
+
+// Abbreviate "Brandon Thomas-Asante" → "B. Thomas-Asante", preserving compound surnames
+// and family-name-first East Asian names ("Lee Kang-In" → "Lee Kang-In").
 export const shortPlayerName = (name: string) => {
   const trimmed = name.trim();
   const words = trimmed.split(/\s+/);
   if (words.length < 2) return trimmed;
+  if (isEastAsianSurnameFirst(trimmed)) return trimmed;
   let surnameStart = words.length - 1;
   while (
     surnameStart > 1 &&
@@ -109,4 +140,30 @@ export const shortPlayerName = (name: string) => {
   )
     surnameStart--;
   return `${words[0][0]}. ${words.slice(surnameStart).join(' ')}`;
+};
+export const aggregateLabel = (aggregate: string | null | undefined, style: 'short' | 'long' = 'short') => {
+  const cleaned = aggregate
+    ?.trim()
+    .replace(/^\s*agg(?:regate)?\.?:?\s*/i, '')
+    .replace(/\s*agg(?:regate)?\.?\s*$/i, '')
+    .trim();
+  if (!cleaned) return '';
+  return `${style === 'long' ? 'Aggregate' : 'Agg'} ${cleaned}`;
+};
+export const shortTieLeg = (leg: string | null | undefined) => {
+  const trimmed = leg?.trim() ?? '';
+  if (!trimmed) return '';
+  return trimmed
+    .replace(/\bQuarter-finals?\b/gi, 'QF')
+    .replace(/\bSemi-finals?\b/gi, 'SF')
+    .replace(/\bRound of 16\b/gi, 'R16')
+    .replace(/\bKnockout round play-offs?\b/gi, 'Play-offs');
+};
+export const unannouncedLineupNote = (kickoff: string, nowMs = Date.now()) => {
+  const kickoffMs = Date.parse(kickoff);
+  const remaining = Number.isFinite(kickoffMs) ? kickoffMs - nowMs : Number.NaN;
+  if (Number.isFinite(remaining) && remaining >= 0 && remaining <= 60 * 60_000) {
+    return 'Lineups have not been published yet.';
+  }
+  return 'Lineups usually appear about an hour before kick-off.';
 };

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
-import { MatchEvents, minuteSeconds } from './MatchEvents';
+import { groupSameIncidentEvents, MatchEvents, minuteSeconds } from './MatchEvents';
 import { mockMatches } from '../test-fixtures/fixtures';
 import type { MatchSummary } from '../useMatchSummary';
 
@@ -117,6 +117,28 @@ it('keeps yellow cards compact while reserving major emphasis for red cards', ()
   const red = rows.find((row) => row.classList.contains('red'));
   expect(yellow?.classList.contains('is-routine')).toBe(true);
   expect(red?.classList.contains('is-routine')).toBe(false);
+});
+it('keeps operational delay and added-time rows routine instead of bolding them over match action', () => {
+  render(
+    <MatchEvents
+      match={match}
+      events={[
+        { ...events[2], id: 'delay', kind: 'start-delay', text: 'Delay in match.' },
+        { ...events[2], id: 'resumed', kind: 'end-delay', text: 'Delay over. They are ready to continue.' },
+        {
+          ...events[2],
+          id: 'added',
+          kind: 'commentary',
+          text: 'Fourth official has announced 9 minutes of added time.',
+        },
+        { ...events[2], id: 'goal', kind: 'goal', participants: ['Scorer'] },
+      ]}
+      commentary
+    />,
+  );
+  const rows = screen.getAllByRole('listitem');
+  expect(rows.filter((row) => row.classList.contains('is-routine'))).toHaveLength(3);
+  expect(rows.find((row) => row.classList.contains('goal'))?.classList.contains('is-routine')).toBe(false);
 });
 
 it('orders stoppage-time events by the displayed minute when provider clocks disagree', () => {
@@ -273,9 +295,10 @@ it('keeps a numerically timed row inside its own minute instead of treating stop
     ["46'", 'Goal'],
   ]);
 });
-it('keeps minuteSeconds on the clock because MatchOverview sorts scorers with it', () => {
-  expect(minuteSeconds("45'+2'")).toBe(2820);
-  expect(minuteSeconds("45'+10'")).toBe(3300);
+it('keeps minuteSeconds inside the displayed minute because MatchOverview sorts scorers with it', () => {
+  expect(minuteSeconds("45'+2'")).toBe(2702);
+  expect(minuteSeconds("45'+10'")).toBe(2710);
+  expect(minuteSeconds("45'+10'")).toBeLessThan(minuteSeconds("46'")!);
   expect(minuteSeconds('FT')).toBe(Number.POSITIVE_INFINITY);
   expect(minuteSeconds('—')).toBeNull();
 });
@@ -748,7 +771,7 @@ it('shows both foul participants and retains the free-kick location context', ()
     />,
   );
   expect(screen.getByText('Foul by Gustavo Hamer on Maxim De Cuyper')).toBeTruthy();
-  expect(screen.getByText('Maxim De Cuyper (Chelsea) wins a free kick in the attacking half.')).toBeTruthy();
+  expect(screen.getByText('Free kick in the attacking half.')).toBeTruthy();
   expect(screen.getByText('Foul by Chema Andrés on Vitaly Janelt')).toBeTruthy();
   expect(screen.queryByText('Foul by Chema Andrés (Arsenal).')).toBeNull();
 });
@@ -827,4 +850,188 @@ it('uses the caught-offside player, promotes handball to the title, and prefers 
   expect(screen.getByText('Handball — Enzo Fernández')).toBeTruthy();
   expect(screen.queryByText(`Handball by Enzo Fernández (${match.home.name}).`)).toBeNull();
   expect(screen.getByText('Substitution — Allan Elias replaces Jérémy Doku')).toBeTruthy();
+});
+
+it('drops redundant commentary lines, marks half-time/full-time boundaries, and preserves same-stoppage-minute order', () => {
+  const { container } = render(
+    <MatchEvents
+      match={{ ...match, status: 'fulltime', homeScore: 1, awayScore: 0 }}
+      events={[
+        {
+          id: 'handball-no-dot',
+          minute: "14'",
+          period: 1,
+          seconds: 840,
+          kind: 'foul',
+          text: `Handball by Otávio (${match.home.name})`,
+          teamId: match.home.id,
+          participants: ['Otávio'],
+        },
+        {
+          id: 'ht',
+          minute: "45'+2'",
+          period: 1,
+          seconds: 2820,
+          kind: 'halftime',
+          text: 'First Half ends.',
+          teamId: null,
+        },
+        {
+          id: 'st-1',
+          minute: "90'+2'",
+          period: 2,
+          seconds: 5525,
+          kind: 'foul',
+          text: `Foul by Defender (${match.away.name}).`,
+          teamId: match.away.id,
+          participants: ['Defender'],
+        },
+        {
+          id: 'st-2',
+          minute: "90'+2'",
+          period: 2,
+          seconds: 5540,
+          kind: 'goal',
+          text: `Goal! ${match.home.name} 1, ${match.away.name} 0. Striker (${match.home.name}) right footed shot from close range.`,
+          teamId: match.home.id,
+          participants: ['Striker'],
+        },
+        {
+          id: 'ft',
+          minute: "90'+4'",
+          period: 2,
+          seconds: 5640,
+          kind: 'end-regular-time',
+          text: 'Second Half ends.',
+          teamId: null,
+        },
+      ]}
+      commentary
+      newestFirst
+    />,
+  );
+  expect(screen.getByText('Handball — Otávio')).toBeTruthy();
+  expect(screen.queryByText(`Handball by Otávio (${match.home.name})`)).toBeNull();
+  expect(screen.getByText('Right footed shot from close range.')).toBeTruthy();
+  const rows = [...container.querySelectorAll('.commentary .event')];
+  expect(rows[0].classList.contains('is-boundary')).toBe(true);
+  expect(rows[0].querySelector('.event-kind')?.textContent).toBe('Full-time');
+  expect(rows[1].querySelector('.event-kind')?.textContent).toBe('Goal — Striker');
+  expect(rows[2].querySelector('.event-kind')?.textContent).toBe('Foul by Defender');
+  expect(rows[3].classList.contains('is-boundary')).toBe(true);
+  expect(rows[3].querySelector('.event-kind')?.textContent).toBe('Half-time');
+});
+
+it('drops a free-kick row that repeats the foul on the same player', () => {
+  const row = { minute: "51'", period: 2, seconds: 3005 };
+  const foul = {
+    ...row,
+    id: 'foul',
+    kind: 'foul',
+    text: 'Foul by Lukas Petkov (Elversberg).',
+    teamId: match.home.id,
+    participants: ['Lukas Petkov', 'Chris Führich'],
+  };
+  const won = {
+    ...row,
+    id: 'won',
+    kind: 'free-kick',
+    text: 'Chris Führich (Stuttgart) wins a free kick in the defensive half.',
+    teamId: match.away.id,
+    participants: ['Chris Führich'],
+  };
+  expect(groupSameIncidentEvents([foul, won]).map((event) => event.id)).toEqual(['foul']);
+  expect(groupSameIncidentEvents([{ ...foul, minute: "50'" }, won]).map((event) => event.id)).toEqual(['foul', 'won']);
+});
+
+it('fixes injury-delay grammar, strips redundant club names, and uses distinct icons for added time, stoppages and resumptions', () => {
+  const { container } = render(
+    <MatchEvents
+      match={match}
+      events={[
+        {
+          id: 'delay-start',
+          minute: "87'",
+          period: 2,
+          seconds: 5220,
+          kind: 'start-delay',
+          text: `Delay in match because of an injury Dani Ceballos (${match.away.name}).`,
+          teamId: match.away.id,
+        },
+        {
+          id: 'delay-end',
+          minute: "87'",
+          period: 2,
+          seconds: 5230,
+          kind: 'end-delay',
+          text: 'Delay over. They are ready to continue.',
+          teamId: match.away.id,
+        },
+        {
+          id: 'added-time',
+          minute: "90'",
+          period: 2,
+          seconds: 5400,
+          kind: 'commentary',
+          text: 'Fourth official has announced 9 minutes of added time.',
+          teamId: null,
+        },
+      ]}
+      commentary
+      newestFirst={false}
+    />,
+  );
+  expect(screen.getByText('Injury to Dani Ceballos.')).toBeTruthy();
+  expect(screen.queryByText(new RegExp(`\\(${match.away.name}\\)`))).toBeNull();
+  expect(screen.getByText('They are ready to continue.')).toBeTruthy();
+  const svgs = [...container.querySelectorAll('.commentary .event-icon svg')].map((svg) => svg.innerHTML);
+  expect(svgs).toHaveLength(3);
+  expect(new Set(svgs).size).toBe(3);
+});
+
+it('normalizes Opta nickname/alias prefixes and assist aliases against roster participant names', () => {
+  render(
+    <MatchEvents
+      match={{ ...match, homeScore: 2, awayScore: 0, status: 'fulltime' }}
+      events={[
+        {
+          id: 'g-alias',
+          minute: "81'",
+          period: 2,
+          seconds: 4860,
+          kind: 'goal',
+          text: 'Goal! Arsenal 1, Chelsea 0. Peque Fernández (Arsenal) left footed shot from a difficult angle.',
+          teamId: match.home.id,
+          participants: ['Peque'],
+        },
+        {
+          id: 's-alias',
+          minute: "85'",
+          period: 2,
+          seconds: 5100,
+          kind: 'shot-off',
+          text: 'Attempt missed. Kike Salas (Arsenal) header from the centre of the box misses to the right.',
+          teamId: match.home.id,
+          participants: ['Enrique Salas'],
+        },
+        {
+          id: 'g-assist-alias',
+          minute: "86'",
+          period: 2,
+          seconds: 5160,
+          kind: 'goal',
+          text: 'Goal! Arsenal 2, Chelsea 0. Isaac Romero (Arsenal) right footed shot. Assisted by Kike Salas following a set piece.',
+          teamId: match.home.id,
+          participants: ['Isaac Romero', 'Enrique Salas'],
+        },
+      ]}
+      commentary
+      newestFirst={false}
+    />,
+  );
+  expect(screen.getByText('Left footed shot from a difficult angle.')).toBeTruthy();
+  expect(screen.getByText('Header from the centre of the box misses to the right.')).toBeTruthy();
+  expect(screen.getByText('Right footed shot. Assisted by Enrique Salas following a set piece.')).toBeTruthy();
+  expect(screen.queryByText(/Peque Fernández/)).toBeNull();
+  expect(screen.queryByText(/Kike Salas/)).toBeNull();
 });

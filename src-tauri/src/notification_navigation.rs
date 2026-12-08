@@ -46,7 +46,12 @@ impl Navigation {
                 .matches
                 .iter()
                 .chain(snapshot.recent_results.iter())
-                .find(|m| &m.id == id)
+                .filter(|m| &m.id == id)
+                .max_by_key(|m| {
+                    m.score_updated_at
+                        .as_ref()
+                        .and_then(|time| chrono::DateTime::parse_from_rfc3339(time).ok())
+                })
                 .cloned()
         });
         Some(target)
@@ -106,6 +111,34 @@ mod tests {
             "123"
         );
     }
+    #[test]
+    fn activation_resolves_the_freshest_copy_of_a_duplicated_result() {
+        let navigation = Navigation::default();
+        let mut fixture = crate::demo::mock().remove(0);
+        fixture.id = "123".into();
+        fixture.status = "fulltime".into();
+        fixture.home_score = Some(1);
+        fixture.score_updated_at = Some("2026-10-28T12:00:00Z".into());
+        let mut recent = fixture.clone();
+        recent.home_score = Some(2);
+        recent.score_updated_at = Some("2026-10-28T13:00:00Z".into());
+        let snapshot = Snapshot {
+            matches: vec![fixture],
+            recent_results: vec![recent],
+            ..Snapshot::default()
+        };
+        navigation.activate(Some("123"));
+        assert_eq!(
+            navigation
+                .get(&snapshot)
+                .unwrap()
+                .fixture
+                .unwrap()
+                .home_score,
+            Some(2)
+        );
+    }
+
     #[test]
     fn test_and_invalid_destinations_open_the_app_without_a_match() {
         let navigation = Navigation::default();

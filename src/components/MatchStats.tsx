@@ -5,6 +5,7 @@ import type { MatchSummary } from '../useMatchSummary';
 import { teamCode } from '../teams';
 import { Badge } from './WidgetUi';
 import { ComparisonBar } from './ComparisonBar';
+import { compareStatValues, statPolarity } from '../statComparison';
 import { wheelScrollX } from '../wheelScrollX';
 import './MatchStats.css';
 
@@ -187,7 +188,7 @@ const LABELS: Record<string, string> = {
   redCards: 'Red cards',
 };
 
-// The curated default view; the full list is one toggle away.
+const KEY_GROUP_STARTS = new Set(['totalPasses', 'foulsCommitted']);
 const KEY_STATS = [
   'expectedGoals',
   'possessionPct',
@@ -202,32 +203,6 @@ const KEY_STATS = [
   'redCards',
   'offsides',
 ];
-
-const LOWER_IS_BETTER = new Set([
-  'aerialsLost',
-  'bigChanceMissed',
-  'blockedShots',
-  'dispossessed',
-  'duelsLost',
-  'errorsLeadingToGoal',
-  'errorsLeadingToShot',
-  'ownGoals',
-  'penaltyKickGoalsAgainst',
-  'penaltyKickShotsAgainst',
-  'expectedGoalsOnTargetConceded',
-  'foulsCommitted',
-  'offsides',
-  'ppda',
-  'redCards',
-  'secondYellow',
-  'shotsOffTarget',
-  'yellowCards',
-]);
-const NEUTRAL_STATS = new Set(['duels', 'foulsSuffered', 'penaltyKickShots', 'totalContest', 'touches']);
-
-type StatPolarity = 'higher' | 'lower' | 'neutral';
-const polarityFor = (name: string): StatPolarity =>
-  NEUTRAL_STATS.has(name) ? 'neutral' : LOWER_IS_BETTER.has(name) ? 'lower' : 'higher';
 
 const numeric = (value?: string) => {
   if (!value) return null;
@@ -289,7 +264,7 @@ export function MatchStats({
   const extras = [...byName.values()].filter((pair) => !listed.has(pair.name));
   if (extras.length) sections.push({ title: 'Other', rows: extras });
 
-  if (!sections.length)
+  if (match.status === 'scheduled' || !sections.length)
     return (
       <p className="field-note">
         {match.status === 'scheduled'
@@ -324,6 +299,8 @@ export function MatchStats({
     { value: 'All', label: 'All', count: total },
     ...sectionGroups.map((title) => ({ value: title, label: title })),
   ];
+  const sectionCounts = new Map(sections.map((section) => [section.title, section.rows.length]));
+  const categoryActive = sectionGroups.includes(active);
   return (
     <div className="stats-view">
       {filterOptions.length > 1 && (
@@ -343,18 +320,18 @@ export function MatchStats({
               </button>
             ))}
           {sectionGroups.length > 0 && (
-            <label className="stats-category-picker">
+            <label
+              className={'stats-category-picker' + (categoryActive ? ' is-active' : '')}
+              title="Replaces Key or All with a single statistic category"
+            >
               <span className="sr-only">Statistic category</span>
-              <select
-                value={sectionGroups.includes(active) ? active : ''}
-                onChange={(event) => selectGroup(event.target.value)}
-              >
+              <select value={categoryActive ? active : ''} onChange={(event) => selectGroup(event.target.value)}>
                 <option value="" disabled>
-                  Category
+                  By category
                 </option>
                 {sectionGroups.map((title) => (
                   <option key={title} value={title}>
-                    {title}
+                    {title} ({sectionCounts.get(title) ?? 0})
                   </option>
                 ))}
               </select>
@@ -387,36 +364,29 @@ export function MatchStats({
                 </span>
               </div>
             )}
-            {section.rows.map((pair) => {
+            {section.rows.map((pair, rowIndex) => {
               const leftValue = statNumber(pair.name, pair.home);
               const rightValue = statNumber(pair.name, pair.away);
-              const comparable = leftValue !== null && rightValue !== null;
-              const chartable = comparable && leftValue >= 0 && rightValue >= 0;
-              // Counts share a combined total. Rates are already a 0–100 share
-              // of their own scale, so splitting them between the two teams
-              // makes 84.8% and 83.4% render as a near tie.
-              const rateMetric = isPercentage(pair.name, pair.home ?? pair.away);
-              const homeHigher = comparable && leftValue > rightValue;
-              const awayHigher = comparable && rightValue > leftValue;
-              const polarity = polarityFor(pair.name);
-              const homeLeads = polarity === 'higher' && homeHigher;
-              const awayLeads = polarity === 'higher' && awayHigher;
-              const homeWorse = polarity === 'lower' && homeHigher;
-              const awayWorse = polarity === 'lower' && awayHigher;
+              const polarity = statPolarity(pair.name);
+              const pct = isPercentage(pair.name, pair.home) || isPercentage(pair.name, pair.away);
+              const comparison = compareStatValues(leftValue, rightValue, polarity, { isPercentage: pct });
+              const chartable =
+                comparison.comparable && leftValue !== null && rightValue !== null && leftValue >= 0 && rightValue >= 0;
+              const homeLeads = comparison.winner === 'home';
+              const awayLeads = comparison.winner === 'away';
               const label = LABELS[pair.name] || pair.home?.label || pair.away?.label || pair.name;
               const hint = METRIC_HINTS[pair.name];
+              const groupStart = active === 'Key' && rowIndex > 0 && KEY_GROUP_STARTS.has(pair.name);
               return (
                 <div
-                  className={`stat-row${homeLeads ? ' home-higher' : awayLeads ? ' away-higher' : ''}${homeWorse ? ' home-worse' : awayWorse ? ' away-worse' : ''}`}
+                  className={`stat-row${homeLeads ? ' home-higher' : awayLeads ? ' away-higher' : ''}${groupStart ? ' is-group-start' : ''}`}
                   role="row"
                   key={pair.name}
                 >
                   <span
                     role="cell"
                     className={
-                      'stat-value stat-value-home' +
-                      (pair.home ? '' : ' is-missing') +
-                      (leftValue === 0 ? ' is-zero' : '')
+                      'stat-value stat-value-home' + (homeLeads ? ' is-leading' : '') + (pair.home ? '' : ' is-missing')
                     }
                   >
                     {formatStatisticValue(pair.name, pair.home, pair.away)}
@@ -439,20 +409,13 @@ export function MatchStats({
                   <span
                     role="cell"
                     className={
-                      'stat-value stat-value-away' +
-                      (pair.away ? '' : ' is-missing') +
-                      (rightValue === 0 ? ' is-zero' : '')
+                      'stat-value stat-value-away' + (awayLeads ? ' is-leading' : '') + (pair.away ? '' : ' is-missing')
                     }
                   >
                     {formatStatisticValue(pair.name, pair.away, pair.home)}
                   </span>
                   {chartable && (
-                    <ComparisonBar
-                      home={leftValue}
-                      away={rightValue}
-                      rate={rateMetric}
-                      neutral={polarity !== 'higher'}
-                    />
+                    <ComparisonBar home={leftValue} away={rightValue} winner={comparison.winner} isPercentage={pct} />
                   )}
                   {hint && openHint === pair.name && (
                     <p className="stat-explanation" role="note" id={`${statsId}-${pair.name}-explanation`}>

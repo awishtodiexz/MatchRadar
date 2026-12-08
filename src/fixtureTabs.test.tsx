@@ -47,12 +47,14 @@ describe('fixture list tabs and grouping', () => {
     expect(live.getAttribute('title')).toMatch(/^4 matches · /);
   });
 
-  it('dims tabs with no matches', async () => {
+  it('dims tabs with no matches and omits the 0 badge next to Live', async () => {
     const snapshot = structuredClone(mockSnapshot);
     snapshot.matches = [fixture('a', 9, 10, inDays(3, 15))];
     await load(snapshot);
     render(<App />);
-    expect(screen.getByRole('button', { name: 'Live' }).className).toContain('is-empty');
+    const live = screen.getByRole('button', { name: 'Live' });
+    expect(live.className).toContain('is-empty');
+    expect(live.querySelector('.tab-count')).toBeNull();
     expect(screen.getByRole('button', { name: 'Upcoming' }).className).not.toContain('is-empty');
   });
 

@@ -471,6 +471,31 @@ fn venue_is_optional_bounded_and_survives_legacy_cache() {
         .is_none());
 }
 #[test]
+fn stadium_city_corrects_known_bad_provider_metadata_and_omits_placeholders() {
+    let mut v: Value =
+        serde_json::from_str(include_str!("../../tests/fixtures/summary-upcoming.json")).unwrap();
+    v["gameInfo"] = serde_json::json!({
+        "venue": {
+            "id": "10681",
+            "fullName": "Stade de l'Aube",
+            "address": { "city": "Paris", "country": "France" }
+        }
+    });
+    let details = normalize(&v, "401879250", Competition::Ligue1).unwrap();
+    assert_eq!(details.venue.as_deref(), Some("Stade de l'Aube"));
+    assert_eq!(details.venue_city.as_deref(), Some("Troyes"));
+
+    v["gameInfo"] = serde_json::json!({
+        "venue": {
+            "fullName": "Unknown Ground",
+            "address": { "city": "TBD" }
+        }
+    });
+    let placeholder = normalize(&v, "401879250", Competition::Ligue1).unwrap();
+    assert_eq!(placeholder.venue.as_deref(), Some("Unknown Ground"));
+    assert!(placeholder.venue_city.is_none());
+}
+#[test]
 fn ordering_duplicates_and_missing_values() {
     let mut v: Value =
         serde_json::from_str(include_str!("../../tests/fixtures/summary-completed.json")).unwrap();
@@ -596,7 +621,7 @@ async fn cache_hit_failure_cooldown_and_recovery() {
             id,
             Phase::Live,
             false,
-            now + chrono::Duration::seconds(59),
+            now + chrono::Duration::seconds(19),
             || async { panic!("fresh cache must not fetch") },
         )
         .await
@@ -608,14 +633,14 @@ async fn cache_hit_failure_cooldown_and_recovery() {
             id,
             Phase::Live,
             false,
-            now + chrono::Duration::seconds(60),
+            now + chrono::Duration::seconds(20),
             || async { Ok(example()) },
         )
         .await
         .unwrap();
     assert_eq!(
         refreshed.updated_at,
-        (now + chrono::Duration::seconds(60)).to_rfc3339()
+        (now + chrono::Duration::seconds(20)).to_rfc3339()
     );
     let saved = cache
         .get_with(
@@ -1586,33 +1611,33 @@ async fn forced_refresh_bypasses_only_entries_at_least_thirty_seconds_old() {
         )
         .await
         .unwrap();
-    // 29s old: a forced request is still served from the cache.
+    // 9s old: a forced request is still served from the cache.
     cache
         .get_with(
             Competition::PremierLeague,
             id,
             Phase::Live,
             true,
-            now + chrono::Duration::seconds(29),
-            || async { panic!("forced refresh under 30s must reuse the cache") },
+            now + chrono::Duration::seconds(9),
+            || async { panic!("forced refresh under 10s must reuse the cache") },
         )
         .await
         .unwrap();
-    // 45s old, inside the live TTL: a forced request refetches.
+    // 15s old, inside the live TTL: a forced request refetches.
     let refreshed = cache
         .get_with(
             Competition::PremierLeague,
             id,
             Phase::Live,
             true,
-            now + chrono::Duration::seconds(45),
+            now + chrono::Duration::seconds(15),
             || async { Ok(example()) },
         )
         .await
         .unwrap();
     assert_eq!(
         refreshed.updated_at,
-        (now + chrono::Duration::seconds(45)).to_rfc3339()
+        (now + chrono::Duration::seconds(15)).to_rfc3339()
     );
     // Unforced requests still honour the TTL.
     cache
@@ -1621,7 +1646,7 @@ async fn forced_refresh_bypasses_only_entries_at_least_thirty_seconds_old() {
             id,
             Phase::Live,
             false,
-            now + chrono::Duration::seconds(50),
+            now + chrono::Duration::seconds(25),
             || async { panic!("unforced fresh cache must not fetch") },
         )
         .await
@@ -1858,4 +1883,90 @@ fn own_goal_without_provider_team_credits_the_opposition() {
     assert_eq!(details.scorers[0].team_id, "580");
     assert_eq!(details.scorers[0].name, "Antonio Rüdiger");
     assert!(details.scorers[0].own_goal);
+}
+
+#[test]
+fn zero_filled_xg_beside_real_shots_is_treated_as_missing() {
+    let v: Value = serde_json::from_str(include_str!(
+        "../../tests/fixtures/summary-brighton-full.json"
+    ))
+    .unwrap();
+    let mut details = normalize(&v["summary"], "401879244", Competition::PremierLeague).unwrap();
+    for (team, stats) in ["331", "337"]
+        .iter()
+        .zip(v["teamStatistics"].as_array().unwrap())
+    {
+        assert!(statistics::merge(&mut details, team, stats));
+    }
+    let has = |details: &Details, name: &str| details.statistics.iter().any(|s| s.name == name);
+    statistics::drop_unmeasured_xg(&mut details);
+    assert!(has(&details, "expectedGoals"));
+    for stat in &mut details.statistics {
+        if stat.name.starts_with("expected") {
+            stat.value = "0.00".into();
+        }
+    }
+    statistics::drop_unmeasured_xg(&mut details);
+    assert!(!has(&details, "expectedGoals"));
+    assert!(!has(&details, "expectedGoalsOnTargetConceded"));
+    assert!(!has(&details, "goalsPrevented"));
+    assert!(has(&details, "totalShots"));
+}
+
+#[test]
+fn free_kicks_and_conceded_penalties_ignore_the_feed_touch_type() {
+    let won = "Calvin Bassey (Fulham) wins a free kick in the defensive half.";
+    for kind in ["", "aerial", "pass", "ball-touch", "dispossessed"] {
+        assert_eq!(resolved_event_kind(kind.into(), won), "free-kick");
+    }
+    assert_eq!(resolved_event_kind("foul".into(), won), "foul");
+    assert_eq!(
+        resolved_event_kind(
+            "interception".into(),
+            "Penalty conceded by Buba Sangaré (Elche) with a handball in the penalty area."
+        ),
+        "penalty-conceded"
+    );
+}
+
+#[test]
+fn penalty_classification_ignores_open_play_penalty_area_goals() {
+    let mut rows = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    add_scorer(
+        &mut rows,
+        &mut seen,
+        1200.0,
+        "20'".into(),
+        "Bukayo Saka".into(),
+        "359".into(),
+        "Arsenal".into(),
+        "goal",
+        "Goal! Arsenal 1, Chelsea 0. Bukayo Saka (Arsenal) left footed shot from outside the penalty area to the top left corner.",
+    );
+    add_scorer(
+        &mut rows,
+        &mut seen,
+        2400.0,
+        "40'".into(),
+        "Cole Palmer".into(),
+        "363".into(),
+        "Chelsea".into(),
+        "commentary",
+        "Goal! Arsenal 1, Chelsea 1. Cole Palmer (Chelsea) converts the penalty with a left footed shot to the bottom right corner.",
+    );
+    add_scorer(
+        &mut rows,
+        &mut seen,
+        3600.0,
+        "60'".into(),
+        "Martin Odegaard".into(),
+        "359".into(),
+        "Arsenal".into(),
+        "penalty-scored",
+        "Goal! Arsenal 2, Chelsea 1. Martin Odegaard (Arsenal) scores.",
+    );
+    assert!(!rows[0].1.penalty);
+    assert!(rows[1].1.penalty);
+    assert!(rows[2].1.penalty);
 }

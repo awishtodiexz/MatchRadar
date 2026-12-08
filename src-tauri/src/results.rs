@@ -2,7 +2,7 @@
 //! Each competition has its own schedule, failure window and six-hour cache.
 use crate::{
     model::{Competition, Match, Snapshot},
-    provider, write_snapshot, State,
+    persistence, provider, State,
 };
 use chrono::{DateTime, Duration, Utc};
 use serde::Serialize;
@@ -135,15 +135,14 @@ fn apply_league(
         matches.retain(|m| provider::recent_result(m, now.date_naive()));
         for m in &mut matches {
             m.score_updated_at = Some(now.to_rfc3339());
-            // Result batches can omit shootoutScore where the scoreboard had it;
-            // keep a known tally instead of replacing it with None.
-            if m.shootout.is_none() && m.status == "fulltime" {
-                if let Some(previous) = existing
-                    .iter()
-                    .find(|p| p.id == m.id && p.kickoff == m.kickoff)
-                {
-                    m.shootout = previous.shootout;
-                }
+            // Result batches can omit shootoutScore or card details where the
+            // scoreboard had them; keep known values instead of replacing them.
+            if let Some(previous) = existing
+                .iter()
+                .find(|p| p.id == m.id && p.kickoff == m.kickoff)
+            {
+                m.shootout = m.shootout.or(previous.shootout);
+                m.red_cards = m.red_cards.or(previous.red_cards);
             }
         }
         // A complete-but-empty batch is ambiguous, not a purge: a CDN or region
@@ -201,6 +200,29 @@ fn record_save_error(s: &mut Snapshot, leagues: &[Competition], error: &str) {
     }
     refresh_aggregates(s);
 }
+pub(crate) fn commit_and_persist_outcomes(
+    state: &State,
+    outcomes: Vec<(Competition, provider::FetchOutcome, DateTime<Utc>)>,
+) {
+    let _persist_guard = crate::persist_lock(state);
+    let (updated, next) = {
+        let mut s = crate::snapshot_lock(state);
+        let mut updated = Vec::new();
+        for (league, outcome, confirmed_at) in outcomes {
+            updated.push(league);
+            apply_league(&mut s, league, outcome, confirmed_at);
+        }
+        (updated, s.clone())
+    };
+    match persistence::save(&state.path, &next) {
+        Ok(()) => crate::mark_persisted(state),
+        Err(e) => {
+            let mut s = crate::snapshot_lock(state);
+            record_save_error(&mut s, &updated, &e);
+        }
+    }
+}
+
 #[tauri::command]
 pub async fn get_recent_results(
     app: tauri::AppHandle,
@@ -248,21 +270,12 @@ pub async fn get_recent_results(
         outcomes.push((league, outcome, Utc::now()));
     }
     if !outcomes.is_empty() {
-        let state = app.state::<State>();
-        let mut s = state.snapshot.lock().map_err(|e| e.to_string())?;
-        {
-            let mut next = s.clone();
-            let mut updated = Vec::new();
-            for (league, outcome, confirmed_at) in outcomes {
-                updated.push(league);
-                apply_league(&mut next, league, outcome, confirmed_at);
-            }
-            let saved = write_snapshot(&state, &next);
-            *s = next;
-            if let Err(e) = saved {
-                record_save_error(&mut s, &updated, &e);
-            }
-        }
+        let app_for_save = app.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            commit_and_persist_outcomes(&app_for_save.state::<State>(), outcomes);
+        })
+        .await
+        .map_err(|e| format!("Persist recent results task failed: {e}"))?;
     }
     let state = app.state::<State>();
     let s = state.snapshot.lock().map_err(|e| e.to_string())?;

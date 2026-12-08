@@ -16,6 +16,9 @@ fn subscribed(status: &str) -> Snapshot {
     s.matches = vec![m];
     s.settings.favorites.clear();
     s.settings.goals = false;
+    s.settings.half_time = false;
+    s.settings.full_time = false;
+    s.settings.red_cards = false;
     s.settings.starts = false;
     s.settings.reminders = false;
     s.settings.match_alerts.insert(
@@ -552,7 +555,7 @@ fn overlapping_eligibility_has_one_id_and_mute_or_global_disable_cancels_pending
 }
 
 #[test]
-fn first_observations_and_score_corrections_keep_existing_high_water_safeguards() {
+fn first_observations_and_score_corrections_keep_high_water_safeguards() {
     let mut s = subscribed("live");
     s.matches[0].home_score = Some(3);
     enqueue(&mut s, &["match-1".into()], now());
@@ -565,7 +568,8 @@ fn first_observations_and_score_corrections_keep_existing_high_water_safeguards(
     assert!(s.pending_notifications.is_empty());
     s.matches[0].home_score = Some(4);
     enqueue(&mut s, &["match-1".into()], now() + Duration::minutes(3));
-    assert!(s.pending_notifications.is_empty());
+    assert_eq!(s.pending_notifications.len(), 1);
+    assert_eq!(s.pending_notifications[0].id, "match-1:score:4:0");
     s.matches[0].home_score = Some(5);
     enqueue(&mut s, &["match-1".into()], now() + Duration::minutes(4));
     assert_eq!(s.pending_notifications.len(), 1);
@@ -1104,6 +1108,26 @@ fn confirmed_score_correction_cancels_a_retained_goal() {
     run(&mut s, now() + Duration::seconds(32), &mut sink);
     assert!(sink.calls.is_empty());
     assert!(s.pending_notifications.is_empty());
+}
+
+#[test]
+fn cancelled_pending_goal_does_not_suppress_the_same_score_when_it_recurs() {
+    let mut s = goal();
+    assert_eq!(s.pending_notifications[0].id, "match-1:score:1:0");
+
+    s.matches[0].home_score = Some(0);
+    enqueue(&mut s, &["match-1".into()], now() + Duration::minutes(1));
+    assert!(s.pending_notifications.is_empty());
+
+    s.matches[0].home_score = Some(1);
+    enqueue(&mut s, &["match-1".into()], now() + Duration::minutes(2));
+    assert_eq!(
+        s.pending_notifications
+            .iter()
+            .map(|event| event.id.as_str())
+            .collect::<Vec<_>>(),
+        ["match-1:score:1:0"]
+    );
 }
 
 #[test]

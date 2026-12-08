@@ -46,6 +46,9 @@ export interface MatchSummary {
     subbedOut?: boolean;
   }>;
   coaches?: Array<{ teamId: string; name: string }>;
+  territory?: {
+    minutes: Array<{ teamId: string; period: number; minute: number; finalThird: number; inBox: number }>;
+  } | null;
   scorers?: MatchScorer[];
   substitutions?: Array<{ teamId: string; playerIn: string; playerOut: string; minute: string }>;
   formations?: Record<string, string>;
@@ -85,7 +88,7 @@ export interface MatchSummary {
   standings?: Array<{ teamId: string; rank: number; points: number; played?: number | null }>;
 }
 type SummaryState = { id: string; data: MatchSummary | null; loading: boolean; error: string | null };
-export function useMatchSummary(id: string, active: boolean, finished = false) {
+export function useMatchSummary(id: string, active: boolean, finished = false, kickoff?: string) {
   const [state, setState] = useState<SummaryState>({ id, data: null, loading: true, error: null });
   const [retry, setRetry] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
@@ -147,7 +150,13 @@ export function useMatchSummary(id: string, active: boolean, finished = false) {
               },
               Math.max(0, 600 - (Date.now() - started)),
             );
-          if (!settledFinal && isAppVisible()) timer = setTimeout(() => void read(), 60000);
+          if (!settledFinal && isAppVisible()) {
+            const kickoffMs = kickoff ? Date.parse(kickoff) : Number.NaN;
+            const untilKickoff = Number.isFinite(kickoffMs) ? kickoffMs - Date.now() : Number.POSITIVE_INFINITY;
+            const preMatchSoon = !active && !finished && untilKickoff >= -600_000 && untilKickoff <= 5_400_000;
+            const interval = active || finished ? 20_000 : preMatchSoon ? 60_000 : 300_000;
+            timer = setTimeout(() => void read(), interval);
+          }
         }
       }
     };
@@ -164,7 +173,7 @@ export function useMatchSummary(id: string, active: boolean, finished = false) {
       clearTimeout(spinner);
       unsubscribe();
     };
-  }, [id, active, finished, retry]);
+  }, [id, active, finished, kickoff, retry]);
   const visible = state.id === id ? state : { id, data: null, loading: true, error: null };
   return { ...visible, retry: () => setRetry((n) => n + 1), refresh: () => forceRead.current(), refreshing };
 }

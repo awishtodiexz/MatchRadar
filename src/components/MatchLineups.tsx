@@ -1,12 +1,13 @@
-import { Fragment, useId, useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import ArrowDown from 'lucide-react/icons/arrow-down';
 import ChevronRight from 'lucide-react/icons/chevron-right';
 import Info from 'lucide-react/icons/info';
 import X from 'lucide-react/icons/x';
 import type { Match } from '../types';
+import { clubKit } from '../clubColors';
 import type { MatchSummary } from '../useMatchSummary';
-import { formatMinute, shortPlayerName } from '../presentation';
+import { formatMinute, isEastAsianSurnameFirst, shortPlayerName, unannouncedLineupNote } from '../presentation';
 import { FootballIcon } from './MatchEvents';
 import { goalAssist, isCard, isMatchGoal } from './matchEventKinds';
 import { Badge } from './WidgetUi';
@@ -83,7 +84,18 @@ const lateralOrder = (position: string) => {
 };
 
 function pitchLabel({ name, shortName }: Player): string {
-  if (shortName?.trim()) return shortName.trim();
+  const trimmedShort = shortName?.trim();
+  if (trimmedShort) {
+    const surnameInitial = name.trim().charAt(0);
+    if (
+      isEastAsianSurnameFirst(name) &&
+      surnameInitial &&
+      trimmedShort.toLowerCase().startsWith(`${surnameInitial.toLowerCase()}.`)
+    ) {
+      return shortPlayerName(name);
+    }
+    return trimmedShort;
+  }
   return shortPlayerName(name);
 }
 
@@ -178,7 +190,7 @@ function playerMarks(name: string, teamId: string, events: MatchSummary['events'
     } else if (isMatchGoal(event)) {
       marks.goals++;
       marks.goalMinutes.push(minute);
-      marks.notes.push(`${/^penalty/i.test(event.kind) ? 'Penalty' : 'Goal'} ${minute}`);
+      marks.notes.push(`Goal ${minute}${/^penalty/i.test(event.kind) ? ' (pen)' : ''}`);
     } else if (isCard(event.kind)) {
       if (/red|second-yellow/i.test(event.kind)) {
         marks.red = true;
@@ -228,12 +240,15 @@ function LineupPitch({
     ? ([...pitch.lines.flat(), pitch.keeper].find((player) => player.name === inspectedName) ?? null)
     : null;
   const lines = [...pitch.lines].reverse().concat([[pitch.keeper]]);
+  const pitchSizeClass = lines.length >= 6 ? ' is-tall' : lines.length === 5 ? ' is-five' : '';
+  const startTop = lines.length >= 6 ? 3.5 : lines.length === 5 ? 3.8 : 4.5;
+  const verticalSpan = lines.length >= 6 ? 82 : lines.length === 5 ? 79 : 76;
   return (
     <>
       <div
-        className={'lineup-pitch' + (lines.length >= 5 ? ' is-tall' : '')}
+        className={'lineup-pitch' + pitchSizeClass}
         role="group"
-        aria-label={`${team.name} starting XI at kickoff`}
+        aria-label={`${team.name} starting XI at kick-off`}
         onKeyDown={(event) => {
           // Only swallow Escape when it dismisses an inspected player; otherwise it
           // must bubble so "Esc = back" still works from inside the pitch.
@@ -251,7 +266,7 @@ function LineupPitch({
         <span className="pitch-box pitch-box-bottom" aria-hidden="true" />
         <span className="pitch-goal-box pitch-goal-box-bottom" aria-hidden="true" />
         {lines.map((line, index) => {
-          const top = lines.length === 1 ? 50 : 11 + (index * 76) / (lines.length - 1);
+          const top = startTop + (index * verticalSpan) / (lines.length - 1);
           const maxNameWidth =
             line.length <= 1
               ? 'clamp(180px, 56cqw, 250px)'
@@ -272,14 +287,16 @@ function LineupPitch({
                 const marks = marksFor(player.name);
                 const position = positionName(player.position) ?? (player.position || 'Position unavailable');
                 const badges = [
-                  marks.ownGoals ? `OG${marks.ownGoals > 1 ? marks.ownGoals : ''}` : '',
                   marks.goals > 1 ? String(marks.goals) : '',
                   marks.assists ? `A${marks.assists > 1 ? marks.assists : ''}` : '',
+                  marks.ownGoals ? `OG${marks.ownGoals > 1 ? marks.ownGoals : ''}` : '',
                 ]
                   .filter(Boolean)
                   .join(' ');
-                const shirt = [player.jersey || '–', badges, pitchLabel(player)].filter(Boolean).join(' ');
-                const label = `${shirt}${marks.off ? ` ${formatMinute(marks.off)}` : ''} · ${player.name} · ${team.name} · ${position}${marks.notes.length ? ` · ${marks.notes.join(', ')}` : ''}`;
+                const off = marks.off ? formatMinute(marks.off) : '';
+                const shirt = [player.jersey || '–', badges, pitchLabel(player), off].filter(Boolean).join(' ');
+                const label = `${shirt} · ${player.name} · ${team.name} · ${position}${marks.notes.length ? ` · ${marks.notes.join(', ')}` : ''}`;
+                const tooltip = `${player.name}${player.jersey ? ` (#${player.jersey})` : ''} · ${team.name} · ${position}${marks.notes.length ? ` — ${marks.notes.join(' · ')}` : ''}`;
                 const cardTitle = [
                   marks.yellow > 0 ? `Yellow card ${marks.yellowMinutes.join(', ')}` : '',
                   marks.red ? `Red card ${marks.redMinute}` : '',
@@ -291,7 +308,7 @@ function LineupPitch({
                     type="button"
                     className={'pitch-player' + (inspectedName === player.name ? ' is-inspected' : '')}
                     key={player.formationPlace}
-                    title={label}
+                    title={tooltip}
                     aria-label={label}
                     aria-pressed={inspectedName === player.name}
                     aria-describedby={inspectedName === player.name ? inspectionId : undefined}
@@ -302,57 +319,66 @@ function LineupPitch({
                         {player.jersey || '–'}
                       </span>
                       {(marks.yellow > 0 || marks.red) && (
-                        <span className="pitch-event-cluster pitch-events-left">
+                        <span className="pitch-corner pitch-corner-tl">
                           <span className="pitch-badge badge-cards" title={cardTitle}>
                             {marks.yellow > 0 && <i className="match-card-icon card-yellow" />}
                             {marks.red && <i className="match-card-icon card-red" />}
                           </span>
                         </span>
                       )}
+                      {marks.goals > 0 && (
+                        <span className="pitch-corner pitch-corner-tr">
+                          <span
+                            className={'pitch-badge badge-goal' + (marks.goals > 1 ? ' has-count' : '')}
+                            title={`${marks.goals === 1 ? 'Goal' : 'Goals'} ${marks.goalMinutes.join(', ')}`}
+                          >
+                            <FootballIcon size={11} />
+                            {marks.goals > 1 && <b>{marks.goals}</b>}
+                          </span>
+                        </span>
+                      )}
+                      {marks.assists > 0 && (
+                        <span className="pitch-corner pitch-corner-br">
+                          <span
+                            className={'pitch-badge badge-assist' + (marks.assists > 1 ? ' has-count' : '')}
+                            title={`${marks.assists === 1 ? 'Assist' : 'Assists'} ${marks.assistMinutes.join(', ')}`}
+                          >
+                            A{marks.assists > 1 && <b>{marks.assists}</b>}
+                          </span>
+                        </span>
+                      )}
                       {marks.ownGoals > 0 && (
-                        <span className="pitch-badge badge-og" title={`Own goal ${marks.ownGoalMinutes.join(', ')}`}>
-                          OG
-                          {marks.ownGoals > 1 && <b>{marks.ownGoals}</b>}
+                        <span className="pitch-corner pitch-corner-bl">
+                          <span
+                            className={'pitch-badge badge-og' + (marks.ownGoals > 1 ? ' has-count' : '')}
+                            title={`Own goal ${marks.ownGoalMinutes.join(', ')}`}
+                          >
+                            OG
+                            {marks.ownGoals > 1 && <b>{marks.ownGoals}</b>}
+                          </span>
                         </span>
                       )}
-                      {(marks.goals > 0 || marks.assists > 0) && (
-                        <span className="pitch-event-cluster pitch-events-right">
-                          {marks.goals > 0 && (
-                            <span
-                              className={'pitch-badge badge-goal' + (marks.goals > 1 ? ' has-count' : '')}
-                              title={`${marks.goals === 1 ? 'Goal' : 'Goals'} ${marks.goalMinutes.join(', ')}`}
-                            >
-                              <FootballIcon size={10} />
-                              {marks.goals > 1 && <b>{marks.goals}</b>}
-                            </span>
-                          )}
-                          {marks.assists > 0 && (
-                            <span
-                              className="pitch-badge badge-assist"
-                              title={`${marks.assists === 1 ? 'Assist' : 'Assists'} ${marks.assistMinutes.join(', ')}`}
-                            >
-                              A{marks.assists > 1 && <b>{marks.assists}</b>}
-                            </span>
-                          )}
-                        </span>
-                      )}
-                    </span>
+                    </span>{' '}
                     <span className="pitch-name-row" aria-hidden="true">
                       <span className="pitch-name">{pitchLabel(player)}</span>
-                      {marks.off && (
+                    </span>
+                    {off && (
+                      <>
+                        {' '}
                         <span
-                          className="pitch-sub-off badge-off"
+                          className="pitch-off"
+                          aria-hidden="true"
                           title={
                             marks.replacedBy
-                              ? `Subbed off ${formatMinute(marks.off)} · replaced by ${marks.replacedBy}`
-                              : `Subbed off ${formatMinute(marks.off)}`
+                              ? `Subbed off ${off} · replaced by ${marks.replacedBy}`
+                              : `Subbed off ${off}`
                           }
                         >
-                          <ArrowDown size={9} strokeWidth={2.6} aria-hidden="true" />
-                          {formatMinute(marks.off)}
+                          <ArrowDown size={10} strokeWidth={3} />
+                          {off}
                         </span>
-                      )}
-                    </span>
+                      </>
+                    )}
                   </button>
                 );
               })}
@@ -384,7 +410,7 @@ function LineupPitch({
             aria-label="Close player details"
             onClick={() => inspect(null)}
           >
-            <X size={13} />
+            <X size={13} aria-hidden="true" />
           </button>
         </div>
       )}
@@ -411,31 +437,41 @@ interface BenchRow {
   used: boolean;
 }
 
+const samePlayerName = (a?: string | null, b?: string | null) =>
+  Boolean(a && b) && a!.trim().toLocaleLowerCase() === b!.trim().toLocaleLowerCase();
+
 /** Used substitutes first in the order they came on, then the unused ones by shirt number. */
 function benchRows(substitutes: Player[], subs: Sub[], squad: Player[] = substitutes): BenchRow[] {
+  const hasSubEvents = subs.length > 0;
   const rows: BenchRow[] = substitutes.map((player, index) => {
-    const on = subs.find((sub) => sub.playerIn === player.name);
+    const on = subs.find((sub) => samePlayerName(sub.playerIn, player.name));
     return {
       key: `${player.name}-${index}`,
       name: player.name,
       jersey: player.jersey,
       position: /^sub$/i.test(player.position.trim()) ? '' : player.position,
       on,
-      off: subs.find((sub) => sub.playerOut === player.name),
-      used: !!on || !!player.subbedIn,
+      off: subs.find((sub) => samePlayerName(sub.playerOut, player.name)),
+      used: hasSubEvents ? !!on : !!player.subbedIn,
     };
   });
-  // A substitution whose player is missing from the squad list must not vanish with the old Substitutions section.
-  for (const sub of subs)
-    if (!squad.some((player) => player.name === sub.playerIn))
+  // A substitution whose incoming player is not already represented in the bench list must still appear.
+  for (const sub of subs) {
+    if (!sub.playerIn.trim()) continue;
+    const alreadyOnBench = rows.some((row) => samePlayerName(row.name, sub.playerIn));
+    if (!alreadyOnBench) {
+      const fromSquad = squad.find((player) => samePlayerName(player.name, sub.playerIn));
       rows.push({
         key: `sub-${sub.minute}-${sub.playerIn}`,
-        name: sub.playerIn,
-        position: '',
+        name: fromSquad?.name ?? sub.playerIn,
+        jersey: fromSquad?.jersey,
+        position: fromSquad && !/^sub$/i.test(fromSquad.position.trim()) ? fromSquad.position : '',
         on: sub,
-        off: subs.find((other) => other.playerOut === sub.playerIn),
+        off: subs.find((other) => samePlayerName(other.playerOut, sub.playerIn)),
         used: true,
       });
+    }
+  }
   const rank = (row: BenchRow) => (row.on ? 0 : row.used ? 1 : 2);
   return rows.sort(
     (a, b) =>
@@ -450,18 +486,28 @@ function PlayerEventNotes({ marks }: { marks: PlayerMarks }) {
   const notes = marks.notes.filter((note) => !note.startsWith('Subbed off') && !note.startsWith('Replaced by'));
   return notes.length ? (
     <span className="player-event-notes">
-      {notes.map((note, index) => (
-        <Fragment key={index}>
-          {index > 0 && ' · '}
-          <span>
-            {note.startsWith('Yellow card') && <i className="match-card-icon card-yellow" aria-hidden="true" />}
-            {/^(?:Red card|Second yellow card)/.test(note) && (
-              <i className="match-card-icon card-red" aria-hidden="true" />
+      {notes.map((note, index) => {
+        const split = /^(.*)\s+(\d+(?:\+\d+)?['′](?:\s*\(pen\))?)$/.exec(note);
+        return (
+          <span key={index} className={note.startsWith('Goal') ? 'is-goal-note' : undefined}>
+            <span className="note-icon" aria-hidden="true">
+              {(note.startsWith('Goal') || note.startsWith('Own goal')) && (
+                <FootballIcon size={11} ownGoal={note.startsWith('Own goal')} />
+              )}
+              {note.startsWith('Assist') && <span className="pitch-badge badge-assist note-assist-icon">A</span>}
+              {note.startsWith('Yellow card') && <i className="match-card-icon card-yellow" />}
+              {/^(?:Red card|Second yellow card)/.test(note) && <i className="match-card-icon card-red" />}
+            </span>
+            {split ? (
+              <>
+                <span className="note-label">{split[1]}</span> <span className="note-minute">{split[2]}</span>
+              </>
+            ) : (
+              <span className="note-label">{note}</span>
             )}
-            {note}
           </span>
-        </Fragment>
-      ))}
+        );
+      })}
     </span>
   ) : null;
 }
@@ -491,7 +537,7 @@ function PlayerList({
                 const off = substitutions.find((sub) => sub.playerOut === player.name);
                 return (
                   <li key={`${player.name}-${index}`}>
-                    {player.jersey && <span className="jersey">#{player.jersey}</span>}
+                    {player.jersey && <span className="jersey">{player.jersey}</span>}
                     <span>
                       {player.name}
                       {off?.playerIn && <small className="sub-for">replaced by {off.playerIn}</small>}
@@ -524,31 +570,54 @@ function PlayerList({
   );
 }
 
-function BenchList({ rows, marksFor }: { rows: BenchRow[]; marksFor: (name: string) => PlayerMarks }) {
+function BenchList({
+  rows,
+  used,
+  marksFor,
+}: {
+  rows: BenchRow[];
+  used: boolean;
+  marksFor: (name: string) => PlayerMarks;
+}) {
+  const hasJerseys = rows.some((row) => Boolean(row.jersey));
   return (
-    <ul className="lineup-list bench-list">
+    <ul className={'lineup-list bench-list ' + (used ? 'is-used-list' : 'is-unused-list')}>
       {rows.map((row) => (
-        <li key={row.key} className={row.used ? undefined : 'is-unused'}>
-          {row.jersey && <span className="jersey">#{row.jersey}</span>}
+        <li key={row.key} className={row.used ? 'is-used' : 'is-unused'}>
+          {used && (
+            <span className="bench-minute">
+              {row.on ? (
+                <span className="sub-marker on" title={`Substituted on at ${formatMinute(row.on.minute)}`}>
+                  ↑ {formatMinute(row.on.minute)}
+                </span>
+              ) : (
+                <span className="bench-status-used">Used</span>
+              )}
+              {row.off && (
+                <span className="sub-marker off" title={`Substituted off at ${formatMinute(row.off.minute)}`}>
+                  ↓ {formatMinute(row.off.minute)}
+                </span>
+              )}
+            </span>
+          )}
+          {hasJerseys &&
+            (row.jersey ? (
+              <span className="jersey">{row.jersey}</span>
+            ) : (
+              <span className="jersey is-empty" aria-hidden="true" />
+            ))}
           <span className="bench-name">
             {row.name}
             {row.on && <small className="sub-for">for {row.on.playerOut}</small>}
-            <PlayerEventNotes marks={marksFor(row.name)} />
           </span>
-          <small>
-            <Position position={row.position} />
-            {row.on && (
-              <span className="sub-marker on" title={`Substituted on at ${formatMinute(row.on.minute)}`}>
-                ↑ {formatMinute(row.on.minute)}
-              </span>
+          <span className="bench-meta">
+            <PlayerEventNotes marks={marksFor(row.name)} />
+            {row.position && (
+              <small className="bench-pos">
+                <Position position={row.position} />
+              </small>
             )}
-            {!row.on && row.used && <span className="bench-status-used">Used</span>}
-            {row.off && (
-              <span className="sub-marker off" title={`Substituted off at ${formatMinute(row.off.minute)}`}>
-                ↓ {formatMinute(row.off.minute)}
-              </span>
-            )}
-          </small>
+          </span>
         </li>
       ))}
     </ul>
@@ -607,15 +676,30 @@ export function MatchLineups({
   const lineupCount = (id: string) =>
     totals[id] ? `${totals[id]} ${totals[id] === 1 ? 'player' : 'players'}` : 'No lineup';
   const missingLineupNote =
-    match.status === 'scheduled'
-      ? 'Lineups usually appear about an hour before kick-off.'
-      : 'No lineup was published for this match.';
+    match.status === 'scheduled' ? unannouncedLineupNote(match.kickoff) : 'No lineup was published for this match.';
   // Without any starter flag the squad list above already covers every player, so only
   // substitutes the roster does not name can form a bench.
   const bench = benchRows(starters.length ? substitutes : [], teamSubs, selected);
   const usedBench = bench.filter((row) => row.used);
   const unusedBench = bench.filter((row) => !row.used);
   const marksFor = (name: string) => playerMarks(name, active.id, events, teamSubs);
+  const kit = clubKit(active.id);
+  const pitchMarks = pitch ? [...pitch.lines.flat(), pitch.keeper].map((player) => marksFor(player.name)) : [];
+  const legendFlags = {
+    goal: pitchMarks.some((m) => m.goals > 0),
+    ownGoal: pitchMarks.some((m) => m.ownGoals > 0),
+    assist: pitchMarks.some((m) => m.assists > 0),
+    yellow: pitchMarks.some((m) => m.yellow > 0),
+    red: pitchMarks.some((m) => m.red),
+    subOff: pitchMarks.some((m) => Boolean(m.off)),
+  };
+  const showLegend =
+    legendFlags.goal ||
+    legendFlags.ownGoal ||
+    legendFlags.assist ||
+    legendFlags.yellow ||
+    legendFlags.red ||
+    legendFlags.subOff;
   const lineupRef = useRef<HTMLDivElement>(null);
   const selectTeam = (id: string) => {
     if (id === active.id) return;
@@ -677,38 +761,17 @@ export function MatchLineups({
           </button>
         ))}
       </div>
-      <div role="tabpanel" id={sectionId + '-panel'} aria-labelledby={sectionId + '-tab-' + active.id} tabIndex={0}>
+      <div
+        role="tabpanel"
+        id={sectionId + '-panel'}
+        aria-labelledby={sectionId + '-tab-' + active.id}
+        tabIndex={0}
+        style={kit && ({ '--kit': kit.fill, '--kit-ink': kit.ink } as CSSProperties)}
+      >
         {/* Without a pitch the selected team tab already names the side; the list has its own Starting XI heading. */}
         {pitch && (
-          <div className="lineup-heading">
-            <h3>Starting XI</h3>
-            <small className="kickoff-note">Formation at kickoff</small>
-            <button
-              type="button"
-              className="icon-button lineup-help-toggle"
-              aria-label="About this lineup"
-              aria-expanded={showHelp}
-              aria-controls={showHelp ? sectionId + '-help' : undefined}
-              title="About this lineup"
-              onClick={() => setShowHelp((open) => !open)}
-            >
-              <Info size={14} aria-hidden="true" />
-            </button>
-          </div>
-        )}
-        {coachNames.length > 0 && (
-          <div className="coach-row">
-            <span>{coachNames.length === 1 ? 'Coach' : 'Coaches'}</span>
-            <strong>{coachNames.join(', ')}</strong>
-          </div>
-        )}
-        {pitch && (
-          <>
-            {showHelp && (
-              <div className="lineup-help" id={sectionId + '-help'}>
-                <p>Starting positions at kickoff; icons show subsequent match events. Select a player for details.</p>
-              </div>
-            )}
+          <div className="lineup-card lineup-pitch-card">
+            <h3 className="sr-only">Starting XI</h3>
             <LineupPitch
               key={active.id}
               team={active}
@@ -719,41 +782,79 @@ export function MatchLineups({
                 selection ? (name) => selection.onInspect(name ? { teamId: active.id, name } : null) : undefined
               }
             />
-            <p className="lineup-legend" aria-label="Lineup symbols">
-              <span>
-                <span className="legend-goal" aria-hidden="true">
-                  <FootballIcon size={10} />
-                </span>{' '}
-                Goal
-              </span>
-              <span>
-                <b className="legend-og">OG</b> Own goal
-              </span>
-              <span>
-                <b className="legend-assist">A</b> Assist
-              </span>
-              <span>
-                <span className="legend-cards" aria-hidden="true">
-                  <i className="match-card-icon card-yellow" />
-                  <i className="match-card-icon card-red" />
-                </span>
-                Card
-              </span>
-              <span>
-                <span className="legend-sub-pill" aria-hidden="true">
-                  <ArrowDown size={10} strokeWidth={2.6} className="legend-sub-off" />
-                </span>{' '}
-                Subbed off
-              </span>
-              <span>
-                <i className="legend-keeper-swatch" aria-hidden="true" /> GK
-              </span>
-            </p>
-          </>
+            <div className="lineup-key">
+              {showLegend ? (
+                <p className="lineup-legend" aria-label="Lineup symbols">
+                  {legendFlags.goal && (
+                    <span>
+                      <span className="pitch-badge badge-goal" aria-hidden="true">
+                        <FootballIcon size={11} />
+                      </span>{' '}
+                      Goal
+                    </span>
+                  )}
+                  {legendFlags.ownGoal && (
+                    <span>
+                      <span className="pitch-badge badge-og" aria-hidden="true">
+                        OG
+                      </span>{' '}
+                      Own goal
+                    </span>
+                  )}
+                  {legendFlags.assist && (
+                    <span>
+                      <span className="pitch-badge badge-assist" aria-hidden="true">
+                        A
+                      </span>{' '}
+                      Assist
+                    </span>
+                  )}
+                  {(legendFlags.yellow || legendFlags.red) && (
+                    <span>
+                      <span className="pitch-badge badge-cards" aria-hidden="true">
+                        {legendFlags.yellow && <i className="match-card-icon card-yellow" />}
+                        {legendFlags.red && <i className="match-card-icon card-red" />}
+                      </span>{' '}
+                      Card
+                    </span>
+                  )}
+                  {legendFlags.subOff && (
+                    <span>
+                      <ArrowDown size={11} strokeWidth={3} className="legend-sub-off" aria-hidden="true" /> Subbed off
+                    </span>
+                  )}
+                </p>
+              ) : (
+                <p className="lineup-caption">Formation at kick-off</p>
+              )}
+              <button
+                type="button"
+                className="stat-info lineup-help-toggle"
+                aria-label="About this lineup"
+                aria-expanded={showHelp}
+                aria-controls={showHelp ? sectionId + '-help' : undefined}
+                title="About this lineup"
+                onClick={() => setShowHelp((open) => !open)}
+              >
+                <Info size={12} aria-hidden="true" />
+              </button>
+            </div>
+            {showHelp && (
+              <div className="lineup-help" id={sectionId + '-help'}>
+                <p>Starting positions at kick-off; icons show subsequent match events. Select a player for details.</p>
+              </div>
+            )}
+          </div>
+        )}
+        {coachNames.length > 0 && (
+          <div className="coach-row lineup-card">
+            <span>{coachNames.length === 1 ? 'Coach' : 'Coaches'}</span>
+            <strong>{coachNames.join(', ')}</strong>
+          </div>
         )}
         {!pitch && starters.length === 11 && (
           <p className="field-note">
-            <strong>Formation pitch unavailable for this lineup.</strong> The provider has not published this team's
+            <strong>Formation pitch unavailable for this lineup.</strong> The provider has not published this team’s
             shape; every starter is listed below.
           </p>
         )}
@@ -762,46 +863,48 @@ export function MatchLineups({
             <strong>Lineup unavailable</strong> {missingLineupNote}
           </p>
         )}
-        {starters.length > 0 &&
-          (pitch ? (
-            <details className="lineup-roster" key={active.id}>
-              <summary>
-                <ChevronRight size={14} className="disclosure-chevron" aria-hidden="true" />
-                <span>Starting XI details</span>
-              </summary>
-              <h4 className="sr-only">Starting XI players by position</h4>
-              <PlayerList players={starters} substitutions={teamSubs} marksFor={marksFor} compactPitchDetails />
-            </details>
-          ) : (
-            <>
-              <h3 className="lineup-section-title">
-                Starting XI <small className="kickoff-note">at kickoff</small>
-              </h3>
-              <PlayerList players={starters} substitutions={teamSubs} marksFor={marksFor} />
-            </>
-          ))}
+        {!pitch && starters.length > 0 && (
+          <section className="lineup-card">
+            <h3 className="lineup-section-title">
+              Starting XI <small className="kickoff-note">at kick-off</small>
+            </h3>
+            <PlayerList players={starters} substitutions={teamSubs} marksFor={marksFor} />
+          </section>
+        )}
         {starters.length === 0 && selected.length > 0 && (
-          <>
+          <section className="lineup-card">
             <h3 className="lineup-section-title">Squad</h3>
             <PlayerList players={selected} substitutions={teamSubs} marksFor={marksFor} />
-          </>
+          </section>
         )}
         {bench.length > 0 && (
           <>
-            <h3 className="lineup-section-title">Substitutes</h3>
+            <h3 className="sr-only">Substitutes</h3>
             {usedBench.length > 0 && (
-              <>
-                <h4 className="roster-group-title">Used substitutes · {usedBench.length}</h4>
-                <BenchList rows={usedBench} marksFor={marksFor} />
-              </>
+              <section className="lineup-card">
+                <h4 className="lineup-section-title">Used substitutes · {usedBench.length}</h4>
+                <BenchList rows={usedBench} used marksFor={marksFor} />
+              </section>
             )}
             {unusedBench.length > 0 && (
-              <>
-                <h4 className="roster-group-title">Unused substitutes · {unusedBench.length}</h4>
-                <BenchList rows={unusedBench} marksFor={marksFor} />
-              </>
+              <section className="lineup-card">
+                <h4 className="lineup-section-title">
+                  {match.status === 'fulltime' ? 'Unused substitutes' : 'On the bench'} · {unusedBench.length}
+                </h4>
+                <BenchList rows={unusedBench} used={false} marksFor={marksFor} />
+              </section>
             )}
           </>
+        )}
+        {pitch && (
+          <details className="lineup-roster lineup-card" key={active.id}>
+            <summary>
+              <ChevronRight size={14} className="disclosure-chevron" aria-hidden="true" />
+              <span>Starting XI details</span>
+            </summary>
+            <h4 className="sr-only">Starting XI players by position</h4>
+            <PlayerList players={starters} substitutions={teamSubs} marksFor={marksFor} compactPitchDetails />
+          </details>
         )}
       </div>
     </div>

@@ -77,3 +77,27 @@ it('keeps a long match that finished late through its score timestamp', () => {
   expect(tickerMatches([marathon], [], now).map((match) => match.id)).toEqual(['marathon']);
   expect(tickerMatches([{ ...marathon, scoreUpdatedAt: '2026-01-01T16:00:00Z' }], [], now)).toEqual([]);
 });
+
+it('offers the next day of kick-offs and followed clubs instead of the whole calendar', () => {
+  const now = Date.parse('2026-01-01T12:00:00Z');
+  const base = mockSnapshot.matches[2];
+  const at = (id: string, kickoff: string, home = base.home) => ({
+    ...base,
+    id,
+    kickoff,
+    home,
+    status: 'scheduled' as const,
+  });
+  const followedHome = { ...base.home, id: 'followed' };
+  const matches = [
+    at('in-three-days', '2026-01-04T15:00:00Z'),
+    at('next-day', '2026-01-05T14:00:00Z'),
+    at('next-month', '2026-01-30T15:00:00Z'),
+    at('followed-next-month', '2026-01-30T15:00:00Z', followedHome),
+  ];
+  expect(tickerMatches(matches, ['followed'], now).map((match) => match.id)).toEqual([
+    'followed-next-month',
+    'in-three-days',
+    'next-day',
+  ]);
+});

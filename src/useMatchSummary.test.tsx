@@ -49,27 +49,41 @@ it('retains cached details during a retry and marks them saved on IPC failure', 
   await waitFor(() => expect(result.current.error).toBeTruthy());
   expect(result.current.data?.stale).toBe(true);
 });
-it('polls an open scheduled match so late-arriving details appear', async () => {
+it('polls an open scheduled match at a quiet 5-minute interval so late-arriving details appear', async () => {
   vi.useFakeTimers();
   bridge.invoke.mockResolvedValue(detail('1'));
   renderHook(() => useMatchSummary('1', false));
   await act(async () => {});
   expect(bridge.invoke).toHaveBeenCalledTimes(1);
-  await act(async () => vi.advanceTimersByTimeAsync(60000));
+  await act(async () => vi.advanceTimersByTimeAsync(60_000));
+  expect(bridge.invoke).toHaveBeenCalledTimes(1);
+  await act(async () => vi.advanceTimersByTimeAsync(240_000));
   expect(bridge.invoke).toHaveBeenCalledTimes(2);
 });
 
-it('polls an open active match and stops after unmount', async () => {
+it('polls an open active match every 20s and stops after unmount', async () => {
   vi.useFakeTimers();
   bridge.invoke.mockResolvedValue(detail('1'));
   const { unmount } = renderHook(() => useMatchSummary('1', true));
   await act(async () => {});
   expect(bridge.invoke).toHaveBeenCalledTimes(1);
-  await act(async () => vi.advanceTimersByTimeAsync(60000));
+  await act(async () => vi.advanceTimersByTimeAsync(20_000));
   expect(bridge.invoke).toHaveBeenCalledTimes(2);
   unmount();
   await act(async () => vi.advanceTimersByTimeAsync(180000));
   expect(bridge.invoke).toHaveBeenCalledTimes(2);
+});
+
+it('polls a scheduled match within 90 minutes of kick-off every 60s for lineups', async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date('2026-10-29T18:00:00Z'));
+  bridge.invoke.mockResolvedValue(detail('1'));
+  const { unmount } = renderHook(() => useMatchSummary('1', false, false, '2026-10-29T19:00:00Z'));
+  await act(async () => {});
+  expect(bridge.invoke).toHaveBeenCalledTimes(1);
+  await act(async () => vi.advanceTimersByTimeAsync(60_000));
+  expect(bridge.invoke).toHaveBeenCalledTimes(2);
+  unmount();
 });
 it('rejects a mismatched native response without displaying another match', async () => {
   bridge.invoke.mockResolvedValue(detail('2'));

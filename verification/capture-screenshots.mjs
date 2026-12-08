@@ -370,7 +370,7 @@ const writeBanner = async (browser) => {
         <div class="wordmark">MATCH<span>RADAR</span></div>
       </div>
       <h1>Live football.<br><span>Zero clutter.</span></h1>
-      <p>Premier League and Champions League scores, Match Centre and alerts, pinned to your Windows desktop.</p>
+      <p>Live scores across Europe's top six competitions, Match Centre and alerts, pinned to your Windows desktop.</p>
       <div class="chips">
         <span class="chip">Windows 10/11</span>
         <span class="chip">No account needed</span>

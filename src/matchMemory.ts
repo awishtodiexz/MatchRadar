@@ -1,7 +1,6 @@
 export const MATCH_SECTIONS = ['Overview', 'Stats', 'Lineups', 'Commentary'] as const;
 export type MatchSection = (typeof MATCH_SECTIONS)[number];
-export const COMMENTARY_TYPES = ['all', 'key', 'goals', 'cards', 'substitutions', 'shots', 'stoppages'] as const;
-export type CommentaryType = (typeof COMMENTARY_TYPES)[number];
+export type CommentaryType = 'all' | 'key' | 'goals' | 'cards' | 'substitutions' | 'shots' | 'stoppages';
 
 interface MatchViewState {
   section: MatchSection;
@@ -14,6 +13,8 @@ export interface MatchMemory {
   view: MatchViewState;
   scroll: Partial<Record<MatchSection, number>>;
 }
+export const MAX_MATCH_SESSIONS = 48;
+
 export const createMatchMemory = (): MatchMemory => ({
   view: {
     section: 'Overview',
@@ -24,3 +25,14 @@ export const createMatchMemory = (): MatchMemory => ({
   },
   scroll: {},
 });
+
+export function rememberMatchSession(sessions: Map<string, MatchMemory>, id: string, memory: MatchMemory): void {
+  if (!sessions.has(id)) {
+    while (sessions.size >= MAX_MATCH_SESSIONS) {
+      const oldest = sessions.keys().next().value;
+      if (oldest === undefined) break;
+      sessions.delete(oldest);
+    }
+  }
+  sessions.set(id, memory);
+}

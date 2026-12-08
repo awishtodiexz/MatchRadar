@@ -4,12 +4,24 @@ All notable changes to MatchRadar are documented here. This project follows sema
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-08
+
 ### Added
 
+- Support for six competitions: Premier League, Champions League, La Liga, Bundesliga, Serie A, and Ligue 1.
+- Match momentum (attacking-pressure) chart in Match Centre Overview.
+- Red cards show beside the club in live rows, the match scoreboard, its compact score and the ticker. Two or more show a number, and a card overturned by VAR disappears on the next update.
 - A Text size setting in Appearance (100%, 125% or 150%), also on Ctrl+= and Ctrl+-, with Ctrl+0 to reset. Tabs that no longer fit scroll sideways instead of overlapping.
 
 ### Changed
 
+- Persisted state uses snapshot format version 2, migrating unversioned and v1 data cleanly and refusing files from newer versions.
+- Windows installers no longer allow downgrading over a newer installed version; uninstall first before installing an older build.
+- Each match row has one action button, centred in the row. It shows the alert bell at rest and opens the menu, which now includes Match alerts.
+- Competitions use their full names in the match list. Only the ticker keeps short codes.
+- With several competitions selected, each day lists matches by kick-off time (results newest first) and every row names its competition. Settings > Appearance can group by competition instead. Simultaneous kick-offs keep a fixed order.
+- A followed club's match is marked by its star only, without a tinted row.
+- Match statistics use one colour per team, with the leading figure in bold, and percentage stats share the same split bar as every other row.
 - A search that finds nothing now explains which filter hid the result, and offers one click to search all clubs or the other competition instead of a dead end.
 - The header now uses distinct icons for the slim ticker (a wide bar), hide to tray (a minus) and the pin toggles to a struck-through pin when always-on-top is off, so the two collapse-style controls are no longer easy to confuse.
 - First-run setup hides the fixture filter bar while the club picker is on screen, leaving one search field and one competition choice.
@@ -25,9 +37,32 @@ All notable changes to MatchRadar are documented here. This project follows sema
 - The Stats tab hides category chips that would only repeat All, and drops the "All statistics" label beside the team codes.
 - Overview no longer links to the Stats tab from its stats card; the tab sits just above it.
 - Settings drops intro lines that restated the tab name.
+- Settings lists clubs under all six leagues instead of filing every club outside the Premier League under Champions League.
+- Keyboard focus rings use neutral ink, so green is kept for live matches.
 
 ### Fixed
 
+- The row menu and Match alerts open again in long lists. With 80 or more matches they opened off-screen and looked dead.
+- Schalke 04 is no longer called Bayern in the table, and Nice is no longer called Valladolid.
+- Match stats hide xG when the feed sends 0.00 for a match that had shots, instead of claiming goals "from 0.00 xG".
+- The chances summary no longer credits a team with scoring an own goal, waits until a live match has enough chances to judge, and always gives the home figure first.
+- VAR rows say what was given ("Penalty awarded") instead of "VAR review".
+- Commentary no longer titles a won free kick "Pass" or "Dispossessed", repeats it beside its foul, or calls a conceded penalty an interception.
+- Lineups say "On the bench" until full-time instead of "Unused substitutes".
+- First-run setup and Settings can find every club in the five domestic leagues before their matches load, and Sturm Graz follows the club instead of the Austria national team.
+- The ticker steps through live matches, the next day of kick-offs and your clubs instead of a month of fixtures.
+- Broadcast channels are labelled as US listings.
+- Letters such as g, j and y are no longer cut off in club and competition names.
+- Club initials shown while a crest loads, or when it cannot load, fit inside their badge.
+- The competition menu shows every league without cutting off the last one.
+- The Live tab drops its green dot when a filter or search hides every live match.
+- Long goalscorer names in the match header shorten to an initial and surname instead of being cut off.
+- Commentary no longer repeats a foul when the feed spells a name without its accents, shows feed filler such as "Foul at 74'", or names a different fouled player than the description.
+- Commentary rules are straight, and the doubled lines above Substitutions and Substitutes are gone.
+- Points line up with the rest of the row in the table, and its competition menu lines up with the match list filters.
+- Possession figures in Overview stay inside the row at 150% text.
+- With live matches on screen, the footer shows the age of those scores instead of the oldest competition.
+- Live scores appear as each competition answers, so one slow competition no longer holds back the others, and polling wakes at kick-off instead of up to five minutes later.
 - Single-competition league headings in the combined view now match the styling of mixed days instead of falling back to sentence case.
 - Up-next rows in an empty Live view use normal text colour so their live controls no longer look disabled.
 - When the score feed fails, the Live tab shows a dash instead of claiming 0 live matches, and the footer says "Scores unavailable" with the age of the saved scores instead of "Offline".

@@ -51,7 +51,7 @@ test('a silent live feed ages into saved scores and recovers on the next confirm
   await page.clock.fastForward(181_000);
   await expect(page.locator('.match-card .saved-tag')).toHaveText('Saved');
   await page.getByRole('button', { name: 'Ticker mode' }).click();
-  await expect(page.locator('.ticker-meta')).toContainText('SAVED');
+  await expect(page.locator('.ticker-meta')).toContainText('Saved');
   const confirmed = new Date(start.getTime() + 181_000).toISOString();
   await page.evaluate((next) => window.dispatchEvent(new CustomEvent('test:set-snapshot', { detail: next })), {
     ...snapshot,
@@ -59,7 +59,7 @@ test('a silent live feed ages into saved scores and recovers on the next confirm
     updatedAt: confirmed,
   });
   await expect(page.locator('.ticker-score')).toContainText('3');
-  await expect(page.locator('.ticker-meta')).not.toContainText('SAVED');
+  await expect(page.locator('.ticker-meta')).not.toContainText('Saved');
 });
 
 test('standings identify a suspended fixture in the club breakdown', async ({ page }) => {

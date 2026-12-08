@@ -27,7 +27,8 @@ test('a live-zero state previews the next fixtures instead of dead-ending', asyn
   await open(page, { snapshot: empty });
   await page.getByRole('button', { name: 'Live', exact: true }).click();
   const state = page.locator('.empty');
-  await expect(state).toContainText('No Premier League matches are live right now');
+  await expect(state).toContainText('No live matches');
+  await expect(state).not.toContainText('Next:');
   await expect(state.locator('.empty-up-next')).toContainText('Up next');
   await expect(state.locator('.empty-up-next article')).toHaveCount(2);
   await expect(page.getByRole('searchbox', { name: 'Search matches' })).toBeVisible();

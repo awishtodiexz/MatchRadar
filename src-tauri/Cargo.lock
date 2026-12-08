@@ -2177,7 +2177,7 @@ dependencies = [
 
 [[package]]
 name = "matchradar"
-version = "1.1.2"
+version = "2.0.0"
 dependencies = [
  "chrono",
  "reqwest 0.12.28",
@@ -2191,6 +2191,8 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tauri-plugin-window-state",
  "tokio",
+ "webview2-com",
+ "windows-core",
 ]
 
 [[package]]

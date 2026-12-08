@@ -8,12 +8,23 @@ import PanelRightOpen from 'lucide-react/icons/panel-right-open';
 import X from 'lucide-react/icons/x';
 import Star from 'lucide-react/icons/star';
 import { memo, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import type { MouseEvent as ReactMouseEvent } from 'react';
+import type { MouseEvent as ReactMouseEvent, RefObject } from 'react';
 import { useApp } from '../store';
-import { isLive } from '../fixtures';
+import { isInProgress, isLive } from '../fixtures';
 import type { Match, Settings, Team } from '../types';
-import { Badge } from './WidgetUi';
-import { resultLabel, resultWinner, shootoutResult, matchButtonId, timeLabel } from '../presentation';
+import { leagueInfo } from '../leagues';
+import { Badge, CompetitionMark, RedCardMark } from './WidgetUi';
+import {
+  aggregateLabel,
+  matchButtonId,
+  redCardSummary,
+  relativeDay,
+  resultLabel,
+  resultWinner,
+  shootoutResult,
+  shortTieLeg,
+  timeLabel,
+} from '../presentation';
 import { awaitingKickoffUpdate, countdownLabel, shortCountdown } from '../countdown';
 import './MatchAlerts.css';
 
@@ -71,9 +82,21 @@ function alertKinds(settings: Settings): AlertKind[] {
     },
     { word: 'goals', label: 'Goals', enabled: settings.goals, overrideBypasses: true },
     {
+      word: 'half-time',
+      label: 'Half-time score',
+      enabled: settings.halfTime !== false,
+      overrideBypasses: true,
+    },
+    {
       word: 'full-time',
       label: 'Full-time result',
       enabled: !!settings.fullTime,
+      overrideBypasses: false,
+    },
+    {
+      word: 'red cards',
+      label: 'Red cards',
+      enabled: !!settings.redCards,
       overrideBypasses: false,
     },
   ];
@@ -125,64 +148,86 @@ function defaultAlertDescription(settings: Settings, match: Match) {
 }
 
 const MatchTeams = memo(function MatchTeams({
-  home,
-  away,
+  match,
   homeFavorite,
   awayFavorite,
   winner,
   loser,
   tieContext,
+  tieTitle,
 }: {
-  home: Team;
-  away: Team;
+  match: Match;
   homeFavorite: boolean;
   awayFavorite: boolean;
   winner: string | null;
   loser: string | null;
   tieContext?: string;
+  tieTitle?: string;
 }) {
   return (
     <span className="teams">
-      {[home, away].map((team, index) => (
-        <span
-          className={
-            'team-line' +
-            (team.id === winner ? ' is-winner' : '') +
-            (team.id === loser ? ' is-beaten' : '') +
-            ((index === 0 ? homeFavorite : awayFavorite) ? ' is-followed' : '')
-          }
-          key={team.id}
-        >
-          <Badge team={team} decorative={false} />
-          <span className="team-name" title={team.name}>
-            {team.name}
+      {(['home', 'away'] as const).map((side) => {
+        const team = match[side];
+        const favorite = side === 'home' ? homeFavorite : awayFavorite;
+        return (
+          <span
+            className={
+              'team-line' +
+              (team.id === winner ? ' is-winner' : '') +
+              (team.id === loser ? ' is-beaten' : '') +
+              (favorite ? ' is-followed' : '')
+            }
+            key={team.id}
+          >
+            <Badge team={team} decorative={false} />
+            <span className="team-name" title={team.name}>
+              {team.name}
+            </span>
+            {favorite && <Star aria-hidden="true" className="fav" size={11} fill="currentColor" />}
+            {isInProgress(match) && <RedCardMark match={match} side={side} />}
           </span>
-          {(index === 0 ? homeFavorite : awayFavorite) && (
-            <Star aria-hidden="true" className="fav" size={11} fill="currentColor" />
-          )}
-        </span>
-      ))}
-      {tieContext && <small className="tie-tag">{tieContext}</small>}
+        );
+      })}
+      {tieContext && (
+        <small className="tie-tag" title={tieTitle ?? tieContext}>
+          {tieContext}
+        </small>
+      )}
     </span>
   );
 });
 
-export function ScheduledKickoffTime({
+function CompetitionTag({ league = 'premierLeague' }: { league?: Match['league'] }) {
+  const { name } = leagueInfo(league);
+  return (
+    <small className="competition-tag" aria-hidden="true" title={name}>
+      <CompetitionMark league={league} />
+      <span>{name}</span>
+    </small>
+  );
+}
+
+function ScheduledKickoffTime({
   kickoff,
   now,
   showCompetition = false,
+  showDate = false,
   league,
+  timeFormat,
 }: {
   kickoff: string;
   now?: Date;
   showCompetition?: boolean;
+  showDate?: boolean;
   league?: Match['league'];
+  timeFormat?: Settings['timeFormat'];
 }) {
-  const kickoffTime = timeLabel(kickoff);
+  const kickoffTime = timeLabel(kickoff, timeFormat);
   const kickoffParts = /^(\d{1,2}:\d{2})\s+([AP]\.?M\.?)$/i.exec(kickoffTime);
   const awaitingUpdate = awaitingKickoffUpdate(kickoff, now);
   const today = new Date(kickoff).toDateString() === (now ?? new Date()).toDateString();
   const countdown = today && !awaitingUpdate ? shortCountdown(kickoff, now) : null;
+  const dateSub = showDate && !today && !awaitingUpdate ? relativeDay(kickoff, now) : null;
   return (
     <>
       <span>
@@ -194,13 +239,14 @@ export function ScheduledKickoffTime({
           kickoffTime
         )}
       </span>
+      {showCompetition && <CompetitionTag league={league} />}
       {countdown && (
         <small className="kickoff-countdown" title={countdownLabel(kickoff, now) ?? undefined}>
           {countdown === 'Soon' || countdown === '…' ? countdown : `in ${countdown}`}
         </small>
       )}
+      {dateSub && <small className="kickoff-date">{dateSub}</small>}
       {awaitingUpdate && <small>Awaiting update</small>}
-      {showCompetition && <small className="competition-tag">{league === 'championsLeague' ? 'UCL' : 'PL'}</small>}
     </>
   );
 }
@@ -221,23 +267,29 @@ export const MatchCard = memo(function MatchCard({
   onOpen,
   onWatch,
   showCompetition = false,
+  showDate = false,
   now,
   scoreChange,
   showClock = true,
+  hideRoutineFt = false,
 }: {
   match: Match;
   settings: Settings;
   onOpen: (match: Match) => void;
   onWatch?: (match: Match) => void;
   showCompetition?: boolean;
+  showDate?: boolean;
   now?: Date;
   scoreChange?: { home: boolean; away: boolean; seq?: number; homeDelta?: number; awayDelta?: number };
   showClock?: boolean;
+  hideRoutineFt?: boolean;
 }) {
   const detailId = useId();
   const openButton = useRef<HTMLButtonElement>(null);
   const moreButton = useRef<HTMLButtonElement>(null);
   const [menu, setMenu] = useState<{ x: number; y: number; returnTo: 'open' | 'more' } | null>(null);
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const alerts = alertsClosed(match) ? null : matchAlertState(settings, match);
   const [note, setNote] = useState<{ tone: 'ok' | 'error'; text: string } | null>(null);
   const noteTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [cueSeq, setCueSeq] = useState<number | null>(null);
@@ -247,13 +299,15 @@ export const MatchCard = memo(function MatchCard({
   const liveClass = live && !match.scoreStale ? ' is-live' : '';
   const homeFavorite = settings.favorites.includes(match.home.id);
   const awayFavorite = settings.favorites.includes(match.away.id);
-  const kickoffTime = scheduled ? timeLabel(match.kickoff) : '';
+  const kickoffTime = scheduled ? timeLabel(match.kickoff, settings.timeFormat) : '';
   const awaitingUpdate = scheduled && awaitingKickoffUpdate(match.kickoff, now);
   const homeDelta = scoreChange ? (scoreChange.homeDelta ?? (scoreChange.home ? 1 : 0)) : 0;
   const awayDelta = scoreChange ? (scoreChange.awayDelta ?? (scoreChange.away ? 1 : 0)) : 0;
   const rising = homeDelta + awayDelta > 0;
   const shootout = shootoutResult(match);
-  const tieContext = [match.leg, match.aggregate && `Agg ${match.aggregate}`].filter(Boolean).join(' · ');
+  const aggShort = aggregateLabel(match.aggregate, 'short');
+  const tieContext = [match.leg, aggShort].filter(Boolean).join(' · ');
+  const compactTieContext = [shortTieLeg(match.leg), aggShort].filter(Boolean).join(' · ');
   const detailText = match.detail?.trim();
   const specificDetail = detailText && detailText.toLowerCase() !== match.status ? detailText : null;
   const closedWord = closedStatusWord(match.status);
@@ -262,13 +316,15 @@ export const MatchCard = memo(function MatchCard({
       ? 'half-time'
       : clockText(match.detail || 'live')
     : (specificDetail ?? closedWord ?? (match.detail || match.status));
+  const redCards = isInProgress(match) ? redCardSummary(match) : '';
   const cardDetail =
     (scheduled
       ? `Kick-off ${kickoffTime}${awaitingUpdate ? ', awaiting match update' : ''}`
       : `${match.homeScore ?? '–'} to ${match.awayScore ?? '–'}, ${stateWord}${match.scoreStale ? ' (saved)' : ''}`) +
-    (showCompetition ? `, ${match.league === 'championsLeague' ? 'Champions League' : 'Premier League'}` : '') +
+    (showCompetition ? `, ${leagueInfo(match.league ?? 'premierLeague').name}` : '') +
     (tieContext ? `, ${tieContext}` : '') +
     (shootout ? `, ${shootout.outcome}` : '') +
+    (redCards ? `, ${redCards}` : '') +
     (scoreChange ? (homeDelta + awayDelta > 0 ? ', score just changed' : ', score corrected') : '');
   const winner = resultWinner(match);
   const winnerId = winner === 'home' ? match.home.id : winner === 'away' ? match.away.id : null;
@@ -337,10 +393,7 @@ export const MatchCard = memo(function MatchCard({
   return (
     <article
       className={
-        'match-row match-card' +
-        (scheduled && !showClock ? ' no-clock' : '') +
-        (scoreChange ? ' score-changed' : '') +
-        (homeFavorite || awayFavorite ? ' has-followed' : '')
+        'match-row match-card' + (scheduled && !showClock ? ' no-clock' : '') + (scoreChange ? ' score-changed' : '')
       }
       data-match-id={match.id}
       data-status={match.status}
@@ -373,40 +426,48 @@ export const MatchCard = memo(function MatchCard({
                 kickoff={match.kickoff}
                 now={now}
                 showCompetition={showCompetition}
+                showDate={showDate}
                 league={match.league}
+                timeFormat={settings.timeFormat}
               />
             ) : (
               <>
-                <span title={specificDetail ? undefined : (closedWord ?? undefined)}>
-                  {live
-                    ? match.status === 'halftime'
-                      ? 'HT'
-                      : clockText(match.detail || 'LIVE')
-                    : match.status === 'fulltime'
-                      ? resultLabel(match)
-                      : compactStatus}
-                </span>
+                {!(
+                  hideRoutineFt &&
+                  match.status === 'fulltime' &&
+                  resultLabel(match) === 'FT' &&
+                  !shootout &&
+                  !match.scoreStale
+                ) && (
+                  <span title={specificDetail ? undefined : (closedWord ?? undefined)}>
+                    {live
+                      ? match.status === 'halftime'
+                        ? 'HT'
+                        : clockText(match.detail || 'LIVE')
+                      : match.status === 'fulltime'
+                        ? resultLabel(match)
+                        : compactStatus}
+                  </span>
+                )}
                 {shootout && <small title={shootout.outcome}>{shootout.tally}</small>}
                 {match.scoreStale && (
                   <small className="saved-tag" title={SAVED_TOOLTIP}>
                     Saved
                   </small>
                 )}
-                {showCompetition && (
-                  <small className="competition-tag">{match.league === 'championsLeague' ? 'UCL' : 'PL'}</small>
-                )}
+                {showCompetition && <CompetitionTag league={match.league} />}
               </>
             )}
           </span>
         )}
         <MatchTeams
-          home={match.home}
-          away={match.away}
+          match={match}
           homeFavorite={homeFavorite}
           awayFavorite={awayFavorite}
           winner={winnerId}
           loser={loser}
-          tieContext={tieContext || undefined}
+          tieContext={compactTieContext || undefined}
+          tieTitle={tieContext || undefined}
         />
         <span className={'match-state' + liveClass}>
           {!scheduled && (
@@ -455,15 +516,27 @@ export const MatchCard = memo(function MatchCard({
           ref={moreButton}
           type="button"
           className="icon-button card-more"
-          aria-label={`More actions: ${match.home.name} versus ${match.away.name}`}
+          data-alert-state={alerts?.visualState}
+          aria-label={`More actions: ${match.home.name} versus ${match.away.name}${alerts ? `, match alerts ${alerts.label}` : ''}`}
           aria-haspopup="menu"
-          aria-expanded={!!menu}
-          title="More actions (follow club, copy score)"
+          aria-expanded={!!menu || alertsOpen}
+          title={alerts ? `More actions · match alerts: ${alerts.label}` : 'More actions (follow club, copy score)'}
           onClick={openMoreMenu}
         >
-          <MoreHorizontal size={15} />
+          {alerts && alerts.visualState !== 'off' && (
+            <AlertIcon state={alerts.visualState} size={14} className="card-alert-state" />
+          )}
+          <MoreHorizontal size={14} className="card-more-dots" />
         </button>
-        {!alertsClosed(match) && <MatchAlertsButton match={match} settings={settings} list />}
+        {alerts && (
+          <MatchAlerts
+            match={match}
+            settings={settings}
+            trigger={moreButton}
+            open={alertsOpen}
+            setOpen={setAlertsOpen}
+          />
+        )}
       </div>
       <span className="match-note" role="status" aria-live="polite" data-tone={note?.tone}>
         {note?.text}
@@ -475,6 +548,7 @@ export const MatchCard = memo(function MatchCard({
           at={menu}
           onOpen={open}
           onCopy={() => void copyMatch()}
+          onAlerts={alerts ? () => setAlertsOpen(true) : undefined}
           onWatch={onWatch ? () => onWatch(match) : undefined}
           close={(refocus) => {
             const target = menu.returnTo;
@@ -499,6 +573,7 @@ function CardMenu({
   at,
   onOpen,
   onCopy,
+  onAlerts,
   onWatch,
   close,
 }: {
@@ -507,6 +582,7 @@ function CardMenu({
   at: { x: number; y: number };
   onOpen: () => void;
   onCopy: () => void;
+  onAlerts?: () => void;
   onWatch?: () => void;
   close: (refocus: boolean) => void;
 }) {
@@ -560,15 +636,26 @@ function CardMenu({
   };
   const items = [
     { label: 'Open match details', icon: <PanelRightOpen size={14} />, action: onOpen },
-    ...(onWatch ? [{ label: 'Watch in ticker', icon: <Minimize2 size={14} />, action: onWatch }] : []),
+    ...(onAlerts
+      ? [
+          {
+            label: 'Match alerts',
+            icon: <AlertIcon state={matchAlertState(settings, match).visualState} size={14} />,
+            action: onAlerts,
+          },
+        ]
+      : []),
+    ...(onWatch
+      ? [{ label: 'Watch in ticker', icon: <Minimize2 size={14} aria-hidden="true" />, action: onWatch }]
+      : []),
     ...[match.home, match.away].map((team) => ({
       label: `${settings.favorites.includes(team.id) ? 'Unfollow' : 'Follow'} ${team.name}`,
-      icon: <Star size={14} fill={settings.favorites.includes(team.id) ? 'currentColor' : 'none'} />,
+      icon: <Star size={14} fill={settings.favorites.includes(team.id) ? 'currentColor' : 'none'} aria-hidden="true" />,
       action: () => follow(team),
     })),
     {
       label: match.status === 'scheduled' ? 'Copy fixture' : 'Copy score',
-      icon: <ClipboardCopy size={14} />,
+      icon: <ClipboardCopy size={14} aria-hidden="true" />,
       action: onCopy,
     },
   ];
@@ -596,7 +683,7 @@ function CardMenu({
           const index = entries[0] ? order.indexOf(entries[0]) : -1;
           const target =
             index === -1
-              ? menu.current?.closest('.match-card')?.querySelector<HTMLElement>('.alert-trigger, .match-open')
+              ? menu.current?.closest('.match-card')?.querySelector<HTMLElement>('.card-more, .match-open')
               : event.shiftKey
                 ? order[Math.max(0, index - 1)]
                 : order[index + entries.length];
@@ -620,35 +707,77 @@ function CardMenu({
   );
 }
 
-export function MatchAlertsButton({
-  match,
-  settings,
-  list = false,
-}: {
-  match: Match;
-  settings: Settings;
-  list?: boolean;
-}) {
-  const heading = useRef<HTMLHeadingElement>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const menu = useRef<HTMLDivElement>(null);
-  const [position, setPosition] = useState<{ top: number; left: number; maxHeight?: number }>({ top: 0, left: 0 });
-  const [open, setOpen] = useState(false);
-  const menuId = useId();
-  const verdictId = useId();
+type AlertVisualState = 'on' | 'muted' | 'team-active' | 'off';
+
+function matchAlertState(settings: Settings, match: Match) {
   const preference = settings.matchAlerts[match.id];
   const state = preference ? (preference.enabled ? 'on' : 'muted') : 'team';
   const resolution = alertResolution(settings, match);
-  const activeViaTeam = state === 'team' && resolution.notifying.length > 0;
-  const visualState = state === 'on' ? 'on' : state === 'muted' ? 'muted' : activeViaTeam ? 'team-active' : 'off';
-  const label =
-    state === 'on'
-      ? 'On'
-      : state === 'muted'
-        ? 'Muted'
-        : activeViaTeam
-          ? 'Active via followed club'
-          : 'Off (club default)';
+  const visualState: AlertVisualState =
+    state === 'team' ? (resolution.notifying.length > 0 ? 'team-active' : 'off') : state;
+  const label = { on: 'On', muted: 'Muted', 'team-active': 'Active via followed club', off: 'Off (club default)' }[
+    visualState
+  ];
+  return { state, resolution, visualState, label };
+}
+
+function AlertIcon({ state, size, className }: { state: AlertVisualState; size: number; className?: string }) {
+  if (state === 'on') return <BellRing size={size} className={className} fill="currentColor" />;
+  if (state === 'muted') return <BellOff size={size} className={className} />;
+  return (
+    <Bell
+      size={size}
+      className={className}
+      fill={state === 'team-active' ? 'currentColor' : 'none'}
+      aria-hidden="true"
+    />
+  );
+}
+
+export function MatchAlertsButton({ match, settings }: { match: Match; settings: Settings }) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
+  if (alertsClosed(match)) return null;
+  const { visualState, label } = matchAlertState(settings, match);
+  return (
+    <div className="alert-control">
+      <button
+        ref={trigger}
+        className="icon-button alert-trigger"
+        data-alert-state={visualState}
+        aria-label={`Match alerts: ${match.home.name} versus ${match.away.name}, ${label}`}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        title={`Match alerts: ${label}`}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <AlertIcon state={visualState} size={16} />
+      </button>
+      <MatchAlerts match={match} settings={settings} trigger={trigger} open={open} setOpen={setOpen} />
+    </div>
+  );
+}
+
+/** Alert settings for one match. Must render beside its trigger: a press outside their shared parent closes it. */
+function MatchAlerts({
+  match,
+  settings,
+  trigger,
+  open,
+  setOpen,
+}: {
+  match: Match;
+  settings: Settings;
+  trigger: RefObject<HTMLButtonElement | null>;
+  open: boolean;
+  setOpen: (open: boolean) => void;
+}) {
+  const heading = useRef<HTMLHeadingElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  const [position, setPosition] = useState<{ top: number; left: number; maxHeight?: number }>({ top: 0, left: 0 });
+  const menuId = useId();
+  const verdictId = useId();
+  const { state, resolution } = matchAlertState(settings, match);
   const [feedback, setFeedback] = useState('');
   const [announcement, setAnnouncement] = useState('');
   useLayoutEffect(() => {
@@ -697,7 +826,7 @@ export function MatchAlertsButton({
       window.removeEventListener('resize', place);
       window.removeEventListener('scroll', place, true);
     };
-  }, [open, feedback]);
+  }, [open, feedback, trigger]);
   useEffect(() => {
     if (!open) {
       setFeedback('');
@@ -725,7 +854,7 @@ export function MatchAlertsButton({
       document.removeEventListener('focusin', focus);
       document.removeEventListener('keydown', key);
     };
-  }, [open]);
+  }, [open, setOpen, trigger]);
   const persist = async (matchAlerts: Settings['matchAlerts'], statusLabel: string) => {
     setFeedback('Saving…');
     const saved = await useApp.getState().save({ matchAlerts });
@@ -748,29 +877,8 @@ export function MatchAlertsButton({
     delete next[match.id];
     void persist(next, 'Club default');
   };
-  if (alertsClosed(match)) return null;
   return (
-    <div className="alert-control">
-      <button
-        ref={trigger}
-        className={'icon-button alert-trigger' + (list ? ' match-bell' : '')}
-        data-alert-state={visualState}
-        aria-label={`Match alerts: ${match.home.name} versus ${match.away.name}, ${label}`}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        title={`Match alerts: ${label}`}
-        onClick={() => setOpen((value) => !value)}
-      >
-        {visualState === 'on' ? (
-          <BellRing size={16} fill="currentColor" />
-        ) : visualState === 'team-active' ? (
-          <Bell size={16} fill="currentColor" />
-        ) : visualState === 'muted' ? (
-          <BellOff size={16} />
-        ) : (
-          <Bell size={16} />
-        )}
-      </button>
+    <>
       <span className="sr-only" role="status" aria-live="polite">
         {announcement}
       </span>
@@ -804,7 +912,7 @@ export function MatchAlertsButton({
                 trigger.current?.focus();
               }}
             >
-              <X size={15} />
+              <X size={15} aria-hidden="true" />
             </button>
           </div>
           <p className="field-note">
@@ -870,6 +978,6 @@ export function MatchAlertsButton({
           )}
         </div>
       )}
-    </div>
+    </>
   );
 }

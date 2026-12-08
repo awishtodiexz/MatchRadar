@@ -12,6 +12,10 @@ export const goalAssist = (event: Parameters<typeof isMatchGoal>[0] & { particip
   isMatchGoal(event) && event.kind !== 'own-goal' ? event.participants?.[1] : undefined;
 export const isCard = (kind: string) => /^(yellow-card|red-card|second-yellow(?:-card)?)$/i.test(kind);
 export const isSubstitution = (kind: string) => kind === 'substitution';
+export const isMatchMilestone = (kind: string) =>
+  /^(half-?time|halftime|full-?time|end-regular-time|end-extra-time|end-match|start-extra(?:-?time)?|start-et-\d)$/i.test(
+    kind,
+  );
 export const isIncident = (kind: string) =>
   isGoal(kind) ||
   isCard(kind) ||
@@ -26,6 +30,8 @@ const LABELS: Record<string, string> = {
   'penalty---missed': 'Penalty missed',
   'penalty---saved': 'Penalty saved',
   'goal---header': 'Header goal',
+  'goal---volley': 'Volley goal',
+  'goal---free-kick': 'Free-kick goal',
   'second-yellow-card': 'Second yellow card',
   'second-yellow': 'Second yellow card',
   'start-delay': 'Play stopped',
@@ -66,6 +72,8 @@ export type EventIconKey =
   | 'half-time'
   | 'full-time'
   | 'delay'
+  | 'play-resumed'
+  | 'added-time'
   | 'injury'
   | 'corner'
   | 'offside'
@@ -89,6 +97,8 @@ export const eventIconKey = (kind: string): EventIconKey => {
   if (/^half-?time$|^end-1st-half|^end-first-half/.test(k)) return 'half-time';
   if (/^(full-?time|end-regular-time|end-extra-time|end-match)/.test(k)) return 'full-time';
   if (/injur/.test(k)) return 'injury';
+  if (k === 'added-time') return 'added-time';
+  if (/^end-delay/.test(k)) return 'play-resumed';
   if (/delay/.test(k)) return 'delay';
   if (/corner/.test(k)) return 'corner';
   if (/offside/.test(k)) return 'offside';
@@ -147,6 +157,14 @@ const capital = (text: string) => text.replace(/^./, (letter) => letter.toUpperC
 export const varLabel = (kind: string, text = '') => {
   const outcome = VAR_OUTCOME.exec(text)?.[1];
   if (outcome) return `VAR · ${capital(outcome.toLowerCase())}`;
+  const given = /^var decision:\s*(goal|penalty)\b/i.exec(text.trim())?.[1];
+  if (given) return `VAR · ${capital(given.toLowerCase())} awarded`;
+  if (/^var\s+decision:\s*(?:other|referee)(?:\s+decision)?\s+(?:cancelled|canceled|overturned)\b/i.test(text.trim())) {
+    return 'VAR · Decision overturned';
+  }
+  if (/^var\s+decision:\s*(?:other|referee)(?:\s+decision)?\s+(?:confirmed|upheld|stands)\b/i.test(text.trim())) {
+    return 'VAR · Decision confirmed';
+  }
   const detail = kind
     .replace(/^var(?:-+|$)/i, '')
     .replace(/-+/g, ' ')
@@ -154,4 +172,33 @@ export const varLabel = (kind: string, text = '') => {
   return detail && !/^(?:(?:decision|review|check)$|referee decision\b)/i.test(detail)
     ? `VAR · ${capital(detail)}`
     : 'VAR review';
+};
+
+/**
+ * Translates cryptic provider VAR strings (e.g. "VAR Decision: Other Decision Cancelled.")
+ * into clear football terminology without inferring an unstated outcome.
+ */
+export const formatVarDetail = (text: string): string | null => {
+  const trimmed = text.trim();
+  if (!trimmed) return null;
+  const body = trimmed.replace(/^var\s+decision:\s*/i, '').replace(/[.!\s]+$/, '');
+  if (!/^var\s+decision:/i.test(trimmed)) return trimmed;
+  const lower = body.toLowerCase();
+  if (/^(?:no goal|goal (?:cancelled|canceled|disallowed|overturned))$/.test(lower))
+    return 'Goal disallowed following VAR review.';
+  if (/^(?:goal|goal (?:confirmed|awarded|stands))$/.test(lower)) return 'Goal confirmed following VAR review.';
+  if (/^(?:penalty|penalty (?:awarded|confirmed|stands))$/.test(lower)) return 'Penalty awarded following VAR review.';
+  if (/^(?:no penalty|penalty (?:cancelled|canceled|overturned))$/.test(lower))
+    return 'Penalty overturned following VAR review.';
+  if (/^(?:red card|red card (?:confirmed|awarded|stands))$/.test(lower))
+    return 'Red card confirmed following VAR review.';
+  if (/^(?:no red card|red card (?:cancelled|canceled|rescinded|overturned))$/.test(lower))
+    return 'Red card rescinded following VAR review.';
+  if (/^card upgraded$/.test(lower)) return 'Card upgraded following VAR review.';
+  if (/^(?:other|referee)(?:\s+decision)?\s+(?:cancelled|canceled|overturned)$/.test(lower))
+    return 'On-field decision overturned following VAR review.';
+  if (/^(?:other|referee)(?:\s+decision)?\s+(?:confirmed|upheld|stands)$/.test(lower))
+    return 'On-field decision confirmed following VAR review.';
+  if (/^(?:other|other decision|check complete|review complete)$/.test(lower)) return 'VAR review completed.';
+  return trimmed;
 };

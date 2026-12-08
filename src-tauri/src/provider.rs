@@ -1,4 +1,4 @@
-use crate::model::{Competition, Match, Shootout, Team};
+use crate::model::{Competition, Match, RedCards, Shootout, Team};
 use chrono::{DateTime, Datelike, Duration, Local, Months, NaiveDate, Utc};
 use serde_json::Value;
 use std::sync::{
@@ -215,6 +215,26 @@ fn score(side: &Value, key: &str) -> Option<u32> {
         .and_then(|s| s.parse().ok())
         .or_else(|| value.as_u64().and_then(|n| u32::try_from(n).ok()))
 }
+/// ESPN lists straight reds, second yellows and VAR upgrades as one red-card row
+/// per dismissed player and drops the row when a card is overturned. Counting
+/// distinct players keeps a repeated row from adding a dismissal, and skips the
+/// rows without a player, which are bench staff and leave the side at full strength.
+fn red_cards(competition: &Value, home_id: &str, away_id: &str) -> Option<RedCards> {
+    let details = competition.get("details")?.as_array()?;
+    let dismissed = |team_id: &str| {
+        details
+            .iter()
+            .filter(|row| row["redCard"].as_bool() == Some(true))
+            .filter(|row| field(&row["team"], "id") == team_id)
+            .filter_map(|row| row["athletesInvolved"][0]["id"].as_str())
+            .collect::<std::collections::HashSet<_>>()
+            .len() as u32
+    };
+    Some(RedCards {
+        home: dismissed(home_id),
+        away: dismissed(away_id),
+    })
+}
 fn parse_kickoff(value: &str) -> Option<DateTime<Utc>> {
     DateTime::parse_from_rfc3339(value)
         .ok()
@@ -337,6 +357,9 @@ fn normalize(event: &Value, league: Competition) -> Option<Match> {
     let away = team(away)?;
     let leg = leg_label(competition);
     let aggregate = aggregate_score(competition, &home.id, &away.id);
+    let red_cards = played
+        .then(|| red_cards(competition, &home.id, &away.id))
+        .flatten();
     Some(Match {
         score_stale: false,
         score_updated_at: None,
@@ -344,6 +367,7 @@ fn normalize(event: &Value, league: Competition) -> Option<Match> {
         home_score,
         away_score,
         shootout,
+        red_cards,
         home,
         away,
         kickoff: kickoff.to_rfc3339(),
@@ -406,6 +430,7 @@ pub fn client() -> Result<reqwest::Client, FetchError> {
         .get_or_init(|| {
             reqwest::Client::builder()
                 .user_agent(concat!("MatchRadar/", env!("CARGO_PKG_VERSION")))
+                .redirect(reqwest::redirect::Policy::none())
                 .timeout(StdDuration::from_secs(15))
                 .build()
                 .map_err(|e| FetchError {
@@ -714,6 +739,65 @@ mod response_tests {
             assert!(!m.score_stale);
             assert!(m.score_updated_at.is_none());
         }
+    }
+
+    const RED_CARDS: &str = include_str!("../../tests/fixtures/scoreboard-red-cards.json");
+    fn dismissals(body: &str, id: &str) -> Option<(u32, u32)> {
+        parse_response(200, None, body, "202612", Competition::LaLiga)
+            .unwrap()
+            .into_iter()
+            .find(|m| m.id == id)
+            .unwrap()
+            .red_cards
+            .map(|cards| (cards.home, cards.away))
+    }
+
+    #[test]
+    fn replay_counts_each_dismissed_player_once() {
+        // VAR upgrade: Athletic Club v Real Madrid, Tchouameni 33'.
+        assert_eq!(dismissals(RED_CARDS, "401882785"), Some((0, 1)));
+        // VAR upgrade plus a second yellow for the same side.
+        assert_eq!(dismissals(RED_CARDS, "401879262"), Some((2, 0)));
+        // A red on each side, one of them a second yellow.
+        assert_eq!(dismissals(RED_CARDS, "401882827"), Some((1, 1)));
+        // Bench staff reds carry no player and ESPN's own team total stays 0.
+        assert_eq!(dismissals(RED_CARDS, "401874764"), Some((0, 0)));
+    }
+
+    #[test]
+    fn repeated_and_overturned_red_cards_follow_the_feed() {
+        let mut feed: Value = serde_json::from_str(RED_CARDS).unwrap();
+        let event = feed["events"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .position(|event| event["id"] == "401882785")
+            .unwrap();
+        let rows = |feed: &mut Value| {
+            feed["events"][event]["competitions"][0]["details"]
+                .as_array_mut()
+                .unwrap()
+                .clone()
+        };
+        let original = rows(&mut feed);
+        let red = original
+            .iter()
+            .find(|row| row["redCard"] == true)
+            .unwrap()
+            .clone();
+        let mut set = |details: Value| {
+            feed["events"][event]["competitions"][0]["details"] = details;
+            dismissals(&feed.to_string(), "401882785")
+        };
+        let mut repeated = original.clone();
+        repeated.push(red);
+        assert_eq!(set(Value::Array(repeated)), Some((0, 1)));
+        let overturned = original
+            .into_iter()
+            .filter(|row| row["redCard"] != true)
+            .collect();
+        assert_eq!(set(Value::Array(overturned)), Some((0, 0)));
+        assert_eq!(set(Value::Null), None);
     }
 
     #[test]

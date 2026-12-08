@@ -117,6 +117,7 @@ fn fixture_merge(mut base: Vec<Match>, fixtures: &mut FetchOutcome, complete: bo
                 m.home_score = previous.home_score;
                 m.away_score = previous.away_score;
                 m.shootout = previous.shootout;
+                m.red_cards = previous.red_cards;
                 m.status = previous.status.clone();
                 m.detail = previous.detail.clone();
             }
@@ -125,6 +126,7 @@ fn fixture_merge(mut base: Vec<Match>, fixtures: &mut FetchOutcome, complete: bo
             if m.status == "fulltime" && m.shootout.is_none() && previous.shootout.is_some() {
                 m.shootout = previous.shootout;
             }
+            m.red_cards = m.red_cards.or(previous.red_cards);
             if m.status == previous.status
                 && m.home_score == previous.home_score
                 && m.away_score == previous.away_score
@@ -192,6 +194,10 @@ pub fn apply_league(
             .iter()
             .filter_map(|m| m.shootout.map(|s| ((m.id.clone(), m.kickoff.clone()), s)))
             .collect();
+        let cards: std::collections::HashMap<(String, String), crate::model::RedCards> = base
+            .iter()
+            .filter_map(|m| m.red_cards.map(|c| ((m.id.clone(), m.kickoff.clone()), c)))
+            .collect();
         // Do not let a stale yesterday scheduled record overwrite a match that
         // was already postponed/cancelled or rescheduled to a future kickoff.
         let existing_by_id: std::collections::HashMap<&str, &Match> =
@@ -229,6 +235,9 @@ pub fn apply_league(
         score_ids.extend(filtered_updates.iter().map(|m| m.id.clone()));
         base = provider::merge(base, filtered_updates);
         for m in &mut base {
+            if m.red_cards.is_none() && (active(m) || m.status == "fulltime") {
+                m.red_cards = cards.get(&(m.id.clone(), m.kickoff.clone())).copied();
+            }
             if m.status == "fulltime" && m.shootout.is_none() {
                 if let Some(tally) = tallies.get(&(m.id.clone(), m.kickoff.clone())) {
                     m.shootout = Some(*tally);
@@ -611,6 +620,7 @@ mod tests {
                 high_water: 2,
                 seen_at: seen.clone(),
                 reminder_kickoff: None,
+                ..Default::default()
             },
         );
         s.settings.goals = true;
@@ -739,6 +749,37 @@ mod tests {
         );
         assert!(s.matches.iter().any(|m| m.id == "ucl-25"));
         assert!(!s.matches.iter().any(|m| m.id == "ucl-32"));
+    }
+    #[test]
+    fn red_cards_survive_omission_and_clear_when_overturned() {
+        use crate::model::RedCards;
+        let with = |cards: Option<RedCards>| {
+            let mut m = fixture("live", "live", 0, 1);
+            m.red_cards = cards;
+            m
+        };
+        let sent_off = Some(RedCards { home: 0, away: 1 });
+        let none = Some(RedCards { home: 0, away: 0 });
+        let mut s = Snapshot {
+            matches: vec![],
+            ..Snapshot::default()
+        };
+        let mut poll = |fixtures: Option<Match>, scores: Option<Match>| {
+            let outcome =
+                |m: Option<Match>| m.map_or_else(FetchOutcome::default, |m| good(vec![m]));
+            apply_league(
+                &mut s,
+                Competition::PremierLeague,
+                outcome(fixtures),
+                outcome(scores),
+                now(),
+            );
+            s.matches[0].red_cards
+        };
+        assert_eq!(poll(None, Some(with(sent_off))), sent_off);
+        assert_eq!(poll(None, Some(with(None))), sent_off);
+        assert_eq!(poll(Some(with(none)), None), sent_off);
+        assert_eq!(poll(None, Some(with(none))), none);
     }
     #[test]
     fn only_confirmed_daily_scores_advance_individual_freshness() {

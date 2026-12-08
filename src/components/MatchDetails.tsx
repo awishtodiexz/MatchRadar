@@ -1,6 +1,7 @@
-import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState } from 'react';
 import type { Ref } from 'react';
 import ArrowLeft from 'lucide-react/icons/arrow-left';
+import ChevronDown from 'lucide-react/icons/chevron-down';
 import ChevronLeft from 'lucide-react/icons/chevron-left';
 import ChevronRight from 'lucide-react/icons/chevron-right';
 import Minimize2 from 'lucide-react/icons/minimize-2';
@@ -9,17 +10,20 @@ import { useApp } from '../store';
 import { MatchCentreView } from './MatchCentre';
 import type { Match, Settings, Team } from '../types';
 import { isLive } from '../fixtures';
-import { Badge, CompetitionMark } from './WidgetUi';
+import { Badge, CompetitionMark, RedCardMark } from './WidgetUi';
 import {
+  aggregateLabel,
   dateLabel,
   formatMinute,
   isForfeit,
   relativeDay,
   resultLabel,
   resultWinner,
+  redCardSummary,
   shootoutResult,
   timeLabel,
   timeParts,
+  shortPlayerName,
 } from '../presentation';
 import { MatchAlertsButton } from './MatchCard';
 import { ScoreLine } from './ScoreLine';
@@ -27,7 +31,7 @@ import { goalScorers } from './MatchOverview';
 import { useMatchSummary, type MatchSummary } from '../useMatchSummary';
 import { countdownLabel, timezoneLabel, useNow } from '../countdown';
 import { teamCode } from '../teams';
-import { createMatchMemory } from '../matchMemory';
+import { createMatchMemory, rememberMatchSession } from '../matchMemory';
 import type { MatchMemory, MatchSection } from '../matchMemory';
 
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -72,6 +76,10 @@ export interface MatchDetailsHandle {
   refresh: () => void;
 }
 
+const MAX_UNCOLLAPSED_SCORERS_PER_SIDE = 3;
+const COLLAPSED_SCORERS_PER_SIDE = 2;
+const scorerLabel = (name: string) => shortPlayerName(name);
+
 export function MatchDetails({
   match,
   settings,
@@ -106,33 +114,33 @@ export function MatchDetails({
   const save = useApp((state) => state.save);
   const [memory] = useState(() => sessions?.get(match.id) ?? createMatchMemory());
   useEffect(() => {
-    sessions?.set(match.id, memory);
+    if (sessions) rememberMatchSession(sessions, match.id, memory);
   }, [sessions, match.id, memory]);
   const [section, setSection] = useState(memory.view.section);
   const [collapsed, setCollapsed] = useState(false);
+  const [expandedScorersMatchId, setExpandedScorersMatchId] = useState<string | null>(null);
+  const scorersExpanded = expandedScorersMatchId === match.id;
   const body = useRef<HTMLDivElement>(null);
   const hero = useRef<HTMLDivElement>(null);
   const restoredSection = useRef<MatchSection | null>(null);
   const suppressScrollSave = useRef(false);
-  const heroScrollHeight = () => {
-    const element = body.current;
-    const heroEl = hero.current;
-    if (!element || !heroEl) return 0;
-    return (
-      Math.ceil(heroEl.getBoundingClientRect().bottom - element.getBoundingClientRect().top + element.scrollTop) + 2
-    );
-  };
-  const collapseOffset = () => {
-    const heroHeight = hero.current?.offsetHeight ?? 96;
-    return Math.max(32, Math.min(44, Math.round(heroHeight * 0.45)));
-  };
-  const syncCollapsed = () => {
+  const syncCollapsed = useCallback((activeSection: MatchSection) => {
     const element = body.current;
     if (!element) return;
-    setCollapsed(element.scrollTop > 0 && element.scrollTop >= collapseOffset());
-  };
+    if (activeSection !== 'Overview') {
+      setCollapsed(false);
+      return;
+    }
+    setCollapsed((prev) => {
+      if (element.scrollTop <= 0) return false;
+      const heroHeight = hero.current?.offsetHeight || 96;
+      const enter = Math.max(36, Math.min(48, Math.round(heroHeight * 0.45)));
+      const leave = Math.max(18, enter - 14);
+      return prev ? element.scrollTop >= leave : element.scrollTop >= enter;
+    });
+  }, []);
   const live = isLive(match);
-  const summary = useMatchSummary(match.id, live, match.status === 'fulltime');
+  const summary = useMatchSummary(match.id, live, match.status === 'fulltime', match.kickoff);
   useLayoutEffect(() => {
     if (restoredSection.current === section || (summary.loading && !summary.data) || !body.current) return;
     if (!summary.data && (memory.scroll[section] ?? 0) > 0) return;
@@ -148,9 +156,8 @@ export function MatchDetails({
     }
     memory.scroll[section] = body.current.scrollTop;
     restoredSection.current = section;
-    syncCollapsed();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [section, summary.loading, summary.data, memory.scroll]);
+    syncCollapsed(section);
+  }, [section, summary.loading, summary.data, memory.scroll, syncCollapsed]);
   useImperativeHandle(ref, () => ({ refresh: summary.refresh }));
   useEffect(() => {
     onBusyChange?.(summary.loading || summary.refreshing);
@@ -179,11 +186,14 @@ export function MatchDetails({
   const showKickoff =
     scheduled ||
     (awaitingScore && (match.status === 'postponed' || match.status === 'cancelled' || match.status === 'unknown'));
-  const score = showKickoff ? timeLabel(match.kickoff) : `${match.homeScore ?? '–'} – ${match.awayScore ?? '–'}`;
+  const score = showKickoff
+    ? timeLabel(match.kickoff, settings.timeFormat)
+    : `${match.homeScore ?? '–'} – ${match.awayScore ?? '–'}`;
   const [clock, meridiem] = timeParts(score);
-  const context = [match.leg, match.aggregate && `Aggregate ${match.aggregate}`].filter(Boolean).join(' · ');
+  const context = [match.leg, aggregateLabel(match.aggregate, 'long')].filter(Boolean).join(' · ');
   const winner = resultWinner(match);
   const shootout = shootoutResult(match);
+  const redCards = redCardSummary(match);
   const playing = ['live', 'halftime', 'fulltime', 'suspended'].includes(match.status) && !isForfeit(match);
   const scorers = playing ? goalScorers(summary.data) : [];
   const groupedScorers = (teamId: string) => {
@@ -191,7 +201,7 @@ export function MatchDetails({
     for (const scorer of scorers.filter((s) => s.teamId === teamId)) {
       const list = map.get(scorer.name) ?? [];
       const min = scorer.minute ? formatMinute(scorer.minute) : '';
-      const tag = `${scorer.penalty ? ' (P)' : ''}${scorer.ownGoal ? ' (OG)' : ''}`;
+      const tag = `${scorer.penalty ? ' (pen)' : ''}${scorer.ownGoal ? ' (OG)' : ''}`;
       list.push(`${min}${tag}`.trim());
       map.set(scorer.name, list);
     }
@@ -200,12 +210,31 @@ export function MatchDetails({
   const homeScorers = groupedScorers(match.home.id);
   const awayScorers = groupedScorers(match.away.id);
   const hasHeroScorers = homeScorers.length > 0 || awayScorers.length > 0;
+  const collapsibleScorers = Math.max(homeScorers.length, awayScorers.length) > MAX_UNCOLLAPSED_SCORERS_PER_SIDE;
+  const visibleHomeScorers =
+    collapsibleScorers && !scorersExpanded ? homeScorers.slice(0, COLLAPSED_SCORERS_PER_SIDE) : homeScorers;
+  const visibleAwayScorers =
+    collapsibleScorers && !scorersExpanded ? awayScorers.slice(0, COLLAPSED_SCORERS_PER_SIDE) : awayScorers;
+  const hiddenHomeScorers = collapsibleScorers ? homeScorers.slice(COLLAPSED_SCORERS_PER_SIDE) : [];
+  const hiddenAwayScorers = collapsibleScorers ? awayScorers.slice(COLLAPSED_SCORERS_PER_SIDE) : [];
+  const hiddenScorers = [...hiddenHomeScorers, ...hiddenAwayScorers];
+  const hiddenScorerSide =
+    hiddenHomeScorers.length > 0 && hiddenAwayScorers.length === 0
+      ? ' is-home'
+      : hiddenAwayScorers.length > 0 && hiddenHomeScorers.length === 0
+        ? ' is-away'
+        : '';
+  const hiddenScorersSummary = hiddenScorers
+    .map(([name, mins]) => `${name} ${mins.filter(Boolean).join(', ')}`.trim())
+    .join(' · ');
+  const showExpandedHero = section === 'Overview';
+  const showMiniScore = !showExpandedHero || collapsed;
   return (
     <>
       <div className="detail-route">
         <div className="detail-route-left">
           <button className="back-link" onClick={back} aria-label="Back to matches" title="Back to matches (Esc)">
-            <ArrowLeft size={16} />
+            <ArrowLeft size={16} aria-hidden="true" />
             Matches
           </button>
           {onReturnToTicker && (
@@ -216,7 +245,7 @@ export function MatchDetails({
               aria-label="Return to ticker"
               title="Return to slim ticker mode"
             >
-              <Minimize2 size={13} />
+              <Minimize2 size={13} aria-hidden="true" />
               Ticker
             </button>
           )}
@@ -224,14 +253,15 @@ export function MatchDetails({
         <h2 className="sr-only" data-view-heading tabIndex={-1}>
           Match details
         </h2>
-        {collapsed ? (
+        {showMiniScore ? (
           <div
             className="mini-score"
-            aria-label={`${match.home.name} ${score} ${match.away.name}, ${shootout?.outcome ?? statusText}`}
+            aria-label={`${match.home.name} ${score} ${match.away.name}, ${shootout?.outcome ?? statusText}${redCards ? `, ${redCards}` : ''}`}
           >
             <span className="mini-side home">
               <Badge team={match.home} fallback={false} />
               <span className="mini-code">{teamCode(match.home)}</span>
+              <RedCardMark match={match} side="home" />
             </span>
             <div className="mini-center">
               <strong className={showKickoff ? 'is-time' : undefined}>
@@ -244,10 +274,15 @@ export function MatchDetails({
                     ? match.scoreStale
                       ? `${resultLabel(match)} · Saved`
                       : resultLabel(match)
-                    : statusText}
+                    : match.status === 'scheduled'
+                      ? match.scoreStale
+                        ? `${relativeDay(match.kickoff)} · Saved`
+                        : relativeDay(match.kickoff)
+                      : statusText}
               </small>
             </div>
             <span className="mini-side away">
+              <RedCardMark match={match} side="away" />
               <span className="mini-code">{teamCode(match.away)}</span>
               <Badge team={match.away} fallback={false} />
             </span>
@@ -269,7 +304,7 @@ export function MatchDetails({
                 disabled={!canPrevious}
                 onClick={onPrevious}
               >
-                <ChevronLeft size={15} />
+                <ChevronLeft size={15} aria-hidden="true" />
               </button>
               <button
                 type="button"
@@ -279,7 +314,7 @@ export function MatchDetails({
                 disabled={!canNext}
                 onClick={onNext}
               >
-                <ChevronRight size={15} />
+                <ChevronRight size={15} aria-hidden="true" />
               </button>
             </div>
           )}
@@ -291,115 +326,125 @@ export function MatchDetails({
         ref={body}
         onScroll={(event) => {
           if (!suppressScrollSave.current) memory.scroll[section] = event.currentTarget.scrollTop;
-          syncCollapsed();
+          syncCollapsed(section);
         }}
       >
-        <div ref={hero} className={'detail-hero' + (live ? ' is-live' : '')}>
-          <div className="versus">
-            <div className={winner === 'away' ? 'is-beaten' : undefined}>
-              <span className="crest-ring">
-                <Badge team={match.home} />
-                <FollowTeam team={match.home} settings={settings} save={save} />
-              </span>
-              <span className="versus-name">
-                <b title={`${match.home.name} · home`}>{match.home.name}</b>
-              </span>
-              <small className="sr-only">Home</small>
-              {scheduled && <TablePill team={match.home} standings={summary.data?.standings} />}
+        {showExpandedHero && (
+          <div ref={hero} className={'detail-hero' + (live ? ' is-live' : '')}>
+            <div className="versus">
+              <div className={winner === 'away' ? 'is-beaten' : undefined}>
+                <span className="crest-ring">
+                  <Badge team={match.home} />
+                  <FollowTeam team={match.home} settings={settings} save={save} />
+                  <RedCardMark match={match} side="home" />
+                </span>
+                <span className="versus-name">
+                  <b title={`${match.home.name} · home`}>{match.home.name}</b>
+                </span>
+                <small className="sr-only">Home</small>
+                {scheduled && <TablePill team={match.home} standings={summary.data?.standings} />}
+              </div>
+              <div className="detail-score">
+                <span className={showKickoff ? 'is-time' : 'is-score'}>
+                  {showKickoff ? (
+                    <>
+                      {clock}
+                      {meridiem && <small>{meridiem}</small>}
+                    </>
+                  ) : (
+                    <ScoreLine home={match.homeScore} away={match.awayScore} />
+                  )}
+                </span>
+                <small className={'detail-status ' + match.status + (match.scoreStale ? ' saved' : '')}>
+                  {match.status === 'live' && !match.scoreStale && <i className="dot" />}
+                  <span>{statusText}</span>
+                </small>
+                {redCards && <span className="sr-only">{redCards}</span>}
+              </div>
+              <div className={winner === 'home' ? 'is-beaten' : undefined}>
+                <span className="crest-ring">
+                  <Badge team={match.away} />
+                  <FollowTeam team={match.away} settings={settings} save={save} />
+                  <RedCardMark match={match} side="away" />
+                </span>
+                <span className="versus-name">
+                  <b title={`${match.away.name} · away`}>{match.away.name}</b>
+                </span>
+                <small className="sr-only">Away</small>
+                {scheduled && <TablePill team={match.away} standings={summary.data?.standings} />}
+              </div>
             </div>
-            <div className="detail-score">
-              <span className={showKickoff ? 'is-time' : 'is-score'}>
-                {showKickoff ? (
-                  <>
-                    {clock}
-                    {meridiem && <small>{meridiem}</small>}
-                  </>
-                ) : (
-                  <ScoreLine home={match.homeScore} away={match.awayScore} />
+            {hasHeroScorers && (
+              <div className="hero-scorers" aria-label="Goalscorers">
+                <ul className="hero-scorers-side home" aria-label={`${match.home.name} goalscorers`}>
+                  {visibleHomeScorers.map(([name, mins]) => (
+                    <li key={name}>
+                      <span className="scorer-name" title={name}>
+                        {scorerLabel(name)}
+                      </span>
+                      {mins.some(Boolean) && <small className="scorer-mins">{mins.filter(Boolean).join(', ')}</small>}
+                    </li>
+                  ))}
+                </ul>
+                <ul className="hero-scorers-side away" aria-label={`${match.away.name} goalscorers`}>
+                  {visibleAwayScorers.map(([name, mins]) => (
+                    <li key={name}>
+                      <span className="scorer-name" title={name}>
+                        {scorerLabel(name)}
+                      </span>
+                      {mins.some(Boolean) && <small className="scorer-mins">{mins.filter(Boolean).join(', ')}</small>}
+                    </li>
+                  ))}
+                </ul>
+                {collapsibleScorers && (
+                  <button
+                    type="button"
+                    className={'hero-scorers-toggle' + hiddenScorerSide}
+                    aria-expanded={scorersExpanded}
+                    title={scorersExpanded ? 'Collapse scorer list' : hiddenScorersSummary}
+                    onClick={() => setExpandedScorersMatchId(scorersExpanded ? null : match.id)}
+                  >
+                    {scorersExpanded
+                      ? 'Fewer scorers'
+                      : `+${hiddenScorers.length} more ${hiddenScorers.length === 1 ? 'scorer' : 'scorers'}`}
+                    <ChevronDown size={11} className="hero-scorers-chevron" aria-hidden="true" />
+                  </button>
                 )}
-              </span>
-              <small className={'detail-status ' + match.status + (match.scoreStale ? ' saved' : '')}>
-                {live && !match.scoreStale && <i className="dot" />}
-                {statusText}
-              </small>
-            </div>
-            <div className={winner === 'home' ? 'is-beaten' : undefined}>
-              <span className="crest-ring">
-                <Badge team={match.away} />
-                <FollowTeam team={match.away} settings={settings} save={save} />
-              </span>
-              <span className="versus-name">
-                <b title={`${match.away.name} · away`}>{match.away.name}</b>
-              </span>
-              <small className="sr-only">Away</small>
-              {scheduled && <TablePill team={match.away} standings={summary.data?.standings} />}
-            </div>
+              </div>
+            )}
+            <p className="detail-date">
+              {scheduled ? (
+                <Countdown kickoff={match.kickoff} />
+              ) : (
+                <time dateTime={match.kickoff}>
+                  {dateLabel(match.kickoff)}
+                  {showKickoff ? '' : ` · ${timeLabel(match.kickoff, settings.timeFormat)}`}
+                </time>
+              )}
+              {context && <> · {context}</>}
+              {shootout && (
+                <>
+                  <br />
+                  <strong>{shootout.outcome}</strong>
+                </>
+              )}
+            </p>
           </div>
-          {hasHeroScorers && (
-            <div className="hero-scorers" aria-label="Goalscorers">
-              <ul className="hero-scorers-side home" aria-label={`${match.home.name} goalscorers`}>
-                {homeScorers.map(([name, mins]) => (
-                  <li key={name}>
-                    <span className="scorer-name" title={name}>
-                      {name}
-                    </span>
-                    {mins.some(Boolean) && <small className="scorer-mins">{mins.filter(Boolean).join(', ')}</small>}
-                  </li>
-                ))}
-              </ul>
-              <ul className="hero-scorers-side away" aria-label={`${match.away.name} goalscorers`}>
-                {awayScorers.map(([name, mins]) => (
-                  <li key={name}>
-                    <span className="scorer-name" title={name}>
-                      {name}
-                    </span>
-                    {mins.some(Boolean) && <small className="scorer-mins">{mins.filter(Boolean).join(', ')}</small>}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          <p className="detail-date">
-            {scheduled ? (
-              <Countdown kickoff={match.kickoff} />
-            ) : (
-              <time dateTime={match.kickoff}>
-                {dateLabel(match.kickoff)}
-                {showKickoff ? '' : ` · ${timeLabel(match.kickoff)}`}
-              </time>
-            )}
-            {context && <> · {context}</>}
-            {shootout && (
-              <>
-                <br />
-                <strong>{shootout.outcome}</strong>
-              </>
-            )}
-          </p>
-        </div>
+        )}
         <MatchCentreView
           key={match.id}
           match={match}
           summary={summary}
           memory={memory}
           temperatureUnit={settings.temperatureUnit ?? 'celsius'}
-          heroShowsScorers={hasHeroScorers}
+          heroShowsScorers={hasHeroScorers && showExpandedHero}
           onSectionChange={(next) => {
             if (next === section) return;
             suppressScrollSave.current = true;
             if (body.current) {
               memory.scroll[section] = body.current.scrollTop;
-              const nextSaved = memory.scroll[next] ?? 0;
-              const heroHeight = heroScrollHeight();
-              if (nextSaved === 0 && collapsed && heroHeight > 1) {
-                memory.scroll[next] = heroHeight;
-              } else if (
-                memory.scroll[next] === undefined &&
-                next === 'Lineups' &&
-                (summary.data?.players.length ?? 0) > 0 &&
-                window.innerHeight <= 540
-              ) {
-                memory.scroll[next] = heroHeight;
+              if (memory.scroll[next] === undefined) {
+                memory.scroll[next] = 0;
               }
             }
             setSection(next);

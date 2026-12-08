@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { competitionStatus, failureDetail, resultsFailureDetail, resultsStatus, updateStatus } from './freshness';
+import {
+  competitionStatus,
+  failureDetail,
+  liveScoreStatus,
+  resultsFailureDetail,
+  resultsStatus,
+  updateStatus,
+} from './freshness';
 import { mockSnapshot } from './test-fixtures/fixtures';
 
 describe('independent source freshness', () => {
@@ -181,4 +188,54 @@ it('requires every selected league to have a valid source timestamp', () => {
       'both',
     ).updatedAt,
   ).toBe('2026-11-14T09:00:00Z');
+});
+
+describe('live score freshness', () => {
+  const now = Date.parse('2026-12-06T16:25:00Z');
+  const live = (id: string, league: 'laLiga' | 'ligue1', scoreUpdatedAt: string) => ({
+    ...mockSnapshot.matches[0],
+    id,
+    league,
+    status: 'live' as const,
+    scoreStale: false,
+    scoreUpdatedAt,
+  });
+  const spain = live('spain', 'laLiga', '2026-12-06T16:24:23Z');
+  const france = live('france', 'ligue1', '2026-12-06T16:24:24Z');
+  const idle = '2026-12-06T16:15:18Z';
+  const snapshot = {
+    ...mockSnapshot,
+    matches: [spain, france],
+    leagueStatus: {
+      'eng.1': { updatedAt: idle, fixtureUpdatedAt: idle },
+      'uefa.champions': { updatedAt: idle, fixtureUpdatedAt: idle },
+      'esp.1': { updatedAt: spain.scoreUpdatedAt, fixtureUpdatedAt: idle },
+      'ger.1': { updatedAt: idle, fixtureUpdatedAt: idle },
+      'ita.1': { updatedAt: idle, fixtureUpdatedAt: idle },
+      'fra.1': { updatedAt: france.scoreUpdatedAt, fixtureUpdatedAt: idle },
+    },
+  };
+  const status = (state = snapshot) => updateStatus(state, 'all', now, false, liveScoreStatus(state, state.matches));
+
+  it('ignores leagues without a live match', () => {
+    expect(competitionStatus(snapshot, 'all').updatedAt).toBe(idle);
+    expect(status()).toEqual({ label: 'Live scores updated', timestamp: spain.scoreUpdatedAt });
+  });
+  it('reports the oldest live score on screen', () => {
+    const lagging = '2026-12-06T16:20:00Z';
+    expect(status({ ...snapshot, matches: [spain, { ...france, scoreUpdatedAt: lagging }] }).timestamp).toBe(lagging);
+  });
+  it('calls scores saved only when a league in play failed', () => {
+    const failing = (slug: 'esp.1' | 'ita.1') => ({
+      ...snapshot,
+      leagueStatus: { ...snapshot.leagueStatus, [slug]: { updatedAt: idle, scoreError: 'HTTP 500' } },
+    });
+    expect(status(failing('ita.1')).label).toBe('Live scores updated');
+    expect(status(failing('esp.1')).label).toBe('Live scores saved');
+    expect(status({ ...snapshot, matches: [{ ...spain, scoreStale: true }] }).label).toBe('Live scores saved');
+  });
+  it('falls back to the general status when no live match is shown', () => {
+    expect(liveScoreStatus(snapshot, [])).toBeNull();
+    expect(updateStatus(snapshot, 'all', now).label).toBe('Updated');
+  });
 });

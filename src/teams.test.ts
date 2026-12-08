@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { championsLeagueClubs, clubs, competitionLogoCandidates, crestCandidates } from './teams';
+import {
+  allBundledClubs,
+  championsLeagueClubs,
+  clubMatchesSearch,
+  clubs,
+  competitionLogoCandidates,
+  crestCandidates,
+  tableTeamName,
+} from './teams';
 
 const combiner = (path: string) => `https://a.espncdn.com/combiner/i?img=${path}&w=96&h=96`;
 const canonical = (id: string) => `https://a.espncdn.com/i/teamlogos/soccer/500/${id}.png`;
@@ -90,15 +98,20 @@ describe('club crests', () => {
   });
 });
 describe('competition badges', () => {
-  it('uses ESPN league logo ids for both competitions', () => {
-    expect(competitionLogoCandidates('premierLeague', 'light')).toEqual([
-      combiner('/i/leaguelogos/soccer/500/23.png'),
-      combiner('/i/leaguelogos/soccer/500-dark/23.png'),
-    ]);
-    expect(competitionLogoCandidates('championsLeague', 'light')).toEqual([
-      combiner('/i/leaguelogos/soccer/500/2.png'),
-      combiner('/i/leaguelogos/soccer/500-dark/2.png'),
-    ]);
+  it('uses ESPN league logo ids for every supported competition', () => {
+    for (const [league, id] of [
+      ['premierLeague', '23'],
+      ['championsLeague', '2'],
+      ['laLiga', '15'],
+      ['bundesliga', '10'],
+      ['serieA', '12'],
+      ['ligue1', '9'],
+    ] as const) {
+      expect(competitionLogoCandidates(league, 'light')).toEqual([
+        combiner(`/i/leaguelogos/soccer/500/${id}.png`),
+        combiner(`/i/leaguelogos/soccer/500-dark/${id}.png`),
+      ]);
+    }
   });
   it('prefers the dark badge variant in the dark theme and keeps a light fallback', () => {
     expect(competitionLogoCandidates('premierLeague', 'dark')).toEqual([
@@ -106,4 +119,19 @@ describe('competition badges', () => {
       combiner('/i/leaguelogos/soccer/500/23.png'),
     ]);
   });
+});
+
+it('never shows one club under the name of another', () => {
+  const club = (id: string, name: string) => ({ id, name, short: '' });
+  expect(tableTeamName(club('133', 'Schalke 04'))).toBe('Schalke 04');
+  expect(tableTeamName(club('2502', 'Nice'))).toBe('Nice');
+  expect(tableTeamName(club('263', 'Aberdeen'))).toBe('Aberdeen');
+  expect(clubMatchesSearch(club('133', 'Schalke 04'), 'bayern')).toBe(false);
+});
+
+it('offers every club of every domestic league before any match has loaded', () => {
+  for (const name of ['Sevilla', 'Fiorentina', 'Nice', 'Schalke 04', 'Coventry City'])
+    expect(allBundledClubs.filter((club) => club.name === name)).toHaveLength(1);
+  const codes = allBundledClubs.map((club) => club.short);
+  expect(new Set(codes).size).toBe(codes.length);
 });

@@ -117,7 +117,7 @@ async function selectAway(page: Page) {
     .locator('.lineup-tabs')
     .getByRole('tab', { name: new RegExp(match.away.name) })
     .click();
-  await expect(page.getByRole('group', { name: `${match.away.name} starting XI at kickoff` })).toBeVisible();
+  await expect(page.getByRole('group', { name: `${match.away.name} starting XI at kick-off` })).toBeVisible();
 }
 
 async function capture(page: Page, name: string) {
@@ -146,10 +146,30 @@ async function layoutProblems(page: Page) {
       const shirt = player.querySelector('.pitch-shirt');
       if (!shirt) return;
       const shirtBox = box(shirt);
-      player.querySelectorAll('.pitch-shirt-wrap .pitch-badge').forEach((badge, badgeIndex) => {
-        const area = overlap(shirtBox, box(badge));
-        if (area > 0.5) problems.push(`player ${playerIndex} badge ${badgeIndex} overlaps shirt by ${area}`);
+      const insetX = (shirtBox.right - shirtBox.left) * 0.22;
+      const insetY = (shirtBox.bottom - shirtBox.top) * 0.22;
+      const numberCore: Box = {
+        left: shirtBox.left + insetX,
+        right: shirtBox.right - insetX,
+        top: shirtBox.top + insetY,
+        bottom: shirtBox.bottom - insetY,
+      };
+      const badges = [...player.querySelectorAll('.pitch-shirt-wrap .pitch-badge')].map((badge) => box(badge));
+      badges.forEach((badgeBox, badgeIndex) => {
+        const area = overlap(numberCore, badgeBox);
+        if (area > 0.5) problems.push(`player ${playerIndex} badge ${badgeIndex} obscures jersey number by ${area}`);
       });
+      for (let a = 0; a < badges.length; a++)
+        for (let b = a + 1; b < badges.length; b++)
+          if (overlap(badges[a], badges[b]) > 0.5) problems.push(`player ${playerIndex} badges ${a} and ${b} overlap`);
+      const nameEl = player.querySelector('.pitch-name');
+      if (nameEl) {
+        const nameBox = box(nameEl);
+        badges.forEach((badgeBox, badgeIndex) => {
+          if (overlap(nameBox, badgeBox) > 0.5)
+            problems.push(`player ${playerIndex} badge ${badgeIndex} overlaps player name`);
+        });
+      }
     });
     document.querySelectorAll('.pitch-name-row').forEach((row, index) => {
       if (row.scrollWidth > row.clientWidth + 1) problems.push(`name row ${index} overflows horizontally`);
@@ -227,7 +247,8 @@ test('lineup pitch annotations, proportions, roster and bench remain compact and
   await expect(page.locator('.lineup-legend')).toContainText('Assist');
   await expect(page.locator('.lineup-legend')).toContainText('Card');
   await expect(page.locator('.lineup-legend')).toContainText('Subbed off');
-  await expect(page.locator('.lineup-legend')).toContainText('GK');
+  await expect(page.locator('.lineup-legend')).not.toContainText('GK');
+  await expect(page.locator('.lineup-legend')).not.toContainText('Own goal');
   await expect(page.getByText('Starting XI details')).toBeVisible();
   const homeLegend = await page.locator('.lineup-legend').textContent();
   const homePitch = await pitchGeometry(page);
@@ -238,7 +259,9 @@ test('lineup pitch annotations, proportions, roster and bench remain compact and
     .evaluate((element) => getComputedStyle(element).fontWeight);
   expect(Number(weight)).toBeLessThanOrEqual(550);
   const firstBenchRow = await page.locator('.bench-list li').first().boundingBox();
-  expect(firstBenchRow?.y ?? 9999).toBeLessThan(756);
+  const header = await page.locator('.detail-route').boundingBox();
+  const lineupsTop = (header?.y ?? 0) + (header?.height ?? 0);
+  expect((firstBenchRow?.y ?? 9999) - lineupsTop).toBeLessThan(560);
 
   await page.getByRole('button', { name: new RegExp(longHomeName) }).click();
   const inspection = page.locator('.pitch-inspection');
@@ -289,7 +312,7 @@ test('lineup pitch annotations, proportions, roster and bench remain compact and
     .locator('.lineup-tabs')
     .getByRole('tab', { name: new RegExp(match.home.name) })
     .click();
-  await expect(page.getByRole('group', { name: `${match.home.name} starting XI at kickoff` })).toBeVisible();
+  await expect(page.getByRole('group', { name: `${match.home.name} starting XI at kick-off` })).toBeVisible();
   expect(await pitchRowCounts(page)).toEqual([1, 3, 2, 4, 1]);
   const shirtAt600 = await page
     .locator('.pitch-shirt')
@@ -304,11 +327,19 @@ test('lineup pitch annotations, proportions, roster and bench remain compact and
   await expect(unusedRow).toBeVisible();
   await expect(page.locator('.bench-list li').filter({ hasText: 'Mats Wieffer' }).first()).toContainText("60'");
   await page.setViewportSize({ width: 320, height: 700 });
-  const headingLines = await page.locator('.lineup-heading h3').evaluate((heading) => {
-    const text = document.createRange();
-    text.selectNodeContents(heading);
-    return text.getClientRects().length;
-  });
+  const tabNameLines = await page
+    .locator('.lineup-tabs .lineup-team-name')
+    .first()
+    .evaluate((el) => el.getBoundingClientRect().height <= parseFloat(getComputedStyle(el).lineHeight) + 2);
+  expect(tabNameLines).toBe(true);
+  const headingLines = await page
+    .locator('.lineup-section-title')
+    .first()
+    .evaluate((heading) => {
+      const text = document.createRange();
+      text.selectNodeContents(heading);
+      return new Set([...text.getClientRects()].map((rect) => Math.round(rect.top))).size;
+    });
   expect(headingLines).toBe(1);
   await expect(page.getByRole('button', { name: 'About this lineup' })).toBeVisible();
   await capture(page, 'home-320x700.png');

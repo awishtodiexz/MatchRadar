@@ -53,7 +53,9 @@ test.beforeEach(async ({ page }) => {
   await page.route('https://**/*', (route) => route.abort());
 });
 
-test('groups identical kickoffs once and fits two groups of four at the target size', async ({ page }, info) => {
+test('renders inline kickoff times and countdowns across two four-match groups at the target size', async ({
+  page,
+}, info) => {
   await page.setViewportSize({ width: 392, height: 756 });
   await installBridge(page, { snapshot: snapshotFor(eightFixtures) });
   await page.goto('/');
@@ -61,26 +63,24 @@ test('groups identical kickoffs once and fits two groups of four at the target s
   await expect(cards).toHaveCount(8);
   await expect(page.getByRole('button', { name: 'Upcoming' }).locator('.tab-count')).toHaveText('8');
   await expect(page.locator('.group-title')).not.toContainText(/\d+ match/);
-  await expect(page.getByRole('group', { name: 'Kick-off 9:30 PM, 4 matches' })).toBeVisible();
-  await expect(page.getByRole('group', { name: 'Kick-off 10:15 PM, 4 matches' })).toBeVisible();
-  const clusteredLayout = await page
-    .locator('.match-card.no-clock')
+  await expect(page.locator('.kickoff-head')).toHaveCount(0);
+  await expect(page.locator('.kickoff-cluster')).toHaveCount(0);
+  const inlineLayout = await page
+    .locator('.match-card[data-status="scheduled"]')
     .first()
     .evaluate((card) => {
       const open = card.querySelector<HTMLElement>('.match-open');
       const teams = card.querySelector<HTMLElement>('.teams');
-      if (!open || !teams) throw new Error('clustered card is missing its open button or teams');
-      const columns = getComputedStyle(open).gridTemplateColumns;
+      const clock = card.querySelector<HTMLElement>('.fixture-time');
+      if (!open || !teams || !clock) throw new Error('scheduled card is missing open, teams, or clock');
       return {
-        columns,
-        columnCount: columns.split(' ').filter(Boolean).length,
-        internalClocks: open.querySelectorAll('.fixture-time').length,
         teamsOffset: teams.getBoundingClientRect().left - open.getBoundingClientRect().left,
+        clockLeft: clock.getBoundingClientRect().left,
+        teamsRight: teams.getBoundingClientRect().right,
       };
     });
-  expect(clusteredLayout.columnCount, `computed grid columns: ${clusteredLayout.columns}`).toBe(1);
-  expect(clusteredLayout.internalClocks).toBe(0);
-  expect(clusteredLayout.teamsOffset).toBeLessThanOrEqual(16);
+  expect(inlineLayout.teamsOffset).toBeLessThanOrEqual(16);
+  expect(inlineLayout.clockLeft).toBeGreaterThanOrEqual(inlineLayout.teamsRight);
 
   const readMetrics = async () => {
     const rows = await cards.evaluateAll((elements) =>
@@ -105,9 +105,7 @@ test('groups identical kickoffs once and fits two groups of four at the target s
         clientWidth: element.clientWidth,
       };
     });
-    const fixtureTimeText = (
-      await page.locator('.match-list .kickoff-head, .match-list .fixture-time').allInnerTexts()
-    ).join('\n');
+    const fixtureTimeText = (await page.locator('.match-list .fixture-time').allInnerTexts()).join('\n');
     return { rows, list, fixtureTimeText };
   };
 
@@ -116,23 +114,23 @@ test('groups identical kickoffs once and fits two groups of four at the target s
   await writeFile(info.outputPath('matches-list-392x756-metrics.json'), JSON.stringify(small, null, 2));
 
   expect(small.rows.map((row) => row.id)).toEqual([
-    'w2-city-leeds',
-    'w2-liverpool-sunderland',
-    'w2-hull-forest',
     'w2-chelsea-palace',
-    'w2-brentford-arsenal',
+    'w2-hull-forest',
+    'w2-liverpool-sunderland',
+    'w2-city-leeds',
     'w2-villa-everton',
-    'w2-newcastle-united',
     'w2-bournemouth-brighton',
+    'w2-brentford-arsenal',
+    'w2-newcastle-united',
   ]);
   for (const row of small.rows) {
     expect(row.height, `${row.id} row height`).toBeGreaterThanOrEqual(52);
     expect(row.height, `${row.id} row height`).toBeLessThanOrEqual(56);
   }
-  expect(occurrences(small.fixtureTimeText, /9:30/gi)).toBe(1);
-  expect(occurrences(small.fixtureTimeText, /10:15/gi)).toBe(1);
-  expect(occurrences(small.fixtureTimeText, /in 12h/g)).toBe(1);
-  expect(occurrences(small.fixtureTimeText, /in 13h/g)).toBe(1);
+  expect(occurrences(small.fixtureTimeText, /9:30/gi)).toBe(4);
+  expect(occurrences(small.fixtureTimeText, /10:15/gi)).toBe(4);
+  expect(occurrences(small.fixtureTimeText, /in 12h/g)).toBe(4);
+  expect(occurrences(small.fixtureTimeText, /in 13h/g)).toBe(4);
   expect(small.list.scrollHeight).toBeLessThanOrEqual(small.list.clientHeight + 1);
   expect(small.rows.at(-1)?.bottom ?? 0).toBeLessThanOrEqual(small.list.bottom + 1);
   expect(small.list.scrollWidth).toBeLessThanOrEqual(small.list.clientWidth + 1);
@@ -221,23 +219,18 @@ test('keeps counts, filters, live/result rows and enabled states distinct', asyn
   await expect(page.locator('.match-card')).toHaveCount(1);
   await expect(page.locator('.match-card .fav')).toHaveCount(1);
 
-  const alertColor = (name: RegExp) =>
-    page.getByRole('button', { name }).evaluate((element) => getComputedStyle(element).color);
-  const enabledAlert = await alertColor(/Match alerts: Brentford versus Arsenal/);
+  const alertIcon = (name: RegExp) => page.getByRole('button', { name }).locator('.card-alert-state');
+  await expect(alertIcon(/More actions: Brentford versus Arsenal/)).toBeVisible();
   await following.click();
-  const inactiveAlert = await alertColor(/Match alerts: Manchester City versus Leeds United/);
-  expect(enabledAlert).not.toBe(inactiveAlert);
+  await expect(page.getByRole('button', { name: /More actions: Manchester City versus Leeds United/ })).toBeVisible();
+  await expect(alertIcon(/More actions: Manchester City versus Leeds United/)).toHaveCount(0);
   await writeFile(
     info.outputPath('filters-and-states-metrics.json'),
-    JSON.stringify(
-      { mixedHeights, following: { inactive, enabled }, alerts: { inactiveAlert, enabledAlert } },
-      null,
-      2,
-    ),
+    JSON.stringify({ mixedHeights, following: { inactive, enabled } }, null, 2),
   );
 });
 
-test('day sections meet without a strip, the list has no bottom fade and the shared time heads its group', async ({
+test('day sections meet without a strip, the list has no bottom fade and rows keep aligned badges', async ({
   page,
 }) => {
   const result = (id: string, home: string, away: string, kickoff: string): Match => ({
@@ -260,6 +253,7 @@ test('day sections meet without a strip, the list has no bottom fade and the sha
   });
   await page.goto('/');
   await expect(page.locator('.match-card')).toHaveCount(10);
+  await expect(page.locator('.kickoff-head')).toHaveCount(0);
   const layout = await page.locator('.match-list').evaluate((list) => {
     const sections = [...list.querySelectorAll<HTMLElement>(':scope > section')];
     const seams = sections.slice(1).map((section) => {
@@ -270,18 +264,11 @@ test('day sections meet without a strip, the list has no bottom fade and the sha
       const rows = section.querySelectorAll<HTMLElement>('.match-row');
       return getComputedStyle(rows[rows.length - 1]).borderBottomWidth;
     });
-    const head = list.querySelector<HTMLElement>('.kickoff-head')!.getBoundingClientRect();
-    const firstRow = list.querySelector<HTMLElement>('.kickoff-cluster .match-row')!.getBoundingClientRect();
-    const crest = list.querySelector<HTMLElement>('.kickoff-cluster .match-row .badge')!.getBoundingClientRect();
+    const crest = list.querySelector<HTMLElement>('.match-row .badge')!.getBoundingClientRect();
     return {
       fade: getComputedStyle(list, '::after').content,
       seams,
       lastRowBorders,
-      headBottom: head.bottom,
-      headLeft: head.left,
-      headWidth: head.width,
-      firstRowTop: firstRow.top,
-      firstRowWidth: firstRow.width,
       crestLeft: crest.left,
       listLeft: list.getBoundingClientRect().left,
     };
@@ -290,8 +277,6 @@ test('day sections meet without a strip, the list has no bottom fade and the sha
   expect(layout.seams.length).toBeGreaterThan(0);
   for (const seam of layout.seams) expect(Math.abs(seam)).toBeLessThanOrEqual(0.5);
   for (const border of layout.lastRowBorders) expect(border).toBe('0px');
-  expect(layout.headBottom).toBeLessThanOrEqual(layout.firstRowTop + 0.5);
-  expect(Math.abs(layout.headWidth - layout.firstRowWidth)).toBeLessThanOrEqual(0.5);
   expect(layout.crestLeft - layout.listLeft).toBeLessThanOrEqual(20);
 });
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { competitionLeagues, competitionSlug } from './freshness';
+import { competitionViewKey } from './leagues';
 import { isAppVisible, subscribeVisibility } from './windowVisibility';
 import type { CompetitionView, LeagueResults, Match } from './types';
 
@@ -21,7 +22,8 @@ export function useRecentResults(enabled: boolean, view: CompetitionView = 'prem
   // Which competition the retained data belongs to. Switching competition must
   // show a pending state, not a stale "No recent results" empty state, until the
   // new league's request settles.
-  const [requestedView, setRequestedView] = useState<CompetitionView | null>(null);
+  const viewKey = competitionViewKey(view);
+  const [requestedView, setRequestedView] = useState<string | null>(null);
   const attemptedRef = useRef(false);
   const forceNext = useRef(false);
   useEffect(() => {
@@ -47,7 +49,7 @@ export function useRecentResults(enabled: boolean, view: CompetitionView = 'prem
           if (!Array.isArray(result?.matches)) throw new Error('Invalid recent results response');
           if (!disposed) {
             setData(result);
-            setRequestedView(view);
+            setRequestedView(viewKey);
           }
         })
         .catch(() => {
@@ -60,7 +62,7 @@ export function useRecentResults(enabled: boolean, view: CompetitionView = 'prem
               for (const league of leagues) statuses[league] = { ...statuses[league], error };
               return { ...old, error, leagues: statuses };
             });
-            setRequestedView(view);
+            setRequestedView(viewKey);
           }
         })
         .finally(() => {
@@ -97,8 +99,10 @@ export function useRecentResults(enabled: boolean, view: CompetitionView = 'prem
       stopPolling();
       unsubscribe?.();
     };
-  }, [enabled, revision, view]);
-  const pendingView = requestedView !== null && requestedView !== view;
+    // `viewKey` is the canonical key for `view`, preventing array-identity re-fetches.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enabled, revision, viewKey]);
+  const pendingView = requestedView !== null && requestedView !== viewKey;
   return {
     data: enabled ? data : empty,
     loading: enabled && (loading || !attempted || pendingView),

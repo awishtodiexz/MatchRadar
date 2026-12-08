@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import App from './App';
 import { mockSnapshotWithUcl, uclMatch } from './test-fixtures/fixtures';
 import { competitionStatus, resultsStatus } from './freshness';
@@ -17,10 +17,24 @@ async function load(snapshot: Snapshot) {
   await useApp.getState().load();
 }
 const compTrigger = () => screen.getByRole('button', { name: /^Competition:/ });
-const selectCompetition = (name: 'Premier League' | 'Champions League' | 'Both competitions') => {
+const setCompetitions = (target: string[]) => {
   fireEvent.click(compTrigger());
-  fireEvent.click(screen.getByRole('option', { name: new RegExp(`^${name}`) }));
+  const options = screen.getAllByRole('option');
+  const wanted = new Set(target);
+  // First select any wanted option that isn't selected yet (avoids hitting the 1-left guard)
+  for (const opt of options) {
+    const label = opt.getAttribute('aria-label') ?? '';
+    if (wanted.has(label) && opt.getAttribute('aria-selected') !== 'true') fireEvent.click(opt);
+  }
+  // Then uncheck any currently selected league that isn't wanted
+  for (const opt of options) {
+    const label = opt.getAttribute('aria-label') ?? '';
+    if (label === 'All competitions') continue;
+    if (!wanted.has(label) && opt.getAttribute('aria-selected') === 'true') fireEvent.click(opt);
+  }
+  fireEvent.mouseDown(document.body);
 };
+const selectCompetition = (name: 'Premier League' | 'Champions League') => setCompetitions([name]);
 
 beforeEach(async () => {
   await load(structuredClone(mockSnapshotWithUcl));
@@ -67,16 +81,25 @@ describe('competition selector', () => {
     render(<App />);
     selectCompetition('Champions League');
     fireEvent.click(screen.getByRole('button', { name: 'Live' }));
-    expect(screen.getByText(/No Champions League matches are live right now/)).toBeTruthy();
-    expect(screen.getByText('Updated')).toBeTruthy();
+    expect(screen.getByText('No live matches')).toBeTruthy();
+    expect(screen.getByText('Scores updated')).toBeTruthy();
   });
 
-  it('shows both competitions chronologically under competition group headings', async () => {
+  it('tags each fixture with its competition, or groups under headings when asked to', async () => {
     render(<App />);
-    selectCompetition('Both competitions');
-    await waitFor(() => expect(compTrigger().textContent).toContain('Both competitions'));
+    setCompetitions(['Premier League', 'Champions League']);
+    await waitFor(() => expect(compTrigger().textContent).toContain('2 leagues'));
     expect(screen.getByRole('button', { name: /Match details:.*Real Madrid.*Bayern Munich/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: /Match details:.*Arsenal.*Chelsea/ })).toBeTruthy();
+    const tag = (name: RegExp) =>
+      screen.getByRole('button', { name }).closest('article')?.querySelector('.competition-tag')?.textContent;
+    expect(document.querySelectorAll('.competition-group-title')).toHaveLength(0);
+    expect(tag(/Match details:.*Real Madrid.*Bayern Munich/)).toBe('Champions League');
+    expect(tag(/Match details:.*Arsenal.*Chelsea/)).toBe('Premier League');
+    await act(async () => {
+      await useApp.getState().save({ fixtureGrouping: 'competition' });
+    });
+    expect(document.querySelectorAll('.competition-tag')).toHaveLength(0);
     expect(document.querySelectorAll('.competition-group-title').length).toBeGreaterThan(0);
     const cards = [...document.querySelectorAll<HTMLElement>('[data-match-id]')].map((card) => card.dataset.matchId);
     expect(cards).toContain(uclMatch.id);
@@ -91,16 +114,16 @@ describe('competition selector', () => {
     render(<App />);
     const trigger = compTrigger();
     fireEvent.keyDown(trigger, { key: 'ArrowDown' });
-    const plOption = screen.getByRole('option', { name: /Premier League/ });
+    const plOption = screen.getByRole('option', { name: 'Premier League' });
     fireEvent.keyDown(plOption, { key: 'ArrowDown' });
-    const uclOption = screen.getByRole('option', { name: /Champions League/ });
+    const uclOption = screen.getByRole('option', { name: 'Champions League' });
     expect(document.activeElement).toBe(uclOption);
     fireEvent.click(uclOption);
-    await waitFor(() => expect(compTrigger().textContent).toContain('Champions League'));
+    await waitFor(() => expect(compTrigger().textContent).toContain('2 leagues'));
     expect(screen.getByRole('navigation', { name: 'Fixture views' })).toBeTruthy();
   });
 
-  it('counts live matches only for the selected competition', async () => {
+  it('counts live matches only for the selected competitions', async () => {
     const snapshot = structuredClone(mockSnapshotWithUcl);
     snapshot.matches = snapshot.matches.map((match) =>
       match.id === 'demo-1'
@@ -116,7 +139,7 @@ describe('competition selector', () => {
     expect(screen.getByRole('button', { name: 'Live' }).textContent).toContain('2');
     selectCompetition('Champions League');
     await waitFor(() => expect(screen.getByRole('button', { name: 'Live' }).textContent).toContain('1'));
-    selectCompetition('Both competitions');
+    setCompetitions(['Premier League', 'Champions League']);
     await waitFor(() => expect(screen.getByRole('button', { name: 'Live' }).textContent).toContain('3'));
   });
 

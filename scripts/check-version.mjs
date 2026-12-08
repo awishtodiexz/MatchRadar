@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (path) => readFileSync(join(root, path), 'utf8');
 const pkg = JSON.parse(read('package.json'));
+const pkgLock = JSON.parse(read('package-lock.json'));
 const cargo = read('src-tauri/Cargo.toml');
 const cargoVersion = cargo.match(/^version\s*=\s*"([^"]+)"/m)?.[1];
 const cargoLock = read('src-tauri/Cargo.lock');
@@ -15,6 +16,8 @@ const tauri = JSON.parse(read('src-tauri/tauri.conf.json'));
 
 const versions = [
   ['package.json', pkg.version],
+  ['package-lock.json', pkgLock.version],
+  ['package-lock.json (packages[""])', pkgLock.packages?.['']?.version],
   ['src-tauri/Cargo.toml', cargoVersion],
   ['src-tauri/Cargo.lock', lockVersion],
   ['src-tauri/tauri.conf.json', tauri.version],

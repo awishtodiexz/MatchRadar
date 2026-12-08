@@ -1,16 +1,18 @@
-import { useCallback, useId, useLayoutEffect, useState } from 'react';
-import ArrowDown from 'lucide-react/icons/arrow-down';
-import ArrowUp from 'lucide-react/icons/arrow-up';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import ArrowDownWideNarrow from 'lucide-react/icons/arrow-down-wide-narrow';
+import ArrowUpNarrowWide from 'lucide-react/icons/arrow-up-narrow-wide';
+import Check from 'lucide-react/icons/check';
+import ChevronDown from 'lucide-react/icons/chevron-down';
+import Clock from 'lucide-react/icons/clock';
 import RefreshCw from 'lucide-react/icons/refresh-cw';
 import type { Match, TemperatureUnit } from '../types';
-import { dateLabel, relativeAge, timeLabel } from '../presentation';
+import { dateLabel, relativeAge, timeLabel, unannouncedLineupNote } from '../presentation';
 import type { useMatchSummary } from '../useMatchSummary';
 import { MatchStats } from './MatchStats';
 import { MatchLineups } from './MatchLineups';
-import { MatchPreview } from './MatchPreview';
 import { dedupeMatchEndEvents, groupSameIncidentEvents, MatchEvents } from './MatchEvents';
 import { MatchOverview } from './MatchOverview';
-import { isCard, isGoal, isSubstitution, isVarReview, keyEvent } from './matchEventKinds';
+import { isCard, isGoal, isMatchMilestone, isSubstitution, isVarReview, keyEvent } from './matchEventKinds';
 import { createMatchMemory, MATCH_SECTIONS } from '../matchMemory';
 import type { CommentaryType, MatchMemory, MatchSection } from '../matchMemory';
 import { wheelScrollX } from '../wheelScrollX';
@@ -35,10 +37,14 @@ const andList = (items: string[]) =>
  * keyboard or screen reader user. This spells out in visible text which sections wait
  * for kick-off; unannounced lineups keep their own timing note inside Overview.
  */
-function preKickoffNote(missing: MatchSection[]): string | null {
+function preKickoffNote(missing: MatchSection[], kickoff: string): string | null {
+  const parts: string[] = [];
+  if (missing.includes('Lineups')) parts.push(unannouncedLineupNote(kickoff));
   const atKickoff = missing.filter((name): name is 'Stats' | 'Commentary' => name === 'Stats' || name === 'Commentary');
-  if (!atKickoff.length) return null;
-  return `Not available before kick-off: ${andList(atKickoff.map((name) => LOCKED_SECTION_NAMES[name]))}.`;
+  if (atKickoff.length) {
+    parts.push(`Not available before kick-off: ${andList(atKickoff.map((name) => LOCKED_SECTION_NAMES[name]))}.`);
+  }
+  return parts.length ? parts.join(' ') : null;
 }
 
 const COMMENTARY_CHIPS: ReadonlyArray<{
@@ -47,7 +53,7 @@ const COMMENTARY_CHIPS: ReadonlyArray<{
   includes: (kind: CommentaryEvent['kind']) => boolean;
 }> = [
   { value: 'all', label: 'All', includes: () => true },
-  { value: 'key', label: 'Key moments', includes: keyEvent },
+  { value: 'key', label: 'Key moments', includes: (kind) => keyEvent(kind) || isMatchMilestone(kind) },
   { value: 'goals', label: 'Goals', includes: isGoal },
   { value: 'cards', label: 'Cards', includes: isCard },
   { value: 'substitutions', label: 'Substitutions', includes: isSubstitution },
@@ -73,6 +79,9 @@ export function MatchCentreView({
   const { loading, error, retry } = summary;
   const data = summary.data;
   const [view, setView] = useState(() => memory?.view ?? createMatchMemory().view);
+  const [filterMenuOpen, setFilterMenuOpen] = useState(false);
+  const filterMenuRef = useRef<HTMLDivElement>(null);
+  const tabsRef = useRef<HTMLDivElement | null>(null);
   const [newestFirst, setNewestFirst] = useState(() => {
     try {
       return window.localStorage.getItem(SORT_KEY) !== 'oldest';
@@ -92,6 +101,24 @@ export function MatchCentreView({
   useLayoutEffect(() => {
     if (memory) memory.view = view;
   }, [memory, view]);
+  useEffect(() => {
+    if (!filterMenuOpen) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!filterMenuRef.current?.contains(event.target as Node)) setFilterMenuOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setFilterMenuOpen(false);
+        event.stopPropagation();
+      }
+    };
+    document.addEventListener('pointerdown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [filterMenuOpen]);
   const { section: tab, lineupTeamId, inspectedPlayer, statisticGroup } = view;
   const tabs = MATCH_SECTIONS;
   const sectionId = useId();
@@ -124,22 +151,27 @@ export function MatchCentreView({
         ]
       : visibleEvents;
   const filtered = eventType !== 'all';
+  const availableChips = chips.filter((chip) => chip.events.length > 0);
+  const primaryChips = availableChips.filter((chip) => chip.value === 'all' || chip.value === 'key');
+  const overflowChips = availableChips.filter((chip) => chip.value !== 'all' && chip.value !== 'key');
+  const activeOverflowChip = overflowChips.find((chip) => chip.value === eventType) ?? null;
   const sectionAvailable = useCallback(
     (name: MatchSection) =>
       name === 'Overview' ||
       (name === 'Stats'
-        ? (data?.statistics.length ?? 0) > 0
+        ? match.status !== 'scheduled' && (data?.statistics.length ?? 0) > 0
         : name === 'Lineups'
           ? (data?.players.length ?? 0) > 0
-          : (data?.events.length ?? 0) > 0),
-    [data?.statistics.length, data?.players.length, data?.events.length],
+          : match.status !== 'scheduled' && (data?.events.length ?? 0) > 0),
+    [match.status, data?.statistics.length, data?.players.length, data?.events.length],
   );
   const upcomingSection = useCallback(
     (name: MatchSection) => match.status === 'scheduled' && !sectionAvailable(name),
     [match.status, sectionAvailable],
   );
   const enabledTabs = tabs.filter((name) => !upcomingSection(name));
-  const lockedNote = preKickoffNote(tabs.filter((name) => upcomingSection(name)));
+  const missingSections = tabs.filter((name) => upcomingSection(name));
+  const lockedNote = preKickoffNote(missingSections, match.kickoff);
   const lockedNoteId = sectionId + '-prekickoff';
   const select = (name: MatchSection) => {
     setView((current) => ({ ...current, section: name }));
@@ -155,9 +187,17 @@ export function MatchCentreView({
     setView((current) => ({ ...current, section: 'Overview' }));
     onSectionChange?.('Overview');
   }, [tab, onSectionChange, upcomingSection]);
+  useEffect(() => {
+    const active = tabsRef.current?.querySelector<HTMLElement>('[aria-selected="true"]');
+    active?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
+  }, [tab, lockedNote]);
   return (
     <section className="match-centre" aria-label="Match centre" aria-busy={loading}>
       <div
+        ref={(node) => {
+          tabsRef.current = node;
+          return wheelScrollX(node);
+        }}
         className="centre-tabs scoped-tabs"
         role="tablist"
         aria-label="Match centre sections"
@@ -165,10 +205,7 @@ export function MatchCentreView({
       >
         {tabs.map((name) => {
           const upcoming = upcomingSection(name);
-          const hint =
-            name === 'Lineups'
-              ? 'Lineups usually appear about an hour before kick-off.'
-              : 'Available once the match starts';
+          const hint = name === 'Lineups' ? unannouncedLineupNote(match.kickoff) : 'Available once the match starts';
           return (
             <button
               key={name}
@@ -203,14 +240,14 @@ export function MatchCentreView({
               <span className="tab-label" data-label={name}>
                 <span>{name}</span>
               </span>
-              {upcoming && <small className="tab-soon">Soon</small>}
             </button>
           );
         })}
       </div>
       {lockedNote && (
         <p className="prekickoff-note" id={lockedNoteId}>
-          {lockedNote}
+          <Clock size={12} aria-hidden="true" />
+          <span>{lockedNote}</span>
         </p>
       )}
       <div
@@ -241,7 +278,7 @@ export function MatchCentreView({
               disabled={summary.refreshing || loading}
               aria-busy={summary.refreshing}
             >
-              <RefreshCw size={13} className={summary.refreshing ? 'spin' : ''} />
+              <RefreshCw size={13} className={summary.refreshing ? 'spin' : ''} aria-hidden="true" />
               Retry
             </button>
           </div>
@@ -261,15 +298,15 @@ export function MatchCentreView({
         )}
 
         {tab === 'Overview' && (!loading || data) && (
-          <>
-            <MatchOverview
-              match={match}
-              data={data}
-              temperatureUnit={temperatureUnit}
-              heroShowsScorers={heroShowsScorers}
-            />
-            <MatchPreview match={match} data={data} />
-          </>
+          <MatchOverview
+            match={match}
+            data={data}
+            temperatureUnit={temperatureUnit}
+            heroShowsScorers={heroShowsScorers}
+            hideLineupTimingNote={missingSections.includes('Lineups')}
+            onOpenLineups={() => select('Lineups')}
+            onOpenStats={sectionAvailable('Stats') ? () => select('Stats') : undefined}
+          />
         )}
         {tab === 'Commentary' &&
           (!loading || data) &&
@@ -277,52 +314,102 @@ export function MatchCentreView({
             <>
               <div className="commentary-controls">
                 <div className="timeline-toolbar">
-                  <div
-                    ref={wheelScrollX}
-                    className="commentary-filter-chips chip-strip"
-                    role="group"
-                    aria-label="Commentary event type"
-                  >
-                    {chips
-                      .filter((chip) => chip.events.length > 0)
-                      .map((chip) => (
+                  <div className="commentary-filter-chips" role="group" aria-label="Commentary event type">
+                    {primaryChips.map((chip) => (
+                      <button
+                        key={chip.value}
+                        type="button"
+                        className={eventType === chip.value ? 'is-active' : undefined}
+                        aria-pressed={eventType === chip.value}
+                        title={`${chip.events.length} ${chip.events.length === 1 ? 'event' : 'events'}`}
+                        onClick={() => {
+                          setFilterMenuOpen(false);
+                          setView((current) => ({ ...current, eventType: chip.value }));
+                        }}
+                      >
+                        {chip.label} ({chip.events.length})
+                      </button>
+                    ))}
+                    {overflowChips.length > 0 && (
+                      <div className="commentary-filter-overflow" ref={filterMenuRef}>
                         <button
-                          key={chip.value}
                           type="button"
-                          className={eventType === chip.value ? 'is-active' : undefined}
-                          aria-pressed={eventType === chip.value}
-                          title={`${chip.events.length} ${chip.events.length === 1 ? 'event' : 'events'}`}
-                          onClick={() => setView((current) => ({ ...current, eventType: chip.value }))}
+                          className={'commentary-filter-trigger' + (activeOverflowChip ? ' is-active' : '')}
+                          aria-haspopup="menu"
+                          aria-expanded={filterMenuOpen}
+                          aria-controls={filterMenuOpen ? sectionId + '-filter-menu' : undefined}
+                          title={
+                            activeOverflowChip
+                              ? `${activeOverflowChip.label}: ${activeOverflowChip.events.length} ${activeOverflowChip.events.length === 1 ? 'event' : 'events'}`
+                              : 'More commentary filters'
+                          }
+                          onClick={() => setFilterMenuOpen((open) => !open)}
                         >
-                          {chip.label} ({chip.events.length})
+                          <span className="commentary-filter-trigger-label">
+                            {activeOverflowChip
+                              ? `${activeOverflowChip.label} (${activeOverflowChip.events.length})`
+                              : 'More'}
+                          </span>
+                          <ChevronDown size={12} aria-hidden="true" />
                         </button>
-                      ))}
-                  </div>
-                  <div className="commentary-toolbar-meta">
-                    <button
-                      type="button"
-                      className="sort-toggle"
-                      title={
-                        newestFirst
-                          ? 'Showing newest first · click for oldest first'
-                          : 'Showing oldest first · click for newest first'
-                      }
-                      onClick={toggleSort}
-                    >
-                      {newestFirst ? (
-                        <ArrowDown size={12} aria-hidden="true" />
-                      ) : (
-                        <ArrowUp size={12} aria-hidden="true" />
-                      )}
-                      {newestFirst ? 'Newest first' : 'Oldest first'}
-                    </button>
-                    {filtered && (
-                      <span className="timeline-count" role="status">
-                        {visibleEvents.length} of {events.length} events
-                      </span>
+                        {filterMenuOpen && (
+                          <div
+                            id={sectionId + '-filter-menu'}
+                            className="commentary-filter-menu"
+                            role="menu"
+                            aria-label="More commentary filters"
+                          >
+                            {overflowChips.map((chip) => {
+                              const selected = eventType === chip.value;
+                              return (
+                                <button
+                                  key={chip.value}
+                                  type="button"
+                                  role="menuitemradio"
+                                  aria-checked={selected}
+                                  className={selected ? 'is-active' : undefined}
+                                  onClick={() => {
+                                    setView((current) => ({ ...current, eventType: chip.value }));
+                                    setFilterMenuOpen(false);
+                                  }}
+                                >
+                                  <span className="filter-menu-check" aria-hidden="true">
+                                    {selected && <Check size={12} />}
+                                  </span>
+                                  <span className="filter-menu-label">{chip.label}</span>
+                                  <span className="filter-menu-count">{chip.events.length}</span>
+                                </button>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
                     )}
                   </div>
+                  <button
+                    type="button"
+                    className="sort-toggle"
+                    aria-label={newestFirst ? 'Newest first' : 'Oldest first'}
+                    title={
+                      newestFirst
+                        ? 'Showing newest first · click for oldest first'
+                        : 'Showing oldest first · click for newest first'
+                    }
+                    onClick={toggleSort}
+                  >
+                    {newestFirst ? (
+                      <ArrowDownWideNarrow size={12} aria-hidden="true" />
+                    ) : (
+                      <ArrowUpNarrowWide size={12} aria-hidden="true" />
+                    )}
+                    <span className="sort-toggle-label">{newestFirst ? 'Newest' : 'Oldest'}</span>
+                  </button>
                 </div>
+                {filtered && (
+                  <span className="sr-only timeline-count" role="status">
+                    {visibleEvents.length} of {events.length} events
+                  </span>
+                )}
               </div>
               <MatchEvents
                 match={match}
@@ -376,7 +463,7 @@ export function MatchCentreView({
           <p className="field-note">
             {match.status === 'scheduled'
               ? tab === 'Lineups'
-                ? 'Lineups usually appear about an hour before kick-off.'
+                ? unannouncedLineupNote(match.kickoff)
                 : 'Statistics will be available once the match starts.'
               : `No ${tab.toLowerCase()} are available for this match.`}
           </p>

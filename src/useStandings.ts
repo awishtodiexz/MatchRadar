@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { invoke, isTauri } from '@tauri-apps/api/core';
 import type { Competition, LeagueTable } from './types';
+import { isAppVisible, subscribeVisibility } from './windowVisibility';
 
 interface StandingsState {
   league: Competition;
@@ -19,7 +20,7 @@ const foreignAnswer = 'Standings for this competition are unavailable right now.
 const serves = (table: LeagueTable | null | undefined, league: Competition): table is LeagueTable =>
   !!table && table.league === league && Array.isArray(table.rows);
 
-export function useStandings(active: boolean, league: Competition) {
+export function useStandings(active: boolean, league: Competition, hasLive = false) {
   const [state, setState] = useState<StandingsState>({
     league,
     data: null,
@@ -78,10 +79,21 @@ export function useStandings(active: boolean, league: Competition) {
           }));
         }
       });
+    let timer: ReturnType<typeof setInterval> | undefined;
+    if (hasLive) {
+      timer = setInterval(() => {
+        if (isAppVisible()) setNonce((n) => n + 1);
+      }, 60_000);
+    }
+    const unsubscribe = subscribeVisibility(() => {
+      if (hasLive && isAppVisible()) setNonce((n) => n + 1);
+    });
     return () => {
       disposed = true;
+      if (timer) clearInterval(timer);
+      unsubscribe();
     };
-  }, [active, league, nonce]);
+  }, [active, league, hasLive, nonce]);
 
   const visible =
     state.league === league

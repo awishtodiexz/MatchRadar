@@ -1,11 +1,11 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { mockSnapshot } from '../../src/test-fixtures/fixtures';
 import type { Snapshot } from '../../src/types';
 import type { MatchSummary } from '../../src/useMatchSummary';
 import type { NotificationTarget } from '../../src/useNotificationNavigation';
 
 /** Deterministic transport-failure plan for a mocked journey. Counts are consumed once. */
-export interface BridgeFailures {
+interface BridgeFailures {
   details?: number;
   load?: number;
   refresh?: number;
@@ -330,4 +330,9 @@ export async function installBridge(page: Page, options: BridgeOptions = {}) {
       loadDelayMs: options.loadDelayMs,
     },
   );
+}
+
+export async function openRowAlerts(page: Page, more: Locator) {
+  await more.click();
+  await page.getByRole('menuitem', { name: 'Match alerts' }).click();
 }

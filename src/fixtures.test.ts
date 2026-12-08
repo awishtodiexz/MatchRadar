@@ -94,17 +94,17 @@ describe('local fixture dates', () => {
     expect(groups[0].key).not.toMatch(/^completed-/);
     expect(groups[1].matches.map((match) => match.id)).toEqual(['completed']);
     expect(groups[1].key).toMatch(/^completed-/);
-    expect(groups[1].label).toBe('Tuesday, Oct 27');
+    expect(groups[1].label).toBe('Yesterday, Oct 27');
   });
-  it('clusters identical upcoming kickoffs once and preserves their feed order', () => {
+  it('clusters identical upcoming kickoffs once and orders them by competition, then home club', () => {
     const first = new Date(2026, 9, 29, 21, 30).toISOString();
     const second = new Date(2026, 9, 29, 22, 15).toISOString();
     const groups = groupFixtures(
       [
         { ...fixture('zz-late-one', 29, 22), kickoff: second },
-        { ...fixture('zz-early-one', 29, 21), kickoff: first },
+        { ...fixture('zz-early-one', 29, 21), kickoff: first, league: 'premierLeague' },
         { ...fixture('aa-late-two', 29, 22), kickoff: second },
-        { ...fixture('aa-early-two', 29, 21), kickoff: first },
+        { ...fixture('aa-early-two', 29, 21), kickoff: first, league: 'serieA' },
       ],
       [],
       new Date(2026, 9, 29, 9),
@@ -113,12 +113,12 @@ describe('local fixture dates', () => {
     expect(groups[0].matches.map((match) => match.id)).toEqual([
       'zz-early-one',
       'aa-early-two',
-      'zz-late-one',
       'aa-late-two',
+      'zz-late-one',
     ]);
     expect(groups[0].kickoffClusters.map((cluster) => cluster.matches.map((match) => match.id))).toEqual([
       ['zz-early-one', 'aa-early-two'],
-      ['zz-late-one', 'aa-late-two'],
+      ['aa-late-two', 'zz-late-one'],
     ]);
     expect(groups[0].kickoffClusters.map((cluster) => cluster.kickoff)).toEqual([first, second]);
   });

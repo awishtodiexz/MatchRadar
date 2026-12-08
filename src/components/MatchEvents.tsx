@@ -1,6 +1,9 @@
 import ArrowLeftRight from 'lucide-react/icons/arrow-left-right';
 import Bandage from 'lucide-react/icons/bandage';
+import CirclePause from 'lucide-react/icons/circle-pause';
+import CirclePlay from 'lucide-react/icons/circle-play';
 import ClipboardList from 'lucide-react/icons/clipboard-list';
+import ClockPlus from 'lucide-react/icons/clock-plus';
 import CornerUpRight from 'lucide-react/icons/corner-up-right';
 import Crosshair from 'lucide-react/icons/crosshair';
 import FlagTriangleRight from 'lucide-react/icons/flag-triangle-right';
@@ -12,20 +15,22 @@ import OctagonAlert from 'lucide-react/icons/octagon-alert';
 import OctagonX from 'lucide-react/icons/octagon-x';
 import Pause from 'lucide-react/icons/pause';
 import Play from 'lucide-react/icons/play';
-import RectangleVertical from 'lucide-react/icons/rectangle-vertical';
+
 import Shield from 'lucide-react/icons/shield';
 import Target from 'lucide-react/icons/target';
-import Timer from 'lucide-react/icons/timer';
 import Whistle from 'lucide-react/icons/whistle';
+import type { CSSProperties } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import type { Match } from '../types';
 import type { MatchSummary } from '../useMatchSummary';
+import { resolveMatchTeamColors } from '../clubColors';
 
 type Event = MatchSummary['events'][number];
 import {
   eventLabel,
   eventIconKey,
   eventTeamId,
+  formatVarDetail,
   isGoal,
   isMatchGoal,
   goalAssist,
@@ -70,7 +75,7 @@ export const minuteSeconds = (minute: string) => {
   const clock = parseClock(minute);
   if (clock === 'full-time') return Number.POSITIVE_INFINITY;
   if (clock === 'before') return -1;
-  return clock ? (clock.minute + clock.added) * 60 : null;
+  return clock ? clock.minute * 60 + clock.added : null;
 };
 /**
  * Where a row sits on its period's clock: the minute the provider shows, then
@@ -106,6 +111,9 @@ export const dedupeMatchEndEvents = (events: Event[]) => {
 };
 const incidentPlayerKey = (event: Event) => event.participants?.[0]?.trim().toLocaleLowerCase() || '';
 
+const foldLetter = (letter: string) => letter.normalize('NFD').charAt(0).toLowerCase();
+const foldName = (value: string) => Array.from(value, foldLetter).join('');
+
 /** Merge a bare foul into a card when both describe the exact same player's incident at the same minute. */
 export const groupSameIncidentEvents = (events: Event[]): Event[] => {
   const cardIncidents = new Set<string>();
@@ -115,8 +123,14 @@ export const groupSameIncidentEvents = (events: Event[]): Event[] => {
     if (!player) continue;
     cardIncidents.add(`${event.period}|${formatMinute(event.minute)}|${event.teamId ?? ''}|${player}`);
   }
-  if (!cardIncidents.size) return events;
+  const fouledPlayers = new Set(
+    events
+      .filter((event) => eventIconKey(event.kind) === 'foul' && event.participants?.[1])
+      .map((event) => `${event.period}|${formatMinute(event.minute)}|${foldName(event.participants![1].trim())}`),
+  );
   return events.filter((event) => {
+    if (eventIconKey(event.kind) === 'free-kick')
+      return !fouledPlayers.has(`${event.period}|${formatMinute(event.minute)}|${foldName(incidentPlayerKey(event))}`);
     if (eventIconKey(event.kind) !== 'foul') return true;
     const player = incidentPlayerKey(event);
     if (!player) return true;
@@ -167,7 +181,9 @@ const ICONS: Record<Exclude<EventIconKey, 'goal' | 'card-yellow' | 'card-red'>, 
   kickoff: Play,
   'half-time': Pause,
   'full-time': Whistle,
-  delay: Timer,
+  delay: CirclePause,
+  'play-resumed': CirclePlay,
+  'added-time': ClockPlus,
   injury: Bandage,
   corner: CornerUpRight,
   offside: FlagTriangleRight,
@@ -182,18 +198,65 @@ const ICONS: Record<Exclude<EventIconKey, 'goal' | 'card-yellow' | 'card-red'>, 
   commentary: MessageSquare,
 };
 
-function EventIcon({ kind }: { kind: string }) {
+function EventIcon({ kind, handball = false }: { kind: string; handball?: boolean }) {
   const key = eventIconKey(kind);
   const props = { size: 13, 'aria-hidden': true } as const;
   if (key === 'goal') return <FootballIcon ownGoal={kind === 'own-goal'} />;
   if (key === 'card-yellow') return <i className="match-card-icon card-yellow" aria-hidden="true" />;
-  if (key === 'card-red') return <RectangleVertical {...props} fill="currentColor" />;
+  if (key === 'card-red') return <i className="match-card-icon card-red" aria-hidden="true" />;
+  if (handball) return <Hand {...props} />;
   const Icon = ICONS[key];
   return <Icon {...props} />;
 }
 
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const sanitizeCommentaryText = (value: string) => value.replace(/\.([A-Z])/g, '. $1');
+const sanitizeCommentaryText = (value: string) =>
+  value
+    .replace(/\.([A-Z])/g, '. $1')
+    .replace(/\b1 minutes\b/g, '1 minute')
+    .replace(
+      /\bbecause of an injury\s+(?!to\b|in\b|for\b|at\b|on\b)([\p{Lu}][\p{L}'’.-]+)/gu,
+      'because of an injury to $1',
+    );
+
+const delayDetail = (event: Event, team: Match['home'] | null) => {
+  const text = sanitizeCommentaryText(event.text.trim());
+  if (/^delay over\.\s*/i.test(text)) {
+    const rest = text.replace(/^delay over\.\s*/i, '').trim();
+    return rest || null;
+  }
+  if (/^delay in match\b/i.test(text)) {
+    let rest = text.replace(/^delay in match[\s,.]*/i, '');
+    if (team) {
+      for (const label of [team.name, team.short].filter(Boolean)) {
+        rest = rest.replace(new RegExp(`\\s*\\(${escapeRegExp(label)}\\)`, 'gi'), '');
+      }
+    }
+    rest = rest.replace(/^\s*because of\s+/i, '');
+    rest = rest.replace(/^\s*an injury to\s+/i, 'Injury to ');
+    rest = rest.replace(/[.\s]+$/, '').trim();
+    if (!rest) return null;
+    return `${rest.charAt(0).toUpperCase()}${rest.slice(1)}.`;
+  }
+  return text;
+};
+const withRosterSpelling = (event: Event): Event => {
+  let text = event.text.normalize('NFC');
+  for (const participant of event.participants ?? []) {
+    const name = participant.trim().normalize('NFC');
+    const at = name ? foldName(text).indexOf(foldName(name)) : -1;
+    if (at >= 0) text = text.slice(0, at) + name + text.slice(at + name.length);
+  }
+  return text === event.text ? event : { ...event, text };
+};
+const isFeedPlaceholder = (text: string) => /^[^.]+\([^)]+\)\s+[a-z -]+\s+at\s+\d+['+\d]*\.?$/i.test(text.trim());
+const fouledPlayer = (event: Event) => {
+  const listed = event.participants?.[1]?.trim();
+  const described = /^(.+?)\s+\([^)]*\)\s+wins a free kick\b/i.exec(event.text.trim())?.[1];
+  if (!listed || !described) return listed;
+  const surname = (name: string) => foldName(name).split(/\s+/).at(-1);
+  return surname(listed) === surname(described) ? listed : undefined;
+};
 const substitutionFact = (event: Event) => {
   const parsed = /^Substitution,\s*[^.]+\.\s*(.+?)\s+replaces\s+(.+?)(?:\s+because of\s+([^.]+?))?\.\s*$/i.exec(
     event.text.trim(),
@@ -228,23 +291,65 @@ const cardDetail = (event: Event, player: string | undefined) => {
   const text = event.text.trim();
   if (!player) return text;
   const template = new RegExp(
-    `^${escapeRegExp(player)}\\s*\\([^)]*\\)\\s+is shown the\\s+(?:(?:second)\\s+)?(?:yellow|red)\\s+card(?:\\s+for\\s+([^.]+?))?\\.\\s*$`,
+    `^${escapeRegExp(player)}(?:\\s*\\([^)]*\\))?\\s+is shown the\\s+(?:(?:second)\\s+)?(?:yellow|red)\\s+card(?:\\s+for\\s+([^.]+?))?\\.?\\s*$`,
     'i',
   );
   const matched = template.exec(text);
   if (!matched) return text;
   return matched[1] ? `For ${matched[1].trim().replace(/[.\s]+$/, '')}.` : null;
 };
-const canonicalFoulDetail = (event: Event, player: string | undefined) => {
+const canonicalFoulDetail = (event: Event, player: string | undefined, fouled?: string) => {
   const text = event.text.trim();
   if (!player) return text;
-  const template = new RegExp(`^(?:Foul|Handball) by\\s+${escapeRegExp(player)}\\s*\\([^)]*\\)\\.\\s*$`, 'i');
+  const location = /\bwins a free kick\b\s*([^.]*)\.?$/i.exec(text)?.[1].trim();
+  if (location !== undefined && fouled) return location ? `Free kick ${location}.` : null;
+  const fouledPart = fouled ? `(?:\\s+on\\s+${escapeRegExp(fouled)}(?:\\s*\\([^)]*\\))?)?` : '';
+  const template = new RegExp(
+    `^(?:Foul|Handball)\\s+by\\s+${escapeRegExp(player)}(?:\\s*\\([^)]*\\))?${fouledPart}\\.?\\s*$`,
+    'i',
+  );
   return template.test(text) ? null : text;
+};
+const kickoffDetail = (event: Event) => {
+  const text = event.text.trim();
+  return /^(?:First|Second)\s+Half\s+begins\.?\s*$/i.test(text) ? null : text;
+};
+const offsideDetail = (event: Event, player: string | undefined) => {
+  const text = event.text.trim();
+  if (!player) return text;
+  const bare = new RegExp(
+    `^Offside,\\s*[^.]+\\.\\s*${escapeRegExp(player)}(?:\\s*\\([^)]*\\))?\\s+is caught offside\\.?\\s*$`,
+    'i',
+  );
+  return bare.test(text) ? null : text;
 };
 const attemptLike = (event: Event) =>
   isGoal(event.kind) ||
   ['penalty-miss', 'save', 'shot-blocked', 'shot-off', 'shot-on', 'woodwork'].includes(eventIconKey(event.kind));
 const restatesGoalType = (text: string) => /^a goal (?:is|was) scored\.?$/i.test(text.trim());
+const nameTokens = (value: string) =>
+  foldName(value)
+    .split(/[\s'’.-]+/)
+    .filter((token) => token.length >= 3);
+const sameActorPrefix = (prefix: string, player: string) => {
+  const foldedPrefix = foldName(prefix).trim();
+  const foldedPlayer = foldName(player).trim();
+  if (!foldedPrefix || !foldedPlayer) return false;
+  if (foldedPrefix === foldedPlayer) return true;
+  const playerTokens = new Set(nameTokens(player));
+  return nameTokens(prefix).some((token) => playerTokens.has(token));
+};
+const normalizeAssistAlias = (text: string, assist: string | undefined) => {
+  if (!assist || foldName(text).includes(foldName(assist))) return text;
+  const assistTokens = nameTokens(assist);
+  const assistSurname = assistTokens.at(-1);
+  if (!assistSurname) return text;
+  return text.replace(
+    /\b(Assisted by\s+)([\p{Lu}][\p{L}'’.-]+(?:\s+[\p{Lu}][\p{L}'’.-]+){0,2})/u,
+    (full, prefix: string, candidate: string) =>
+      nameTokens(candidate).at(-1) === assistSurname ? `${prefix}${assist}` : full,
+  );
+};
 const attemptDetail = (event: Event, player: string | undefined, scoreIsShown: boolean) => {
   const original = event.text.trim();
   let detail = original;
@@ -254,7 +359,7 @@ const attemptDetail = (event: Event, player: string | undefined, scoreIsShown: b
     detail = scoreIsShown ? detail.replace(/^Goal!\s+[^.]+?\.\s*/i, '') : detail.replace(/^Goal!\s+/i, '');
   } else {
     const withoutOutcome = detail.replace(
-      /^(?:Attempt\s+(?:missed|saved|blocked)|Penalty\s+(?:missed|saved))\.\s*/i,
+      /^(?:Attempt\s+(?:missed|saved|blocked)|Penalty\s+(?:missed|saved))(?:\.\s*|\s+(?=by\s))/i,
       '',
     );
     recognised = withoutOutcome !== detail;
@@ -262,11 +367,19 @@ const attemptDetail = (event: Event, player: string | undefined, scoreIsShown: b
   }
   if (!recognised) return original;
   if (player) {
+    const bareByActor = new RegExp(`^by\\s+${escapeRegExp(player)}(?:\\s*\\([^)]*\\))?\\.?\\s*$`, 'i');
+    if (bareByActor.test(detail)) return null;
     const actor = new RegExp(`^${escapeRegExp(player)}\\s*\\([^)]*\\)\\s+`, 'i');
     const withoutActor = detail.replace(actor, '');
     if (withoutActor !== detail) {
       detail = withoutActor.replace(/^(?:scores|scored)\.\s*/i, '');
       detail = detail.replace(/^./, (letter) => letter.toUpperCase());
+    } else {
+      const aliasLead = /^([^(.!,]{2,60}?)\s*\([^)]+\)\s+/.exec(detail);
+      if (aliasLead && sameActorPrefix(aliasLead[1], player)) {
+        detail = detail.slice(aliasLead[0].length).replace(/^(?:scores|scored)\.\s*/i, '');
+        detail = detail.replace(/^./, (letter) => letter.toUpperCase());
+      }
     }
   }
   return detail.trim() || null;
@@ -287,7 +400,7 @@ export function MatchEvents({
   newestFirst?: boolean;
   lastPeriod?: number;
 }) {
-  const ordered = chronological(events);
+  const ordered = chronological(events).map(withRosterSpelling);
   const maxPeriod = lastPeriod ?? ordered.reduce((max, event) => Math.max(max, event.period), 0);
   const isAddedTimeNote = (event: Event) =>
     (!event.kind || /^commentary$/i.test(event.kind)) && /\b(?:added|stoppage|injury)\s+time\b/i.test(event.text);
@@ -330,8 +443,17 @@ export function MatchEvents({
     if (period === 4) return match.status === 'fulltime' && maxPeriod <= 4 ? 'FT' : 'After ET2';
     return 'Score';
   };
+  const theme: 'dark' | 'light' =
+    typeof document !== 'undefined' && document.querySelector('.shell.theme-light') ? 'light' : 'dark';
+  const teamColors = resolveMatchTeamColors(match.home, match.away, theme);
+  const commentaryStyle = commentary
+    ? ({
+        '--commentary-home': teamColors.home,
+        '--commentary-away': teamColors.away,
+      } as CSSProperties)
+    : undefined;
   return (
-    <div className={commentary ? 'commentary' : 'match-events'}>
+    <div className={commentary ? 'commentary' : 'match-events'} style={commentaryStyle}>
       {periods.map((period) => (
         <section key={period}>
           {groupByPeriod && (
@@ -354,11 +476,24 @@ export function MatchEvents({
                 const iconKey = eventIconKey(event.kind);
                 const routineClass =
                   commentary &&
-                  ['foul', 'corner', 'shot-blocked', 'shot-off', 'offside', 'free-kick', 'card-yellow'].includes(
-                    iconKey,
-                  )
+                  [
+                    'foul',
+                    'corner',
+                    'shot-blocked',
+                    'shot-off',
+                    'offside',
+                    'free-kick',
+                    'card-yellow',
+                    'delay',
+                    'play-resumed',
+                    'added-time',
+                    'injury',
+                    'pre-match',
+                    'commentary',
+                  ].includes(iconKey)
                     ? ' is-routine'
                     : '';
+                const boundaryClass = commentary && isPeriodEndBoundary(event.kind) ? ' is-boundary' : '';
                 const kindClass =
                   (/red|second-yellow/i.test(event.kind) && isCard(event.kind)
                     ? 'red'
@@ -372,7 +507,9 @@ export function MatchEvents({
                             ? 'major'
                             : isSubstitution(event.kind)
                               ? 'substitution'
-                              : '') + routineClass;
+                              : '') +
+                  routineClass +
+                  boundaryClass;
                 const names = event.participants ?? [];
                 const assist = goalAssist(event);
                 const minute =
@@ -394,6 +531,7 @@ export function MatchEvents({
                     : displayEventLabel(event);
                 const substitution = isSubstitution(event.kind) ? substitutionFact(event) : null;
                 const foul = eventIconKey(event.kind) === 'foul';
+                const fouled = foul ? fouledPlayer(event) : undefined;
                 const handball = foul && (/^handball\b/i.test(event.text.trim()) || /\bhandball\b/i.test(event.kind));
                 const offside = eventIconKey(event.kind) === 'offside';
                 const headlinePlayer = (offside ? offsidePlayer(event) : null) ?? names[0];
@@ -403,7 +541,7 @@ export function MatchEvents({
                   : handball && names[0]
                     ? `Handball — ${names[0]}`
                     : foul && names[0]
-                      ? `Foul by ${names[0]}${names[1] ? ` on ${names[1]}` : ''}`
+                      ? `Foul by ${names[0]}${fouled ? ` on ${fouled}` : ''}`
                       : headlinePlayer && !corner && !isFullTimeBoundary(event.kind)
                         ? `${actionLabel} — ${headlinePlayer}`
                         : actionLabel;
@@ -411,6 +549,8 @@ export function MatchEvents({
                 if (commentary) {
                   if (isFullTimeBoundary(event.kind) || /^half-?time$|^halftime$/i.test(event.kind)) {
                     detailText = periodBoundaryDetail(event);
+                  } else if (iconKey === 'kickoff') {
+                    detailText = kickoffDetail(event);
                   } else if (substitution) {
                     detailText = substitution.reason
                       ? `Because of ${substitution.reason.replace(/[.\s]+$/, '')}.`
@@ -419,16 +559,23 @@ export function MatchEvents({
                     detailText = event.text.trim();
                   } else if (corner) {
                     detailText = cornerDetail(event);
+                  } else if (offside) {
+                    detailText = offsideDetail(event, headlinePlayer);
                   } else if (isCard(event.kind)) {
                     detailText = cardDetail(event, names[0]);
                   } else if (foul) {
-                    detailText = canonicalFoulDetail(event, names[0]);
+                    detailText = canonicalFoulDetail(event, names[0], fouled);
+                  } else if (varRow) {
+                    detailText = formatVarDetail(event.text);
+                  } else if (iconKey === 'delay' || iconKey === 'play-resumed') {
+                    detailText = delayDetail(event, team);
                   } else if (attemptLike(event)) {
                     detailText = attemptDetail(event, names[0], scores.has(event.id));
                   }
                   if (isGoal(event.kind) && !names.length && detailText && restatesGoalType(detailText))
                     detailText = null;
-                  if (detailText) detailText = sanitizeCommentaryText(detailText);
+                  if (detailText && names[0] && isFeedPlaceholder(detailText)) detailText = null;
+                  if (detailText) detailText = normalizeAssistAlias(sanitizeCommentaryText(detailText), assist);
                 }
                 const normalizedDetail = (detailText ?? '').replace(/[.!]+$/, '').toLowerCase();
                 const normalizedAction = actionLabel.replace(/[.!]+$/, '').toLowerCase();
@@ -453,7 +600,7 @@ export function MatchEvents({
                     {commentary ? (
                       <>
                         <span className="event-icon" aria-hidden="true">
-                          <EventIcon kind={isAddedTimeNote(event) ? 'delay' : event.kind} />
+                          <EventIcon kind={isAddedTimeNote(event) ? 'added-time' : event.kind} handball={handball} />
                         </span>
                         <div className="event-body">
                           <div className="event-meta">

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  aggregateLabel,
   dateLabel,
   matchButtonId,
   relativeDay,
@@ -7,8 +8,11 @@ import {
   resultWinner,
   setPreferredTimeFormat,
   shootoutResult,
+  shortPlayerName,
+  shortTieLeg,
   timeLabel,
   timeParts,
+  unannouncedLineupNote,
 } from './presentation';
 import { mockMatches } from './test-fixtures/fixtures';
 
@@ -136,5 +140,48 @@ describe('timeLabel 24h midnight', () => {
   it('formats midnight as 00:00 rather than 24:00 in 24-hour mode', () => {
     const midnight = new Date(2026, 8, 27, 0, 0, 0).toISOString();
     expect(timeLabel(midnight, '24h')).toBe('00:00');
+  });
+});
+
+describe('aggregateLabel', () => {
+  it('avoids repeating Agg or Aggregate when the feed already includes it', () => {
+    expect(aggregateLabel('3-2', 'short')).toBe('Agg 3-2');
+    expect(aggregateLabel('3-2 agg', 'short')).toBe('Agg 3-2');
+    expect(aggregateLabel('Agg 3-2', 'short')).toBe('Agg 3-2');
+    expect(aggregateLabel('2-2 agg', 'long')).toBe('Aggregate 2-2');
+    expect(aggregateLabel('Aggregate 2-2', 'long')).toBe('Aggregate 2-2');
+    expect(aggregateLabel('  ', 'short')).toBe('');
+    expect(aggregateLabel(null, 'long')).toBe('');
+  });
+});
+
+describe('shortTieLeg', () => {
+  it('abbreviates long knockout stage labels while keeping short leg tags intact', () => {
+    expect(shortTieLeg('2nd leg')).toBe('2nd leg');
+    expect(shortTieLeg('Quarter-final, 2nd leg')).toBe('QF, 2nd leg');
+    expect(shortTieLeg('Semi-final, 2nd leg')).toBe('SF, 2nd leg');
+    expect(shortTieLeg('Round of 16, 1st leg')).toBe('R16, 1st leg');
+  });
+});
+
+describe('unannouncedLineupNote', () => {
+  it('switches copy once kick-off is within the final hour', () => {
+    const now = Date.parse('2026-12-06T18:00:00Z');
+    expect(unannouncedLineupNote('2026-12-06T18:17:00Z', now)).toBe('Lineups have not been published yet.');
+    expect(unannouncedLineupNote('2026-12-06T20:00:00Z', now)).toBe(
+      'Lineups usually appear about an hour before kick-off.',
+    );
+  });
+});
+
+describe('shortPlayerName', () => {
+  it('preserves East Asian family-name-first names instead of abbreviating the surname', () => {
+    expect(shortPlayerName('Lee Kang-In')).toBe('Lee Kang-In');
+    expect(shortPlayerName('Kim Min-Jae')).toBe('Kim Min-Jae');
+    expect(shortPlayerName('Son Heung-Min')).toBe('Son Heung-Min');
+    expect(shortPlayerName('Hwang Hee-Chan')).toBe('Hwang Hee-Chan');
+    expect(shortPlayerName('Lee Kang In')).toBe('Lee Kang In');
+    expect(shortPlayerName('Lee Cattermole')).toBe('L. Cattermole');
+    expect(shortPlayerName('Brandon Thomas-Asante')).toBe('B. Thomas-Asante');
   });
 });

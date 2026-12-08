@@ -1,7 +1,7 @@
 import type { Match } from '../types';
-import { Badge } from './WidgetUi';
+import { Badge, RedCardMark } from './WidgetUi';
 import { ScoreLine } from './ScoreLine';
-import { relativeDay, resultLabel, shootoutResult, timeLabel } from '../presentation';
+import { redCardSummary, relativeDay, resultLabel, shootoutResult, timeLabel } from '../presentation';
 import { teamCode } from '../teams';
 import { isInProgress } from '../fixtures';
 import ChevronLeft from 'lucide-react/icons/chevron-left';
@@ -94,6 +94,7 @@ export function TickerView({
   const score = `${match.homeScore ?? '–'} – ${match.awayScore ?? '–'}`;
   const live = match.status === 'live' || match.status === 'halftime';
   const shootout = shootoutResult(match);
+  const redCards = redCardSummary(match);
   const centre =
     match.status === 'scheduled' ? (
       <>
@@ -110,7 +111,7 @@ export function TickerView({
         </strong>
         <span className="ticker-meta">
           {live && !match.scoreStale && <i className="dot" />}
-          {match.scoreStale ? 'SAVED · ' : ''}
+          {match.scoreStale ? 'Saved · ' : ''}
           {match.status === 'halftime' ? 'HT' : (match.detail || match.status).toUpperCase()}
         </span>
       </>
@@ -159,9 +160,11 @@ export function TickerView({
             <Badge team={match.home} fallback={false} />
             <span>{home}</span>
             {homeFavorite && <Star size={10} className="ticker-fav" aria-hidden="true" />}
+            <RedCardMark match={match} side="home" />
           </span>
           <span className={'ticker-centre' + (live && !match.scoreStale ? ' is-live' : '')}>{centre}</span>
           <span className={'ticker-team away' + (awayFavorite ? ' is-followed' : '')}>
+            <RedCardMark match={match} side="away" />
             <span>{away}</span>
             {awayFavorite && <Star size={10} className="ticker-fav" aria-hidden="true" />}
             <Badge team={match.away} fallback={false} />
@@ -170,11 +173,12 @@ export function TickerView({
             {`. ${
               `${labelled(match.home.name, home)} versus ${labelled(match.away.name, away)}, ` +
               (match.status === 'scheduled'
-                ? `kickoff ${timeLabel(match.kickoff)}`
+                ? `kick-off ${timeLabel(match.kickoff)}`
                 : match.homeScore != null || match.awayScore != null
                   ? `score ${score}, ${match.detail || match.status}`
                   : `status ${match.detail || match.status}`) +
               (shootout ? `, ${shootout.outcome}` : '') +
+              (redCards ? `, ${redCards}` : '') +
               (homeFavorite || awayFavorite ? ', followed club' : '') +
               (match.scoreStale ? ', saved score' : '') +
               (onOpen ? '. Open this match' : '. Expand MatchRadar')

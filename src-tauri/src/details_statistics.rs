@@ -184,6 +184,29 @@ pub(super) fn merge(details: &mut Details, team: &str, value: &Value) -> bool {
     added
 }
 
+/// ESPN fills xG with zeroes for a match it never modelled. Every shot carries
+/// some xG, so zero for both sides alongside shots means missing, not measured.
+pub(super) fn drop_unmeasured_xg(details: &mut Details) {
+    let values = |name: &str| {
+        details
+            .statistics
+            .iter()
+            .filter(|stat| stat.name == name)
+            .filter_map(|stat| stat.value.parse::<f64>().ok())
+            .collect::<Vec<_>>()
+    };
+    let xg = values("expectedGoals");
+    if xg.is_empty()
+        || xg.iter().any(|n| *n > 0.0)
+        || values("totalShots").iter().sum::<f64>() == 0.0
+    {
+        return;
+    }
+    details
+        .statistics
+        .retain(|stat| !stat.name.starts_with("expected") && stat.name != "goalsPrevented");
+}
+
 async fn fetch(
     client: &reqwest::Client,
     league: Competition,
@@ -280,6 +303,7 @@ pub(super) async fn enrich(client: &reqwest::Client, details: &mut Details, team
             }
         }
     }
+    drop_unmeasured_xg(details);
     if !complete {
         details.statistics_note =
             Some("Additional statistics unavailable; showing available match totals.".into());

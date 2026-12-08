@@ -1,4 +1,4 @@
-//! Snapshot replacement and recovery. Callers serialize saves with the snapshot lock.
+//! Snapshot replacement and recovery. Callers serialize saves with `persist_lock`.
 use crate::model::{Snapshot, SNAPSHOT_FORMAT_VERSION};
 use serde::Deserialize;
 use std::{
@@ -639,6 +639,44 @@ mod tests {
     }
 
     #[test]
+    fn v1_snapshot_migrates_to_v2_without_data_loss() {
+        let dir = Directory::new();
+        let path = dir.primary();
+        let v1 = br#"{"formatVersion":1,"settings":{"favorites":["359"],"compact":true,"competitionView":"both","matchAlerts":{"m1":{"enabled":true,"expiresAt":"2026-12-31T00:00:00Z"}}},"matches":[{"id":"m1","home":{"id":"359","name":"Arsenal","short":"ARS","logo":null},"away":{"id":"363","name":"Chelsea","short":"CHE","logo":null},"homeScore":null,"awayScore":null,"kickoff":"2026-11-07T15:00:00Z","status":"scheduled","detail":"Scheduled","competition":"Premier League"}],"updatedAt":"2026-10-28T12:00:00Z"}"#;
+        fs::write(&path, v1).unwrap();
+
+        let loaded = load(&path).unwrap().snapshot;
+        assert_eq!(loaded.format_version, SNAPSHOT_FORMAT_VERSION);
+        assert_eq!(loaded.format_version, 2);
+        assert_eq!(loaded.settings.favorites, ["359"]);
+        assert!(loaded.settings.compact);
+        assert_eq!(
+            loaded.settings.competition_view,
+            crate::model::CompetitionView::from_list([
+                crate::model::Competition::PremierLeague,
+                crate::model::Competition::ChampionsLeague,
+            ])
+        );
+        assert!(loaded.settings.match_alerts["m1"].enabled);
+        assert_eq!(
+            loaded.matches[0].league,
+            crate::model::Competition::PremierLeague
+        );
+        assert_eq!(
+            loaded.league_status[crate::model::Competition::PremierLeague.slug()].updated_at,
+            loaded.updated_at
+        );
+
+        save(&path, &loaded).unwrap();
+        let saved: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        assert_eq!(saved["formatVersion"], 2);
+        assert_eq!(
+            saved["settings"]["competitionView"],
+            serde_json::json!(["premierLeague", "championsLeague"])
+        );
+    }
+
+    #[test]
     fn future_snapshot_survives_load_reset_and_save_in_either_slot() {
         let future_version = SNAPSHOT_FORMAT_VERSION + 1;
         // A newer version need not have the same field types as this version.
@@ -735,6 +773,7 @@ mod tests {
                 high_water: 1,
                 seen_at: "2026-10-28T12:00:00Z".into(),
                 reminder_kickoff: None,
+                ..Default::default()
             },
         );
         let expected = serde_json::to_value(&snapshot).unwrap();

@@ -1,8 +1,11 @@
 type Status = 'scheduled' | 'live' | 'halftime' | 'fulltime' | 'postponed' | 'cancelled' | 'suspended' | 'unknown';
 export type Competition = 'premierLeague' | 'championsLeague' | 'laLiga' | 'bundesliga' | 'serieA' | 'ligue1';
-export type CompetitionView = Competition | 'both';
+export type CompetitionSelection = Competition | 'all' | Competition[];
+/** Persisted competition filter; legacy `'both'` is migrated on read to `['premierLeague', 'championsLeague']`. */
+export type CompetitionView = CompetitionSelection | 'both';
 export type TemperatureUnit = 'celsius' | 'fahrenheit';
 export type TimeFormat = 'system' | '12h' | '24h';
+export type FixtureGrouping = 'kickoff' | 'competition';
 export const TEXT_SIZES = [100, 125, 150] as const;
 export type TextSize = (typeof TEXT_SIZES)[number];
 export interface Team {
@@ -10,6 +13,14 @@ export interface Team {
   name: string;
   short: string;
   logo?: string | null;
+}
+export interface FormMatch {
+  result: 'W' | 'D' | 'L';
+  opponent: string;
+  home: boolean;
+  goalsFor: number;
+  goalsAgainst: number;
+  date: string;
 }
 export interface StandingsRow {
   team: Team;
@@ -23,8 +34,9 @@ export interface StandingsRow {
   goalDifference: number;
   points: number;
   note?: string | null;
-  zone?: 'ucl' | 'uel' | 'uecl' | 'playoff' | 'relegation' | string | null;
+  zone?: 'ucl' | 'uel' | 'uecl' | 'playoff' | 'relegationPlayoff' | 'relegation' | 'eliminated' | string | null;
   form?: Array<'W' | 'D' | 'L'>;
+  formMatches?: Array<FormMatch | null>;
 }
 export interface LeagueTable {
   league: Competition;
@@ -43,6 +55,8 @@ export interface Match {
   homeScore?: number | null;
   awayScore?: number | null;
   shootout?: { home: number; away: number } | null;
+  /** Players sent off per side; missing when the feed did not report cards. */
+  redCards?: { home: number; away: number } | null;
   kickoff: string;
   status: Status;
   detail: string;
@@ -78,6 +92,7 @@ export interface Settings {
   compact: boolean;
   alwaysOnTop: boolean;
   startHidden: boolean;
+  closeToTray?: boolean;
   hideHintShown?: boolean;
   reducedMotion: boolean;
   singleKeyShortcuts: boolean;
@@ -85,13 +100,17 @@ export interface Settings {
   theme: 'dark' | 'light' | 'system';
   temperatureUnit?: TemperatureUnit;
   timeFormat?: TimeFormat;
+  fixtureGrouping?: FixtureGrouping;
   textSize?: TextSize;
   competitionView: CompetitionView;
   reminders: boolean;
   reminderMinutes: number;
   starts: boolean;
   goals: boolean;
+  halfTime?: boolean;
   fullTime?: boolean;
+  redCards?: boolean;
+  notificationSound?: boolean;
 }
 export interface Snapshot {
   matches: Match[];

@@ -111,7 +111,7 @@ it('refreshes the score feed from ticker mode even when the table was selected',
   await waitFor(() => expect(bridge.invoke.mock.calls.some(([command]) => command === 'get_standings')).toBe(true));
   fireEvent.click(screen.getByRole('button', { name: 'Ticker mode' }));
   const tickerRefresh = await screen.findByRole('button', { name: 'Refresh scores' });
-  expect(document.querySelector('.ticker-freshness')?.getAttribute('title')).toMatch(/^Updated/);
+  expect(document.querySelector('.ticker-freshness')?.getAttribute('title')).toMatch(/^Live scores updated/);
   bridge.invoke.mockClear();
   fireEvent.click(tickerRefresh);
   await waitFor(() => expect(bridge.invoke.mock.calls.some(([command]) => command === 'refresh')).toBe(true));
@@ -154,7 +154,7 @@ it('reports a failed refresh as stale saved data until a refresh succeeds', asyn
   });
   await waitFor(() => expect(useApp.getState().refreshFailed).toBe(false));
   expect(screen.queryByText('Refresh failed · showing saved')).toBeNull();
-  expect(screen.getByText('Updated')).toBeTruthy();
+  expect(screen.getByText('Live scores updated')).toBeTruthy();
 });
 
 it('registers native listeners before reading the first snapshot', async () => {

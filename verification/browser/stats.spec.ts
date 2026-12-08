@@ -254,12 +254,25 @@ test('key statistics fit 392x756 with quiet stable team colors and accessible ex
   });
   expect(visual.shots).toHaveLength(2);
   expect(visual.shots[0]).not.toBe(visual.shots[1]);
-  expect(visual.fouls[0]).toBe(visual.fouls[1]);
-  expect(visual.shots).toContain(visual.fouls[0]);
-  expect(visual.awayBar).toBe('rgb(139, 147, 161)');
+  expect(visual.fouls).toHaveLength(2);
+  expect(visual.awayBar).toBe('rgb(100, 116, 139)');
   expect(Number.parseFloat(visual.valueSize ?? '99')).toBeLessThanOrEqual(15.5);
   expect(visual.count).toBe(true);
   expect(visual.dotted).toBe(false);
+
+  const barWidths = await page.getByRole('row', { name: /Pass completion|Possession/ }).evaluateAll((rows) =>
+    rows.map((row) => {
+      const bar = row.querySelector('.comparison-bar')!;
+      const tracks = [...bar.querySelectorAll('.comparison-track')].map((track) => track.getBoundingClientRect().width);
+      return { tracks: tracks.length, gap: bar.getBoundingClientRect().width - tracks[0] - tracks[1] };
+    }),
+  );
+  expect(barWidths).toHaveLength(2);
+  for (const bar of barWidths) {
+    expect(bar.tracks).toBe(2);
+    expect(bar.gap).toBeGreaterThanOrEqual(4);
+    expect(bar.gap).toBeLessThanOrEqual(8);
+  }
 
   const explain = page.getByRole('button', { name: 'Explain Expected goals (xG)' });
   await expect(explain).toBeVisible();

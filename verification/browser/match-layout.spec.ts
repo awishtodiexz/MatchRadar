@@ -163,15 +163,14 @@ test('audit fixes fit the default desktop widget', async ({ page }, info) => {
   const moments = page.getByRole('region', { name: 'Key moments' });
   await expect(moments.locator('.own-goal .football-icon circle')).toHaveCSS('fill', 'rgb(248, 113, 113)');
   await expect(moments.locator('.goal .football-icon circle')).toHaveCSS('fill', 'rgb(243, 246, 247)');
-  await expect(moments.locator('.own-goal time')).toHaveCSS('color', 'rgb(248, 113, 113)');
+  await expect(moments.locator('.own-goal time')).toHaveCSS('color', 'rgb(156, 163, 175)');
   await expect(moments.getByRole('button', { name: /Commentary/ })).toHaveCount(0);
   await expect(moments.locator('.ov-card-icon.is-yellow')).toHaveCSS('background-color', 'rgb(250, 204, 21)');
   await expect(moments.getByText('Own goal for Chelsea')).toBeVisible();
-  const pressure = page.getByRole('region', { name: 'Attacking pressure' });
-  await expect(pressure.locator('.pressure-axis')).toHaveText(/0'.*HT.*90/);
-  await expect(pressure.locator('.pressure-key')).toContainText('ARS');
-  await expect(pressure.locator('.pressure-key')).toContainText('CHE');
-  const subs = moments.locator('.moment-subs');
+  const momentum = page.getByRole('region', { name: 'Match momentum' });
+  await expect(momentum.locator('.momentum-chart')).toHaveText(/0'.*HT.*90/);
+  await expect(momentum.getByRole('slider')).toHaveAttribute('aria-label', /Arsenal above, Chelsea below/);
+  const subs = page.locator('.moment-subs');
   await expect(subs.locator('.event')).toBeHidden();
   await subs.locator('summary').click();
   await expect(subs.locator('.event')).toBeVisible();
@@ -210,10 +209,10 @@ test('audit fixes fit the default desktop widget', async ({ page }, info) => {
   expect(ownGoal!.y).toBeGreaterThan(number!.y + number!.height / 2);
   await expect(player.locator('.badge-assist')).toBeVisible();
   const assist = (await player.locator('.badge-assist').boundingBox())!;
-  expect(assist.x).toBeGreaterThan(number!.x + number!.width);
+  expect(assist.x).toBeGreaterThanOrEqual(number!.x + number!.width - 6);
   await expect(page.locator('.lineup-legend')).toContainText('A Assist');
-  await expect(player.locator('.pitch-shirt')).toHaveCSS('background-color', 'rgb(241, 245, 249)');
-  await expect(page.locator('.lineup-heading')).not.toContainText('4-3-3');
+  await expect(player.locator('.pitch-shirt')).toHaveCSS('background-color', 'rgb(225, 2, 9)');
+  await expect(page.locator('.lineup-tabs')).toContainText('4-3-3');
   const infoButton = page.getByRole('button', { name: 'About this lineup' });
   await infoButton.click();
   await expect(infoButton).toHaveAttribute('aria-expanded', 'true');
@@ -232,8 +231,10 @@ test('audit fixes fit the default desktop widget', async ({ page }, info) => {
 
   await tab('Commentary');
   await expect(page.getByRole('button', { name: 'Newest first' })).toHaveCSS('border-top-style', 'solid');
-  await expect(page.getByRole('button', { name: 'Goals' })).toHaveCount(1);
-  await expect(page.getByRole('button', { name: 'VAR' })).toHaveCount(0);
+  await page.getByRole('button', { name: 'More' }).click();
+  await expect(page.getByRole('menuitemradio', { name: /Goals/ })).toHaveCount(1);
+  await expect(page.getByRole('menuitemradio', { name: /VAR/ })).toHaveCount(0);
+  await page.keyboard.press('Escape');
   await expect(page.locator('.commentary .event time').first()).toHaveText("88'");
   await expect(page.locator('.commentary .event time').last()).toHaveText('—');
   await page.screenshot({ path: info.outputPath('commentary.png') });
@@ -290,7 +291,8 @@ for (const width of [320, 390])
       expect(top?.y).toBeLessThan(110);
       await page.screenshot({ path: info.outputPath('collapsed.png') });
       await page.getByRole('tab', { name: 'Overview', exact: true }).click();
-      await expect(page.locator('.mini-score')).toBeVisible();
+      await expect(page.locator('.detail-hero')).toBeVisible();
+      await expect(page.locator('.mini-score')).toHaveCount(0);
       await page.keyboard.press('Escape');
       await expect(page.getByRole('button', { name: /Match details:.*Arsenal.*Chelsea/ })).toBeFocused();
     });

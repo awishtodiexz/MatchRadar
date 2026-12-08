@@ -4,19 +4,17 @@ import Check from 'lucide-react/icons/check';
 import Search from 'lucide-react/icons/search';
 import X from 'lucide-react/icons/x';
 import { useApp } from '../store';
-import { allBundledClubs, championsLeagueClubs, clubs, clubMatchesSearch, searchText } from '../teams';
-import type { CompetitionView, Settings, Team } from '../types';
+import { allBundledClubs, clubMatchesSearch, searchText } from '../teams';
+import type { Settings, Team } from '../types';
 import { Badge } from './WidgetUi';
 
-const FEATURED_PL = ['359', '362', '363', '364', '382', '360', '361', '367'];
-const FEATURED_UCL = ['86', '83', '132', '160', '110', '103', '111', '124'];
+const FEATURED_CLUBS = ['359', '364', '382', '363', '360', '86', '83', '132', '160', '110', '111', '124'];
 const GRID_ID = 'onboarding-clubs';
 
-type Draft = { favorites: string[]; competitionView: CompetitionView };
+type Draft = { favorites: string[] };
 
 let draft: { setup: string; value: Draft } | null = null;
-const setupKey = (settings: Settings) =>
-  JSON.stringify([settings.competitionView, settings.onboardingCompleted ?? null, settings.favorites]);
+const setupKey = (settings: Settings) => JSON.stringify([settings.onboardingCompleted ?? null, settings.favorites]);
 const readDraft = (settings: Settings) => (draft?.setup === setupKey(settings) ? draft.value : null);
 const clearDraft = () => {
   draft = null;
@@ -33,9 +31,6 @@ export function OnboardingCard({
   saving: boolean;
   onComplete: (patch: Partial<Settings>, trigger: HTMLButtonElement) => void;
 }) {
-  const [competitionView, setCompetitionView] = useState<CompetitionView>(
-    () => readDraft(settings)?.competitionView ?? settings.competitionView,
-  );
   const [selected, setSelected] = useState<string[]>(() => readDraft(settings)?.favorites ?? settings.favorites);
   const [query, setQuery] = useState('');
   const [browseAll, setBrowseAll] = useState(false);
@@ -48,8 +43,8 @@ export function OnboardingCard({
   }, [confirmSkip]);
   useEffect(() => {
     if (skipped.current) return;
-    draft = { setup: setupKey(settings), value: { favorites: selected, competitionView } };
-  }, [settings, selected, competitionView]);
+    draft = { setup: setupKey(settings), value: { favorites: selected } };
+  }, [settings, selected]);
   useEffect(
     () => () => {
       if (useApp.getState().snapshot?.settings.onboardingCompleted) clearDraft();
@@ -61,15 +56,6 @@ export function OnboardingCard({
   const selectedClubs = useMemo(
     () => selected.map((id) => byId.get(id)).filter((club): club is Team => !!club),
     [selected, byId],
-  );
-  const pool = useMemo(
-    () =>
-      competitionView === 'championsLeague'
-        ? championsLeagueClubs
-        : competitionView === 'both'
-          ? allBundledClubs
-          : clubs,
-    [competitionView],
   );
   const needle = searchText(query);
   const found = useMemo(() => {
@@ -83,16 +69,10 @@ export function OnboardingCard({
       );
   }, [needle]);
   const featured = useMemo(() => {
-    const ids =
-      competitionView === 'premierLeague'
-        ? FEATURED_PL
-        : competitionView === 'championsLeague'
-          ? FEATURED_UCL
-          : [...FEATURED_PL.slice(0, 6), ...FEATURED_UCL.slice(0, 6)];
-    const list = ids.map((id) => byId.get(id)).filter((club): club is Team => !!club);
-    return list.length ? list : [...pool].sort(byName).slice(0, 8);
-  }, [competitionView, byId, pool]);
-  const visibleClubs = needle ? found : browseAll ? [...pool].sort(byName) : featured;
+    const list = FEATURED_CLUBS.map((id) => byId.get(id)).filter((club): club is Team => !!club);
+    return list.length ? list : [...allBundledClubs].sort(byName).slice(0, 12);
+  }, [byId]);
+  const visibleClubs = needle ? found : browseAll ? [...allBundledClubs].sort(byName) : featured;
 
   const toggle = (id: string) => {
     skipped.current = false;
@@ -113,13 +93,13 @@ export function OnboardingCard({
       setSelected([]);
       setConfirmSkip(false);
     }
-    onComplete({ onboardingCompleted: true, competitionView, favorites, favoriteClubs }, event.currentTarget);
+    onComplete({ onboardingCompleted: true, competitionView: 'all', favorites, favoriteClubs }, event.currentTarget);
   };
 
   const countLabel = needle
     ? `${found.length} ${found.length === 1 ? 'club matches' : 'clubs match'} “${query.trim()}”`
     : browseAll
-      ? `All ${pool.length} clubs`
+      ? `All ${allBundledClubs.length} clubs`
       : `${featured.length} featured clubs`;
 
   return (
@@ -127,7 +107,10 @@ export function OnboardingCard({
       <div className="onboarding-head">
         <div>
           <h2>Pick your clubs</h2>
-          <p>Follow clubs to filter their matches and choose alerts in Settings.</p>
+          <p>
+            Get alerts for goals, half-time, and full-time in your followed clubs’ matches. Customize alerts anytime in
+            Settings.
+          </p>
         </div>
         <div className="onboarding-skip">
           {confirmSkip ? (
@@ -164,25 +147,6 @@ export function OnboardingCard({
             </button>
           )}
         </div>
-      </div>
-      <div className="onboarding-comps" role="group" aria-label="Leagues you follow">
-        {(
-          [
-            ['premierLeague', 'Premier League'],
-            ['championsLeague', 'Champions League'],
-            ['both', 'Both'],
-          ] as const
-        ).map(([value, label]) => (
-          <button
-            key={value}
-            type="button"
-            disabled={saving}
-            aria-pressed={competitionView === value}
-            onClick={() => setCompetitionView(value)}
-          >
-            {label}
-          </button>
-        ))}
       </div>
       <label className="search onboarding-search">
         <Search size={14} aria-hidden="true" />
@@ -245,7 +209,7 @@ export function OnboardingCard({
               disabled={saving}
               onClick={() => setBrowseAll((value) => !value)}
             >
-              {browseAll ? 'Show featured clubs' : `Browse all ${pool.length} clubs`}
+              {browseAll ? 'Show featured clubs' : `Browse all ${allBundledClubs.length} clubs`}
             </button>
           )}
         </div>

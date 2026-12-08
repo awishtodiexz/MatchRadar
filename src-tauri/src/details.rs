@@ -13,6 +13,8 @@ use std::{
 use tokio::sync::Mutex as AsyncMutex;
 #[path = "details_statistics.rs"]
 mod statistics;
+#[path = "details_territory.rs"]
+mod territory;
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Event {
@@ -194,6 +196,8 @@ pub struct Details {
     pub formations: HashMap<String, String>,
     #[serde(default)]
     pub coaches: Vec<Coach>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub territory: Option<territory::Territory>,
     pub updated_at: String,
     pub error: Option<String>,
     pub stale: bool,
@@ -224,6 +228,8 @@ impl Details {
             && self.substitutions == other.substitutions
             && self.formations == other.formations
             && self.coaches == other.coaches
+            && self.territory.as_ref().map(territory::Territory::minutes)
+                == other.territory.as_ref().map(territory::Territory::minutes)
     }
 }
 fn strip_controls(value: &str, limit: usize) -> String {
@@ -470,8 +476,10 @@ fn resolved_event_kind(kind: String, body: &str) -> String {
         "end-regular-time".into()
     } else if text.starts_with("own goal by") || text.starts_with("goal! own goal by") {
         "own-goal".into()
-    } else if matches!(kind.as_str(), "" | "aerial") && text.contains(") wins a free kick") {
+    } else if kind != "foul" && text.contains(") wins a free kick") {
         "free-kick".into()
+    } else if text.starts_with("penalty conceded by") {
+        "penalty-conceded".into()
     } else if kind.is_empty() {
         commentary_kind(&text).into()
     } else {
@@ -821,6 +829,21 @@ fn scorer_from_text(body: &str) -> Option<(String, String)> {
     })
 }
 
+fn is_penalty_goal_text(lower: &str) -> bool {
+    [
+        "converts the penalty",
+        "converted the penalty",
+        "scores from the penalty spot",
+        "scored from the penalty spot",
+        "from the penalty spot",
+        "penalty goal",
+        "(pen)",
+        "(pen.)",
+    ]
+    .iter()
+    .any(|phrase| lower.contains(phrase))
+}
+
 #[allow(clippy::too_many_arguments)]
 fn add_scorer(
     rows: &mut Vec<(f64, Scorer)>,
@@ -830,6 +853,7 @@ fn add_scorer(
     name: String,
     team_id: String,
     team_name: String,
+    kind: &str,
     body: &str,
 ) {
     if name.is_empty() {
@@ -839,6 +863,9 @@ fn add_scorer(
         return;
     }
     let lower = body.to_ascii_lowercase();
+    let own_goal = kind == "own-goal" || lower.contains("own goal");
+    let penalty = !own_goal
+        && (matches!(kind, "penalty-scored" | "penalty---scored") || is_penalty_goal_text(&lower));
     rows.push((
         seconds,
         Scorer {
@@ -846,8 +873,8 @@ fn add_scorer(
             team_name: strip_controls(&team_name, 200),
             name: strip_controls(&name, 120),
             minute: strip_controls(&minute, 50),
-            own_goal: lower.contains("own goal"),
-            penalty: lower.contains("penalty") && !lower.contains("own goal"),
+            own_goal,
+            penalty,
         },
     ));
 }
@@ -975,6 +1002,7 @@ pub fn normalize(v: &Value, id: &str, league: Competition) -> Result<Details, St
                     name,
                     team_id.clone().unwrap_or_default(),
                     team_name,
+                    &kind,
                     &body,
                 );
             }
@@ -1124,6 +1152,7 @@ pub fn normalize(v: &Value, id: &str, league: Competition) -> Result<Details, St
                     name,
                     team_id.clone().unwrap_or_default(),
                     team_name,
+                    &kind,
                     &body,
                 );
             }
@@ -1488,6 +1517,17 @@ pub fn normalize(v: &Value, id: &str, league: Competition) -> Result<Details, St
         .take(2)
         .filter_map(|side| id_text(&side["team"]["id"]).or_else(|| id_text(&side["id"])))
         .collect();
+    let venue: Option<String> = v["gameInfo"]["venue"]["fullName"]
+        .as_str()
+        .map(str::trim)
+        .filter(|name| !name.is_empty() && !name.chars().any(char::is_control))
+        .map(|name| name.chars().take(200).collect());
+    let venue_id = id_text(&v["gameInfo"]["venue"]["id"]);
+    let venue_city = normalize_venue_city(
+        venue_id.as_deref(),
+        venue.as_deref(),
+        clean_text(&v["gameInfo"]["venue"]["address"]["city"], 100),
+    );
     Ok(Details {
         match_id: id.into(),
         match_state: v["header"]["competitions"][0]["status"]["type"]["state"]
@@ -1495,12 +1535,8 @@ pub fn normalize(v: &Value, id: &str, league: Competition) -> Result<Details, St
             .filter(|state| matches!(*state, "pre" | "in" | "post"))
             .map(str::to_owned),
         league,
-        venue: v["gameInfo"]["venue"]["fullName"]
-            .as_str()
-            .map(str::trim)
-            .filter(|name| !name.is_empty() && !name.chars().any(char::is_control))
-            .map(|name| name.chars().take(200).collect()),
-        venue_city: clean_text(&v["gameInfo"]["venue"]["address"]["city"], 100),
+        venue,
+        venue_city,
         referee: referee(v),
         capacity: v["gameInfo"]["venue"]["capacity"]
             .as_u64()
@@ -1523,14 +1559,48 @@ pub fn normalize(v: &Value, id: &str, league: Competition) -> Result<Details, St
         substitutions,
         formations,
         coaches,
+        territory: None,
         updated_at: Utc::now().to_rfc3339(),
         error: None,
         stale: false,
     })
 }
+fn normalize_venue_city(
+    venue_id: Option<&str>,
+    venue_name: Option<&str>,
+    raw_city: Option<String>,
+) -> Option<String> {
+    let is_stade_de_laube = venue_id == Some("10681")
+        || venue_name.is_some_and(|name| {
+            let normalized = name
+                .trim()
+                .to_lowercase()
+                .replace(['\u{2018}', '\u{2019}'], "'");
+            normalized == "stade de l'aube"
+        });
+    if is_stade_de_laube {
+        return Some("Troyes".into());
+    }
+    raw_city.and_then(|city| {
+        let trimmed = city.trim();
+        let lower = trimmed.to_ascii_lowercase();
+        if trimmed.is_empty()
+            || matches!(
+                lower.as_str(),
+                "tbd" | "tbc" | "unknown" | "n/a" | "none" | "-" | "\u{2014}"
+            )
+        {
+            None
+        } else {
+            Some(trimmed.to_string())
+        }
+    })
+}
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
     Live,
+    PreMatchSoon,
     Final,
     Other,
 }
@@ -1673,6 +1743,9 @@ fn valid_cached(d: &Details) -> bool {
                 && bounded(&substitution.player_out, 200)
                 && bounded(&substitution.minute, 50)
         })
+        && d.territory
+            .as_ref()
+            .is_none_or(territory::Territory::is_valid)
         && d.formations.len() <= 2
         && d.formations
             .iter()
@@ -1744,10 +1817,13 @@ impl Cache {
             .client
             .get_or_init(|| crate::provider::client().ok())
             .clone();
+        let saved = lock(&self.entries)
+            .get(&cache_key(league, id))
+            .and_then(|details| details.territory.clone());
         self.get_with(league, id, phase, force, Utc::now(), || async move {
             let client =
                 client.ok_or_else(|| Failure::temporary("Could not create summary client"))?;
-            fetch(&client, league, id).await
+            fetch(&client, league, id, saved).await
         })
         .await
     }
@@ -1767,22 +1843,30 @@ impl Cache {
         Fut: std::future::Future<Output = Result<Details, Failure>>,
     {
         let key = cache_key(league, id);
-        let ttl = if phase == Phase::Live { 60 } else { 900 };
+        let ttl = match phase {
+            Phase::Live => 20,
+            Phase::PreMatchSoon => 60,
+            Phase::Final | Phase::Other => 900,
+        };
+        let force_floor = match phase {
+            Phase::Live => 10,
+            Phase::PreMatchSoon | Phase::Final | Phase::Other => 30,
+        };
         let phase_matches = |d: &Details| match phase {
             Phase::Final => d.match_state.as_deref() == Some("post"),
             Phase::Live => d.match_state.as_deref() != Some("pre"),
-            Phase::Other => true,
+            Phase::PreMatchSoon | Phase::Other => true,
         };
         let fresh = |d: &Details| {
             DateTime::parse_from_rfc3339(&d.updated_at)
                 .map(|t| now.timestamp() - t.timestamp())
                 .unwrap_or(i64::MAX)
         };
-        // A forced refresh bypasses a fresh entry only once it is at least 30s old,
-        // so repeated forced requests cannot hammer ESPN. The back-off still applies.
+        // A forced refresh bypasses a fresh entry only once it passes the force floor
+        // (15s live, 30s otherwise), so repeated forced requests cannot hammer ESPN.
         let reusable = |d: &Details| {
             let age = fresh(d);
-            phase_matches(d) && (0..ttl).contains(&age) && !(force && age >= 30)
+            phase_matches(d) && (0..ttl).contains(&age) && !(force && age >= force_floor)
         };
         if let Some(d) = lock(&self.entries).get(&key) {
             if reusable(d) {
@@ -1934,6 +2018,7 @@ async fn fetch(
     client: &reqwest::Client,
     league: Competition,
     id: &str,
+    saved: Option<territory::Territory>,
 ) -> Result<Details, Failure> {
     let mut response = client
         .get(summary_url(league))
@@ -1975,7 +2060,11 @@ async fn fetch(
             .take(2)
             .filter_map(|side| side["team"]["id"].as_str().map(str::to_owned))
             .collect();
-        statistics::enrich(client, &mut details, &teams).await;
+        let (loaded, ()) = tokio::join!(
+            territory::load(client, league, id, &teams, saved),
+            statistics::enrich(client, &mut details, &teams)
+        );
+        details.territory = Some(loaded);
     }
     Ok(details)
 }

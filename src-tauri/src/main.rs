@@ -37,11 +37,12 @@ use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_window_state::{StateFlags, WindowExt};
 use window::{
     apply_native_frame, dpi_repair_target, ensure_visible, logical_size, logical_size_unbounded,
-    resize, restore_target, rollback_window,
+    resize, restore_target, rollback_window, set_webview_low_memory,
 };
 
 struct State {
     snapshot: Mutex<Snapshot>,
+    persist_lock: Mutex<()>,
     path: PathBuf,
     wake: tokio::sync::Notify,
     notification_wake: tokio::sync::Notify,
@@ -57,37 +58,55 @@ fn snapshot_lock(state: &State) -> std::sync::MutexGuard<'_, Snapshot> {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
-fn write_snapshot(state: &State, snapshot: &Snapshot) -> Result<(), String> {
-    persistence::save(&state.path, snapshot)
+pub(crate) fn persist_lock(state: &State) -> std::sync::MutexGuard<'_, ()> {
+    state
+        .persist_lock
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+pub(crate) fn mark_persisted(state: &State) {
+    *state
+        .last_persist
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(std::time::Instant::now());
 }
 fn persist(state: &State) -> Result<(), String> {
-    persist_with(state, |snapshot| write_snapshot(state, snapshot))
+    persist_with(state, |snapshot| persistence::save(&state.path, snapshot))
 }
 fn persist_with(
     state: &State,
     save: impl FnOnce(&Snapshot) -> Result<(), String>,
 ) -> Result<(), String> {
-    let snapshot = snapshot_lock(state);
+    let _guard = persist_lock(state);
+    let snapshot = snapshot_lock(state).clone();
     save(&snapshot)?;
-    *state
+    mark_persisted(state);
+    Ok(())
+}
+fn persist_periodic_due(state: &State) -> bool {
+    let now = std::time::Instant::now();
+    state
         .last_persist
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(std::time::Instant::now());
-    Ok(())
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .is_none_or(|previous| now.duration_since(previous) >= Duration::from_secs(300))
 }
 /// Poll snapshots are written at most every five minutes; settings, details and
 /// results still persist immediately. Score data is re-fetched on startup anyway.
 fn persist_periodic(state: &State) -> Result<(), String> {
-    let now = std::time::Instant::now();
-    let due = state
-        .last_persist
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .is_none_or(|previous| now.duration_since(previous) >= Duration::from_secs(300));
-    if !due {
+    if !persist_periodic_due(state) {
         return Ok(());
     }
     persist(state)
+}
+fn persist_periodic_locked(state: &State) -> Result<(), String> {
+    if !persist_periodic_due(state) {
+        return Ok(());
+    }
+    let snapshot = snapshot_lock(state).clone();
+    persistence::save(&state.path, &snapshot)?;
+    mark_persisted(state);
+    Ok(())
 }
 /// Append one diagnostic line, rotating the log once it passes 1 MB.
 fn append_log(path: &Path, message: &str) {
@@ -210,6 +229,16 @@ async fn get_match_details(
             match m.status.as_str() {
                 "live" | "halftime" => details::Phase::Live,
                 "fulltime" => details::Phase::Final,
+                "scheduled"
+                    if DateTime::parse_from_rfc3339(&m.kickoff)
+                        .ok()
+                        .is_some_and(|k| {
+                            let secs = (k.with_timezone(&Utc) - Utc::now()).num_seconds();
+                            (-600..=5400).contains(&secs)
+                        }) =>
+                {
+                    details::Phase::PreMatchSoon
+                }
                 _ => details::Phase::Other,
             },
         )
@@ -217,27 +246,36 @@ async fn get_match_details(
     let mut data = cache
         .get(league, &id, phase, force.unwrap_or(false))
         .await?;
-    let state = app.state::<State>();
-    let persistence = {
-        let mut snapshot = snapshot_lock(&state);
-        let mut next = snapshot.clone();
-        let persistence = update_detail_cache(&mut next, &data, phase);
-        match persistence {
-            DetailPersist::None => {}
-            DetailPersist::Periodic => {
-                snapshot.detail_cache = next.detail_cache;
+    let detail_for_save = data.clone();
+    let app_for_save = app.clone();
+    let save_result = tauri::async_runtime::spawn_blocking(move || {
+        let state = app_for_save.state::<State>();
+        let _persist_guard = persist_lock(&state);
+        let (persistence, next) = {
+            let mut snapshot = snapshot_lock(&state);
+            let mut next = snapshot.clone();
+            let persistence = update_detail_cache(&mut next, &detail_for_save, phase);
+            if persistence == DetailPersist::Periodic {
+                snapshot.detail_cache = next.detail_cache.clone();
             }
-            DetailPersist::Immediate => match write_snapshot(&state, &next) {
-                Ok(()) => *snapshot = next,
-                Err(error) => attach_detail_persistence_error(&mut data, &error),
-            },
+            (persistence, next)
+        };
+        match persistence {
+            DetailPersist::None => Ok(()),
+            DetailPersist::Periodic => persist_periodic_locked(&state),
+            DetailPersist::Immediate => {
+                persistence::save(&state.path, &next)?;
+                let mut snapshot = snapshot_lock(&state);
+                update_detail_cache(&mut snapshot, &detail_for_save, phase);
+                mark_persisted(&state);
+                Ok(())
+            }
         }
-        persistence
-    };
-    if persistence == DetailPersist::Periodic {
-        if let Err(error) = persist_periodic(&state) {
-            attach_detail_persistence_error(&mut data, &error);
-        }
+    })
+    .await
+    .map_err(|e| format!("Persist detail cache task failed: {e}"))?;
+    if let Err(error) = save_result {
+        attach_detail_persistence_error(&mut data, &error);
     }
     Ok(data)
 }
@@ -305,13 +343,20 @@ fn save_settings_blocking(
     }
     let enable_start_hidden = settings.start_hidden && !old.settings.start_hidden;
     let saved = (|| {
+        let _persist_guard = persist_lock(state);
+        let next = {
+            let snapshot = snapshot_lock(state);
+            // Clone after native calls so a completed poll cannot be lost while resizing.
+            let mut next = snapshot.clone();
+            apply_settings(&mut next, settings.clone());
+            next.expanded_size = expanded_size;
+            next
+        };
+        persistence::save(&state.path, &next)?;
         let mut snapshot = snapshot_lock(state);
-        // Clone after native calls so a completed poll cannot be lost while resizing.
-        let mut next = snapshot.clone();
-        apply_settings(&mut next, settings);
-        next.expanded_size = expanded_size;
-        write_snapshot(state, &next)?;
-        *snapshot = next;
+        apply_settings(&mut snapshot, settings);
+        snapshot.expanded_size = expanded_size;
+        mark_persisted(state);
         Ok::<_, String>(())
     })();
     if let Err(error) = saved {
@@ -327,6 +372,7 @@ fn save_settings_blocking(
             error
         });
     }
+    state.wake.notify_one();
     state.notification_wake.notify_one();
     if enable_start_hidden && app.autolaunch().is_enabled().unwrap_or(false) {
         // Rewrite the Run entry so an older install gains the --hidden argument.
@@ -375,13 +421,17 @@ fn refresh(app: tauri::AppHandle, state: tauri::State<'_, State>) {
     state.wake.notify_one();
 }
 #[tauri::command]
-fn test_notification(app: tauri::AppHandle) -> Result<(), String> {
-    app.notification()
+fn test_notification(app: tauri::AppHandle, state: tauri::State<'_, State>) -> Result<(), String> {
+    let sound = snapshot_lock(&state).settings.notification_sound;
+    let mut builder = app
+        .notification()
         .builder()
         .title("MatchRadar")
-        .body("You're all set for matchday.")
-        .show()
-        .map_err(|e| e.to_string())
+        .body("You're all set for matchday.");
+    if sound {
+        builder = builder.sound("Default");
+    }
+    builder.show().map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -477,19 +527,22 @@ fn set_tray_visible(app: &tauri::AppHandle, visible: bool) {
     }
 }
 
+fn mark_first_hide_shown(state: &State) -> bool {
+    let mut snapshot = snapshot_lock(state);
+    if snapshot.settings.hide_hint_shown {
+        false
+    } else {
+        snapshot.settings.hide_hint_shown = true;
+        true
+    }
+}
+
 fn notify_first_hide(app: &tauri::AppHandle) {
-    let should_notify = {
-        let state = app.state::<State>();
-        let mut snapshot = snapshot_lock(&state);
-        if snapshot.settings.hide_hint_shown {
-            false
-        } else {
-            snapshot.settings.hide_hint_shown = true;
-            let _ = write_snapshot(&state, &snapshot);
-            true
-        }
-    };
-    if should_notify {
+    if mark_first_hide_shown(&app.state::<State>()) {
+        let handle = app.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            let _ = persist(&handle.state::<State>());
+        });
         let _ = app
             .notification()
             .builder()
@@ -535,24 +588,28 @@ fn spawn_monitored(
 fn submit_notification(
     app: &tauri::AppHandle,
     event: &model::PendingNotification,
+    sound: bool,
 ) -> Result<(), delivery::SubmissionError> {
     // In plugin 2.8.0 this acknowledges background dispatch, not OS display.
-    app.notification()
+    let mut builder = app
+        .notification()
         .builder()
         .title("MatchRadar")
         .body(&event.body)
-        .extra("matchId", &event.match_id)
-        .show()
-        .map_err(|error| {
-            let unavailable = matches!(&error,
+        .extra("matchId", &event.match_id);
+    if sound {
+        builder = builder.sound("Default");
+    }
+    builder.show().map_err(|error| {
+        let unavailable = matches!(&error,
                 tauri_plugin_notification::Error::Io(e)
                     if e.kind() == std::io::ErrorKind::PermissionDenied);
-            if unavailable {
-                delivery::SubmissionError::Unavailable(error.to_string())
-            } else {
-                delivery::SubmissionError::Temporary(error.to_string())
-            }
-        })
+        if unavailable {
+            delivery::SubmissionError::Unavailable(error.to_string())
+        } else {
+            delivery::SubmissionError::Temporary(error.to_string())
+        }
+    })
 }
 
 fn deliver_notifications_step<S, W, L>(
@@ -603,13 +660,19 @@ async fn deliver_notifications(app: tauri::AppHandle) {
         {
             Some(deadline.saturating_duration_since(tokio::time::Instant::now()))
         } else {
+            let _persist_guard = persist_lock(&state);
             let mut snapshot = snapshot_lock(&state);
+            let sound = snapshot.settings.notification_sound;
             deliver_notifications_step(
                 &mut snapshot,
                 &mut save_failures,
                 Utc::now,
-                |event| submit_notification(&app, event),
-                |next| write_snapshot(&state, next),
+                |event| submit_notification(&app, event, sound),
+                |next| {
+                    persistence::save(&state.path, next)?;
+                    mark_persisted(&state);
+                    Ok(())
+                },
                 |message| notification_log(&state, message),
             );
             if save_failures > 0 {
@@ -686,7 +749,7 @@ async fn poll(app: tauri::AppHandle) {
             let snapshot = snapshot_lock(&state);
             Competition::ALL.map(|league| league_expansion::should_poll(league, &snapshot))
         };
-        let plan: Vec<(usize, Competition, bool, bool)> = Competition::ALL
+        let mut plan: Vec<(usize, Competition, bool, bool)> = Competition::ALL
             .into_iter()
             .enumerate()
             .filter(|(index, _)| force || polled[*index])
@@ -701,20 +764,48 @@ async fn poll(app: tauri::AppHandle) {
                 (run_fixtures || run_scores).then_some((index, league, run_fixtures, run_scores))
             })
             .collect();
-        let mut outcomes = Vec::new();
+        {
+            let snapshot = snapshot_lock(&state);
+            plan.sort_by_key(|(_, league, ..)| scheduling::idle_league(&snapshot, *league));
+        }
+        let ran_fetch = !plan.is_empty();
         let mut host_rate_limit: Option<u64> = None;
-        if !plan.is_empty() {
+        let mut any_response = false;
+        let mut score_ids = Vec::new();
+        let cached = if ran_fetch {
             let cached = {
                 let mut s = snapshot_lock(&state);
                 s.refreshing = true;
                 s.matches.clone()
             };
             let _ = app.emit("snapshot-updated", ());
-            match &client {
-                Ok(client) => {
-                    for (index, league, run_fixtures, run_scores) in plan {
+            cached
+        } else {
+            Vec::new()
+        };
+        // Publish each league as it answers: a stalled request in one league must
+        // not hold back scores and alerts another league already delivered.
+        const POLL_CONCURRENCY: usize = 2;
+        let mut pending = plan.into_iter();
+        let mut in_flight = tokio::task::JoinSet::new();
+        let spawn_league = |set: &mut tokio::task::JoinSet<_>,
+                            (index, league, run_fixtures, run_scores): (
+            usize,
+            Competition,
+            bool,
+            bool,
+        )| {
+            let client = client.clone();
+            let relevant_cached: Vec<_> = cached
+                .iter()
+                .filter(|m| m.league == league)
+                .cloned()
+                .collect();
+            set.spawn(async move {
+                let (fixtures, scores) = match client {
+                    Ok(client) => {
                         let fixtures = if run_fixtures {
-                            provider::fixtures(client, league, today).await
+                            provider::fixtures(&client, league, today).await
                         } else {
                             provider::FetchOutcome::default()
                         };
@@ -724,57 +815,51 @@ async fn poll(app: tauri::AppHandle) {
                             .is_some_and(provider::FetchError::rate_limited);
                         let scores = if run_scores && !limited {
                             // Check yesterday when cached or newly fetched data says it is live.
-                            let mut relevant: Vec<_> = cached
-                                .iter()
-                                .filter(|m| m.league == league)
-                                .cloned()
-                                .collect();
+                            let mut relevant = relevant_cached;
                             if let Some(matches) = &fixtures.matches {
                                 relevant.extend(matches.iter().cloned());
                             }
-                            provider::scores(client, league, today, &relevant).await
+                            provider::scores(&client, league, today, &relevant).await
                         } else {
                             provider::FetchOutcome::default()
                         };
-                        let cooldown = provider::host_cooldown(&[&fixtures, &scores]);
-                        if cooldown.is_some() {
-                            host_rate_limit = cooldown;
-                        }
-                        outcomes.push((index, league, fixtures, scores, Utc::now()));
-                        if cooldown.is_some() {
-                            break;
-                        }
+                        (fixtures, scores)
                     }
-                }
-                Err(error) => {
-                    for (index, league, run_fixtures, run_scores) in plan {
-                        outcomes.push((
-                            index,
-                            league,
-                            if run_fixtures {
+                    Err(error) => {
+                        let outcome = |run: bool| {
+                            if run {
                                 provider::FetchOutcome::failed(error.clone())
                             } else {
                                 provider::FetchOutcome::default()
-                            },
-                            if run_scores {
-                                provider::FetchOutcome::failed(error.clone())
-                            } else {
-                                provider::FetchOutcome::default()
-                            },
-                            Utc::now(),
-                        ));
+                            }
+                        };
+                        (outcome(run_fixtures), outcome(run_scores))
                     }
-                }
-            }
+                };
+                (index, league, fixtures, scores)
+            });
+        };
+        while in_flight.len() < POLL_CONCURRENCY {
+            let Some(item) = pending.next() else {
+                break;
+            };
+            spawn_league(&mut in_flight, item);
         }
-        let requests = provider::take_request_count();
-        let ran_fetch = !outcomes.is_empty();
-        let mut emit_update = ran_fetch;
-        {
-            let mut s = snapshot_lock(&state);
-            let mut any_response = false;
-            let mut score_ids = Vec::new();
-            for (index, league, fixtures, scores, confirmed_at) in outcomes {
+        while let Some(joined) = in_flight.join_next().await {
+            let Ok((index, league, fixtures, scores)) = joined else {
+                continue;
+            };
+            host_rate_limit = match (
+                host_rate_limit,
+                provider::host_cooldown(&[&fixtures, &scores]),
+            ) {
+                (Some(a), Some(b)) => Some(a.max(b)),
+                (Some(a), None) => Some(a),
+                (None, b) => b,
+            };
+            let confirmed_at = Utc::now();
+            {
+                let mut s = snapshot_lock(&state);
                 let applied = refresh::apply_league(&mut s, league, fixtures, scores, confirmed_at);
                 any_response |= applied.any_response;
                 if applied.fixture_attempted {
@@ -813,20 +898,35 @@ async fn poll(app: tauri::AppHandle) {
                         score_retry[index] = None;
                     }
                 }
-                score_ids.extend(applied.score_ids);
-            }
-            if ran_fetch {
                 refresh::finish(&mut s, any_response);
-            }
-            delivery::revalidate(&mut s, &score_ids, Utc::now());
-            if any_response {
-                let overflow = delivery::enqueue(&mut s, &score_ids, Utc::now());
-                if overflow > 0 {
-                    notification_log(
-                        &state,
-                        &format!("Pending queue full; {overflow} candidates omitted"),
-                    );
+                score_ids.extend(applied.score_ids.iter().cloned());
+                delivery::revalidate(&mut s, &score_ids, confirmed_at);
+                if applied.any_response {
+                    let overflow = delivery::enqueue(&mut s, &applied.score_ids, confirmed_at);
+                    if overflow > 0 {
+                        notification_log(
+                            &state,
+                            &format!("Pending queue full; {overflow} candidates omitted"),
+                        );
+                    }
                 }
+            }
+            state.notification_wake.notify_one();
+            let _ = app.emit("snapshot-updated", ());
+            if host_rate_limit.is_some() {
+                in_flight.abort_all();
+                break;
+            }
+            if let Some(item) = pending.next() {
+                spawn_league(&mut in_flight, item);
+            }
+        }
+        let requests = provider::take_request_count();
+        let mut emit_update = ran_fetch;
+        {
+            let mut s = snapshot_lock(&state);
+            if !ran_fetch {
+                delivery::revalidate(&mut s, &[], Utc::now());
             }
             if ran_fetch {
                 match &s.error {
@@ -856,8 +956,13 @@ async fn poll(app: tauri::AppHandle) {
                 &format!("{} {message}", Utc::now().to_rfc3339()),
             );
         }
-        if ran_fetch {
-            if let Err(e) = persist_periodic(&state) {
+        if ran_fetch && persist_periodic_due(&state) {
+            let handle = app.clone();
+            if let Ok(Err(e)) = tauri::async_runtime::spawn_blocking(move || {
+                persist_periodic(&handle.state::<State>())
+            })
+            .await
+            {
                 eprintln!("MatchRadar: {e}");
             }
         }
@@ -868,7 +973,7 @@ async fn poll(app: tauri::AppHandle) {
         }
         let delay = {
             let s = snapshot_lock(&state);
-            let base = scheduling::base_poll_seconds(&s.matches, Utc::now());
+            let base = scheduling::poll_delay_seconds(&s.matches, Utc::now());
             // Wake once a minute through the reminder window so a 5-minute reminder
             // is not missed between coarse fixtures.
             let reminder_window = i64::from(s.settings.reminder_minutes.min(120)) * 60;
@@ -983,6 +1088,7 @@ async fn watch_resume(app: tauri::AppHandle) {
 }
 
 fn show_main_window(window: &tauri::WebviewWindow) {
+    set_webview_low_memory(window, false);
     let _ = window.show();
     let _ = window.unminimize();
     // Place the window before focusing it so a widget restored from a detached
@@ -999,6 +1105,7 @@ fn hide_main_window(window: &tauri::WebviewWindow) -> Result<(), String> {
     window
         .hide()
         .map_err(|error| format!("Could not hide the window: {error}"))?;
+    set_webview_low_memory(window, true);
     set_tray_visible(window.app_handle(), false);
     notify_first_hide(window.app_handle());
     let _ = window.app_handle().emit("window-visibility", false);
@@ -1007,6 +1114,9 @@ fn hide_main_window(window: &tauri::WebviewWindow) -> Result<(), String> {
 
 fn hide_window(window: &tauri::Window) {
     let _ = window.hide();
+    if let Some(wv) = window.app_handle().get_webview_window(window.label()) {
+        set_webview_low_memory(&wv, true);
+    }
     set_tray_visible(window.app_handle(), false);
     notify_first_hide(window.app_handle());
     let _ = window.app_handle().emit("window-visibility", false);
@@ -1149,6 +1259,22 @@ fn main() {
                     if let Err(error) = window.show() {
                         eprintln!("MatchRadar show window: {error}");
                     }
+                } else {
+                    set_webview_low_memory(&window, true);
+                    // Initial WebView2 hydration allocates renderer/GPU working set
+                    // after setup(); re-assert LOW once startup settles if still hidden.
+                    let trim_handle = app.handle().clone();
+                    spawn_monitored("hidden startup trim", false, async move {
+                        tokio::time::sleep(Duration::from_secs(3)).await;
+                        let handle = trim_handle.clone();
+                        let _ = trim_handle.run_on_main_thread(move || {
+                            if let Some(w) = handle.get_webview_window("main") {
+                                if !w.is_visible().unwrap_or(true) {
+                                    set_webview_low_memory(&w, true);
+                                }
+                            }
+                        });
+                    });
                 }
                 // The saved position may belong to a monitor that is no longer attached.
                 // Hidden windows are left alone; showing one recovers its placement.
@@ -1173,6 +1299,7 @@ fn main() {
             app.manage(notification_navigation::Navigation::default());
             app.manage(State {
                 snapshot: Mutex::new(snapshot),
+                persist_lock: Mutex::new(()),
                 path,
                 wake: tokio::sync::Notify::new(),
                 notification_wake: tokio::sync::Notify::new(),
@@ -1298,8 +1425,26 @@ fn main() {
         })
         .on_window_event(|window, event| match event {
             tauri::WindowEvent::CloseRequested { api, .. } => {
-                api.prevent_close();
-                hide_window(window);
+                let close_to_tray = {
+                    let state = window.app_handle().state::<State>();
+                    let value = snapshot_lock(&state).settings.close_to_tray;
+                    value
+                };
+                if close_to_tray {
+                    api.prevent_close();
+                    let handle = window.app_handle().clone();
+                    tauri::async_runtime::spawn_blocking(move || {
+                        if let Err(error) = persist(&handle.state::<State>()) {
+                            eprintln!("MatchRadar persistence on hide: {error}");
+                        }
+                    });
+                    hide_window(window);
+                } else {
+                    if let Err(error) = persist(&window.app_handle().state::<State>()) {
+                        eprintln!("MatchRadar persistence on close: {error}");
+                    }
+                    window.app_handle().exit(0);
+                }
             }
             // The window is tray-only: a minimize from any source (for example
             // Win+Down) hides it instead of leaving it minimized off-screen.
@@ -1381,6 +1526,7 @@ mod persistence_tests {
             .join("state.json");
         let state = State {
             snapshot: Mutex::new(Snapshot::default()),
+            persist_lock: Mutex::new(()),
             path: path.clone(),
             wake: tokio::sync::Notify::new(),
             notification_wake: tokio::sync::Notify::new(),
@@ -1398,6 +1544,7 @@ mod persistence_tests {
     fn periodic_save_serializes_with_acknowledged_settings_writes() {
         let state = std::sync::Arc::new(State {
             snapshot: Mutex::new(Snapshot::default()),
+            persist_lock: Mutex::new(()),
             path: PathBuf::new(),
             wake: tokio::sync::Notify::new(),
             notification_wake: tokio::sync::Notify::new(),
@@ -1414,14 +1561,20 @@ mod persistence_tests {
         let mut writer = None;
         persist_with(&state, |snapshot| {
             assert!(
-                state.snapshot.try_lock().is_err(),
-                "save must retain the snapshot lock"
+                state.snapshot.try_lock().is_ok(),
+                "disk save must not hold the snapshot lock"
+            );
+            assert!(
+                state.persist_lock.try_lock().is_err(),
+                "concurrent disk writes must serialize on persist_lock"
             );
             writer = Some(std::thread::spawn(move || {
                 started.send(()).unwrap();
                 let mut snapshot = snapshot_lock(&competing_state);
                 snapshot.settings.opacity = 80;
-                *competing_disk.lock().unwrap() = snapshot.settings.opacity;
+                drop(snapshot);
+                let _persist = persist_lock(&competing_state);
+                *competing_disk.lock().unwrap() = 80;
             }));
             wait_started.recv().unwrap();
             *disk.lock().unwrap() = snapshot.settings.opacity;
@@ -1430,6 +1583,96 @@ mod persistence_tests {
         .unwrap();
         writer.unwrap().join().unwrap();
         assert_eq!(*disk.lock().unwrap(), 80);
+    }
+    #[test]
+    fn first_hide_and_results_persist_do_not_overwrite_concurrent_settings() {
+        let dir = std::env::temp_dir().join(format!(
+            "matchradar-persist-race-{}-{}",
+            std::process::id(),
+            Utc::now().timestamp_nanos_opt().unwrap()
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("state.json");
+        let state = std::sync::Arc::new(State {
+            snapshot: Mutex::new(Snapshot::default()),
+            persist_lock: Mutex::new(()),
+            path: path.clone(),
+            wake: tokio::sync::Notify::new(),
+            notification_wake: tokio::sync::Notify::new(),
+            force_fixtures: AtomicBool::new(false),
+            settings_lock: Mutex::new(()),
+            refresh_lock: tokio::sync::Mutex::new(()),
+            last_persist: Mutex::new(None),
+            manual_refresh_at: Mutex::new(None),
+        });
+
+        assert!(mark_first_hide_shown(&state));
+        assert!(!mark_first_hide_shown(&state));
+        let settings_guard = persist_lock(&state);
+        let (waiting_tx, waiting_rx) = std::sync::mpsc::channel();
+        let hide_state = state.clone();
+        let hide_persist = std::thread::spawn(move || {
+            waiting_tx.send(()).unwrap();
+            persist(&hide_state).unwrap();
+        });
+        waiting_rx.recv().unwrap();
+        std::thread::sleep(Duration::from_millis(25));
+
+        let settings_snapshot = {
+            let mut snapshot = snapshot_lock(&state);
+            snapshot.settings.opacity = 75;
+            snapshot.clone()
+        };
+        persistence::save(&state.path, &settings_snapshot).unwrap();
+        mark_persisted(&state);
+        drop(settings_guard);
+
+        hide_persist.join().unwrap();
+        let loaded = persistence::load(&path).unwrap().snapshot;
+        assert!(loaded.settings.hide_hint_shown);
+        assert_eq!(loaded.settings.opacity, 75);
+
+        let settings_guard = persist_lock(&state);
+        let (results_tx, results_rx) = std::sync::mpsc::channel();
+        let results_state = state.clone();
+        let confirmed_at = Utc::now();
+        let results_writer = std::thread::spawn(move || {
+            results_tx.send(()).unwrap();
+            results::commit_and_persist_outcomes(
+                &results_state,
+                vec![(
+                    Competition::PremierLeague,
+                    provider::FetchOutcome {
+                        matches: Some(Vec::new()),
+                        error: None,
+                    },
+                    confirmed_at,
+                )],
+            );
+        });
+        results_rx.recv().unwrap();
+        std::thread::sleep(Duration::from_millis(25));
+
+        let settings_snapshot = {
+            let mut snapshot = snapshot_lock(&state);
+            assert!(
+                snapshot.recent_updated_at.is_none(),
+                "results persistence must wait for persist_lock before mutating and cloning snapshot"
+            );
+            snapshot.settings.opacity = 85;
+            snapshot.clone()
+        };
+        persistence::save(&state.path, &settings_snapshot).unwrap();
+        mark_persisted(&state);
+        drop(settings_guard);
+
+        results_writer.join().unwrap();
+        let final_loaded = persistence::load(&path).unwrap().snapshot;
+        assert!(final_loaded.settings.hide_hint_shown);
+        assert!(final_loaded.recent_updated_at.is_some());
+        assert_eq!(final_loaded.settings.opacity, 85);
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }
 
@@ -1463,6 +1706,7 @@ mod detail_cache_tests {
             substitutions: Vec::new(),
             formations: Default::default(),
             coaches: Vec::new(),
+            territory: None,
             updated_at: format!("2026-01-01T00:{minute:02}:00Z"),
             error: None,
             stale: false,

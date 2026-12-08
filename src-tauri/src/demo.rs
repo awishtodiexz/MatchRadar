@@ -200,6 +200,7 @@ fn mock_at(now: DateTime<Utc>) -> Vec<Match> {
                 competition: Competition::PremierLeague.name().into(),
                 leg: None,
                 aggregate: None,
+                red_cards: None,
                 league: Competition::PremierLeague,
             },
         )

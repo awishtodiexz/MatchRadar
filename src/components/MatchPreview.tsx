@@ -3,7 +3,9 @@ import type { Match, Team } from '../types';
 import type { MatchSummary } from '../useMatchSummary';
 import { Badge } from './WidgetUi';
 import { ComparisonBar } from './ComparisonBar';
-import { OverviewCard } from './MatchOverview';
+import { compareStatValues, statPolarity } from '../statComparison';
+import { resolveMatchTeamColors } from '../clubColors';
+import { OverviewCard } from './OverviewCard';
 import { shortPlayerName } from '../presentation';
 import { teamCode } from '../teams';
 
@@ -147,18 +149,11 @@ function FormRow({ team, games: rawGames }: { team: Team; games: FormGame[] }) {
   const shownDay = shown ? dayLabel(shown.date) : undefined;
   return (
     <div className="form-row">
-      <Badge team={team} fallback={false} />
-      <div className="form-name">
-        <strong title={team.name}>{teamCode(team)}</strong>
-        {shown && (
-          <small>
-            {selectedIndex != null ? (shownDay ? `${shownDay}: ` : '') : 'Last: '}
-            {shown.score && `${formScore(shown.score, shown.atHome, shown.result)} `}
-            {shown.atHome ? 'vs' : 'at'} {shown.opponent}
-          </small>
-        )}
-      </div>
-      <div className="form-side">
+      <div className="form-row-top">
+        <div className="form-team">
+          <Badge team={team} fallback={false} />
+          <strong title={team.name}>{team.name}</strong>
+        </div>
         <div className="form-pills">
           {games.map((game, index) => (
             <FormPill
@@ -170,6 +165,17 @@ function FormRow({ team, games: rawGames }: { team: Team; games: FormGame[] }) {
             />
           ))}
         </div>
+      </div>
+      <div className="form-row-meta">
+        {shown ? (
+          <small className="form-last">
+            {selectedIndex != null ? (shownDay ? `${shownDay}: ` : '') : 'Last: '}
+            {shown.score && `${formScore(shown.score, shown.atHome, shown.result)} `}
+            {shown.atHome ? 'vs' : 'at'} {shown.opponent}
+          </small>
+        ) : (
+          <span />
+        )}
         <small className="form-record" aria-label={`${w} wins, ${d} draws, ${l} losses`}>
           {w}W {d}D {l}L
         </small>
@@ -178,32 +184,72 @@ function FormRow({ team, games: rawGames }: { team: Team; games: FormGame[] }) {
   );
 }
 
+const LEADER_STAT_KEYS: Record<string, string> = {
+  saves: 'saves',
+  shots: 'totalShots',
+  'shots on target': 'shotsOnTarget',
+  passes: 'totalPasses',
+  tackles: 'totalTackles',
+  interceptions: 'interceptions',
+  clearances: 'totalClearance',
+  fouls: 'foulsCommitted',
+  'yellow cards': 'yellowCards',
+  'red cards': 'redCards',
+  chances: 'shotAssists',
+};
+
+function confirmedZeroForLeader(category: string, teamId: string, match: Match, data: MatchSummary | null): boolean {
+  if (match.status === 'scheduled') return false;
+  const normalized = category.trim().toLowerCase();
+  if (normalized === 'goals') {
+    const score = teamId === match.home.id ? match.homeScore : match.awayScore;
+    return score === 0;
+  }
+  const statKey = LEADER_STAT_KEYS[normalized];
+  if (!statKey) return false;
+  const stat = data?.statistics.find((entry) => entry.teamId === teamId && entry.name === statKey);
+  if (!stat) return false;
+  return numeric(stat.value) === 0;
+}
+
 function LeaderSide({
   leader,
   side,
   leading,
   figure,
   apps,
+  zeroConfirmed = false,
 }: {
   leader?: Leader;
   side: 'home' | 'away';
   leading: boolean;
   figure: string;
   apps?: string;
+  zeroConfirmed?: boolean;
 }) {
-  if (!leader)
+  if (!leader) {
+    if (zeroConfirmed) {
+      return (
+        <>
+          <div className={'leader-player ' + side}>
+            <span className="leader-zero">None</span>
+          </div>
+          <b className={'leader-value ' + side}>0</b>
+        </>
+      );
+    }
     return (
       <>
         <div className={'leader-player ' + side}>
-          <span className="leader-missing">
-            <span aria-hidden="true">—</span>
-            <span className="sr-only">No player ranked</span>
-          </span>
-          <small aria-hidden="true">{' '}</small>
+          <span className="leader-missing">Unavailable</span>
         </div>
-        <b className={'leader-value ' + side} />
+        <b className={'leader-value ' + side + ' is-missing'}>
+          <span aria-hidden="true">—</span>
+          <span className="sr-only">Statistic unavailable</span>
+        </b>
       </>
     );
+  }
   const meta = apps ? `${apps} ${apps === '1' ? 'app' : 'apps'}` : '';
   const name = (leader.name ?? '').trim() || 'Unknown player';
   return (
@@ -217,7 +263,15 @@ function LeaderSide({
   );
 }
 
-export function MatchPreview({ match, data }: { match: Match; data: MatchSummary | null }) {
+export function MatchPreview({
+  match,
+  data,
+  subdued = false,
+}: {
+  match: Match;
+  data: MatchSummary | null;
+  subdued?: boolean;
+}) {
   const teams = [match.home, match.away];
   const kickoffMs = Date.parse(match.kickoff);
   const preMatchGames = (teamId: string): FormGame[] => {
@@ -249,6 +303,9 @@ export function MatchPreview({ match, data }: { match: Match; data: MatchSummary
   // Only ESPN's own projection is shown. Rust can also derive shares from bookmaker
   // odds (source 'odds'), but a betting price is not a forecast and is not displayed.
   const shares = data?.predictor?.source === 'espn' ? predictorShares(data.predictor) : null;
+  const theme: 'dark' | 'light' =
+    typeof document !== 'undefined' && document.querySelector('.shell.theme-light') ? 'light' : 'dark';
+  const teamColors = resolveMatchTeamColors(match.home, match.away, theme);
   return (
     <>
       {shares && match.status === 'scheduled' && data?.predictor && (
@@ -273,17 +330,24 @@ export function MatchPreview({ match, data }: { match: Match; data: MatchSummary
             role="img"
             aria-label={`${match.home.name} ${shares[0]}%, draw ${shares[1]}%, ${match.away.name} ${shares[2]}%`}
           >
-            <i className="home" style={{ flexGrow: shares[0], minWidth: shares[0] ? 2 : 0 }} />
+            <i
+              className="home"
+              style={{ flexGrow: shares[0], minWidth: shares[0] ? 2 : 0, background: teamColors.home }}
+            />
             <i className="draw" style={{ flexGrow: shares[1], minWidth: shares[1] ? 2 : 0 }} />
-            <i className="away" style={{ flexGrow: shares[2], minWidth: shares[2] ? 2 : 0 }} />
+            <i
+              className="away"
+              style={{ flexGrow: shares[2], minWidth: shares[2] ? 2 : 0, background: teamColors.away }}
+            />
           </div>
         </OverviewCard>
       )}
       {!!formTeams.length && (
         <OverviewCard
           title={match.status === 'scheduled' ? 'Form' : 'Pre-match form'}
-          note="Across competitions · Oldest → Latest"
+          note="All comps · Oldest →"
           label={match.status === 'scheduled' ? 'Form' : 'Pre-match form'}
+          className={subdued ? 'is-subdued' : ''}
         >
           <div className="form-list">
             {formTeams.map((team) => (
@@ -298,14 +362,15 @@ export function MatchPreview({ match, data }: { match: Match; data: MatchSummary
           note={
             match.status === 'scheduled'
               ? [
-                  match.league === 'championsLeague' ? 'UCL' : match.competition,
-                  data?.seasonName?.match(/\b\d{4}[-–/]\d{2,4}\b/)?.[0] ?? 'This season',
+                  match.competition,
+                  data?.seasonName?.match(/\b\d{4}[-–/]\d{2,4}\b/)?.[0]?.replace(/[-/]/g, '–') ?? 'This season',
                 ]
                   .filter(Boolean)
                   .join(' · ')
               : 'This match'
           }
           label="Team leaders"
+          className={subdued ? 'is-subdued' : ''}
         >
           <div className="leader-teams" aria-hidden="true">
             <span>
@@ -319,12 +384,19 @@ export function MatchPreview({ match, data }: { match: Match; data: MatchSummary
           </div>
           <ul className="leader-rows">
             {rows.map(({ category, home, away }) => {
-              const homeValue = home ? numeric(leaderStat(category, home.value).main) : NaN;
-              const awayValue = away ? numeric(leaderStat(category, away.value).main) : NaN;
-              const comparable = Number.isFinite(homeValue) && Number.isFinite(awayValue);
-              const homeLeads = comparable && homeValue > awayValue;
-              const awayLeads = comparable && awayValue > homeValue;
-              const bar = comparable && homeValue + awayValue > 0;
+              const homeZero = !home && confirmedZeroForLeader(category, match.home.id, match, data);
+              const awayZero = !away && confirmedZeroForLeader(category, match.away.id, match, data);
+              const homeValue = home ? numeric(leaderStat(category, home.value).main) : homeZero ? 0 : NaN;
+              const awayValue = away ? numeric(leaderStat(category, away.value).main) : awayZero ? 0 : NaN;
+              const polarity = statPolarity(category);
+              const comparison = compareStatValues(
+                Number.isFinite(homeValue) ? homeValue : null,
+                Number.isFinite(awayValue) ? awayValue : null,
+                polarity,
+              );
+              const homeLeads = comparison.winner === 'home';
+              const awayLeads = comparison.winner === 'away';
+              const bar = comparison.comparable && homeValue + awayValue > 0;
               return (
                 <li key={category} className="leader-row">
                   <LeaderSide
@@ -333,6 +405,7 @@ export function MatchPreview({ match, data }: { match: Match; data: MatchSummary
                     leading={homeLeads}
                     figure={home ? leaderStat(category, home.value).main : ''}
                     apps={withApps && home ? appsFor.get(home) : undefined}
+                    zeroConfirmed={homeZero}
                   />
                   <span className="leader-category">{category}</span>
                   <LeaderSide
@@ -341,8 +414,16 @@ export function MatchPreview({ match, data }: { match: Match; data: MatchSummary
                     leading={awayLeads}
                     figure={away ? leaderStat(category, away.value).main : ''}
                     apps={withApps && away ? appsFor.get(away) : undefined}
+                    zeroConfirmed={awayZero}
                   />
-                  {bar && <ComparisonBar home={homeValue} away={awayValue} className="leader-bar" />}
+                  {bar && (
+                    <ComparisonBar
+                      home={homeValue}
+                      away={awayValue}
+                      winner={comparison.winner}
+                      className="leader-bar"
+                    />
+                  )}
                 </li>
               );
             })}

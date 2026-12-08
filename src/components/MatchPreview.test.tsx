@@ -92,23 +92,23 @@ it('does not highlight a tie', () => {
 
 it('highlights only the away side when it leads', () => {
   const { container } = show(summary({ leaders: [lead('h', 'Shots', 'A', '38'), lead('a', 'Shots', 'B', '41')] }));
-  const leading = container.querySelectorAll('.is-leading');
+  const leading = container.querySelectorAll('.leader-value.is-leading');
   expect(leading).toHaveLength(1);
   expect(leading[0].className).toContain('away');
   expect(leading[0].textContent).toBe('41');
 });
 
 it('parses thousands separators so 1,024 beats 900', () => {
-  const { container } = show(
-    summary({ leaders: [lead('h', 'Passes', 'A', '1,024'), lead('a', 'Passes', 'B', '900')] }),
-  );
-  const leading = container.querySelectorAll('.is-leading');
+  const { container } = show(summary({ leaders: [lead('h', 'Shots', 'A', '1,024'), lead('a', 'Shots', 'B', '900')] }));
+  const leading = container.querySelectorAll('.leader-value.is-leading');
   expect(leading).toHaveLength(1);
   expect(leading[0].className).toContain('home');
   expect(leading[0].textContent).toBe('1,024');
   const [home, away] = container.querySelectorAll<HTMLElement>('.leader-bar i');
-  expect(home.style.width).toBe('53.22%');
-  expect(away.style.width).toBe('46.78%');
+  expect(home.style.width).toBe('100%');
+  expect(away.style.width).toBe('87.89%');
+  expect(home.classList.contains('is-leading')).toBe(true);
+  expect(away.classList.contains('is-leading')).toBe(false);
 });
 
 it('stays neutral and draws no bar for non-numeric figures', () => {
@@ -117,11 +117,13 @@ it('stays neutral and draws no bar for non-numeric figures', () => {
   expect(container.querySelectorAll('.leader-bar')).toHaveLength(0);
 });
 
-it('renders the shared proportional comparison bar from the figures', () => {
+it('renders the shared mirrored comparison bar from the figures', () => {
   const { container } = show(summary({ leaders: [lead('h', 'Shots', 'A', '38'), lead('a', 'Shots', 'B', '41')] }));
   const [home, away] = container.querySelectorAll<HTMLElement>('.leader-bar i');
-  expect(home.style.width).toBe('48.1%');
-  expect(away.style.width).toBe('51.9%');
+  expect(home.style.width).toBe('92.68%');
+  expect(away.style.width).toBe('100%');
+  expect(home.classList.contains('is-leading')).toBe(false);
+  expect(away.classList.contains('is-leading')).toBe(true);
 });
 
 it('shows form tooltips with opponent, score and date', () => {
@@ -156,7 +158,7 @@ it('does not duplicate team codes in predictor labels when crest fallback text i
   expect(container.querySelector('.predictor-away')?.textContent).toBe('12%CHE');
 });
 
-it('does not duplicate the team code in form rows when crest fallback text is needed', () => {
+it('uses recognizable team names in form rows without duplicating crest fallback text', () => {
   const { container } = show(
     summary({
       form: {
@@ -164,8 +166,8 @@ it('does not duplicate the team code in form rows when crest fallback text is ne
       },
     }),
   );
-  expect(container.querySelector('.form-row')?.textContent?.startsWith('LIVLIV')).toBe(false);
-  expect(container.querySelector('.form-row')?.textContent?.startsWith('LIV')).toBe(true);
+  expect(container.querySelector('.form-row')?.textContent?.startsWith('LIV')).toBe(false);
+  expect(container.querySelector('.form-team strong')?.textContent).toBe('Liverpool');
 });
 
 it('shows the matchup predictor with three segments from an ESPN projection', () => {
@@ -231,7 +233,7 @@ it.each(['1-0', '0-1'])('renders a home-loss form score %s from the team perspec
   };
   const { container } = show(summary({ form }));
   expect(container.querySelector('.form-tip')?.textContent).toContain('0–1 vs Arsenal');
-  expect(container.querySelector('.form-name small')?.textContent).toContain('Last: 0–1 vs Arsenal');
+  expect(container.querySelector('.form-last')?.textContent).toContain('Last: 0–1 vs Arsenal');
 });
 
 it.each(['2-1', '1-2'])('renders an away-win form score %s from the team perspective', (score) => {
@@ -240,7 +242,7 @@ it.each(['2-1', '1-2'])('renders an away-win form score %s from the team perspec
   };
   const { container } = show(summary({ form }));
   expect(container.querySelector('.form-tip')?.textContent).toContain('2–1 at Arsenal');
-  expect(container.querySelector('.form-name small')?.textContent).toContain('Last: 2–1 at Arsenal');
+  expect(container.querySelector('.form-last')?.textContent).toContain('Last: 2–1 at Arsenal');
 });
 
 it('orders newest-first form arrays chronologically so the newest match is on the right', () => {
@@ -262,7 +264,32 @@ it('orders newest-first form arrays chronologically so the newest match is on th
   const pills = [...container.querySelectorAll('.form-pill')];
   expect(pills.map((pill) => pill.childNodes[0].textContent)).toEqual(['L', 'D', 'W']);
   expect(pills[2].classList.contains('is-latest')).toBe(true);
-  expect(container.querySelector('.form-name small')?.textContent).toContain('Last: 3–0 vs Newest FC');
+  expect(container.querySelector('.form-last')?.textContent).toContain('Last: 3–0 vs Newest FC');
+});
+
+it('distinguishes a confirmed zero team leader from an unavailable statistic', () => {
+  const completed = { ...match, status: 'fulltime' as const, homeScore: 0, awayScore: 0 };
+  const { container } = show(
+    summary({
+      leaders: [lead('a', 'Saves', 'Nicolas Kocik', '8'), lead('a', 'Crosses', 'Other Player', '5')],
+      statistics: [
+        { teamId: 'h', name: 'saves', label: 'Saves', value: '0' },
+        { teamId: 'a', name: 'saves', label: 'Saves', value: '8' },
+      ],
+    }),
+    completed,
+  );
+  const rows = [...container.querySelectorAll('.leader-row')];
+  expect(rows).toHaveLength(2);
+  // Saves: home has confirmed 0 from statistics -> shows 0, None, and a comparison bar
+  expect(rows[0].querySelector('.leader-value.home')?.textContent).toBe('0');
+  expect(rows[0].querySelector('.leader-player.home')?.textContent).toBe('None');
+  expect(rows[0].querySelector('.leader-value.away')?.textContent).toBe('8');
+  expect(rows[0].querySelector('.leader-bar')).not.toBeNull();
+  // Crosses: no confirming zero stat -> shows Unavailable, dash, and no comparison bar
+  expect(rows[1].querySelector('.leader-player.home')?.textContent).toBe('Unavailable');
+  expect(rows[1].querySelector('.leader-value.home')?.textContent).toContain('—');
+  expect(rows[1].querySelector('.leader-bar')).toBeNull();
 });
 
 it('abbreviates hyphenated leader names cleanly and labels completed-match form as Pre-match form', () => {

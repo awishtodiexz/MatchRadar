@@ -11,21 +11,31 @@ import RectangleHorizontal from 'lucide-react/icons/rectangle-horizontal';
 import Radio from 'lucide-react/icons/radio';
 import RefreshCw from 'lucide-react/icons/refresh-cw';
 import Search from 'lucide-react/icons/search';
-import Settings2 from 'lucide-react/icons/settings-2';
+import Settings from 'lucide-react/icons/settings';
 import Star from 'lucide-react/icons/star';
 import X from 'lucide-react/icons/x';
-import { groupFixtures, groupKickoffClusters, isInProgress, isLive } from './fixtures';
+import { compareSimultaneous, groupFixtures, isInProgress, isLive } from './fixtures';
 import {
-  competitionLeagues,
   competitionName,
   competitionSlug,
   competitionStatus,
   failureDetail,
+  liveScoreStatus,
   rateLimitedUntil,
   resultsFailureDetail,
   resultsStatus,
   updateStatus,
 } from './freshness';
+import {
+  ALL_COMPETITIONS,
+  competitionSelectionSummary,
+  competitionViewKey,
+  isAllCompetitions,
+  leagueInfo,
+  normalizeCompetitionView,
+  selectedCompetitions,
+  singleCompetition,
+} from './leagues';
 import { useApp } from './store';
 import { useLocalDay } from './useLocalDay';
 import { useTickerMode } from './useTickerMode';
@@ -37,11 +47,11 @@ import { liveEmptyState } from './emptyState';
 import type { MatchView } from './matchViews';
 import { TEXT_SIZES } from './types';
 import type { Competition, Match, Team, TextSize } from './types';
-import { dateLabel, matchButtonId, relativeAge, relativeDay, setPreferredTimeFormat, timeLabel } from './presentation';
-import { countdownLabel, useNow } from './countdown';
+import { dateLabel, matchButtonId, relativeAge, setPreferredTimeFormat, timeLabel } from './presentation';
+import { useNow } from './countdown';
 import { SCORE_CHANGE_MS, trackScores } from './scoreTracking';
 import type { ScoreTracking } from './scoreTracking';
-import { MatchCard, ScheduledKickoffTime } from './components/MatchCard';
+import { MatchCard } from './components/MatchCard';
 import { MatchDetails } from './components/MatchDetails';
 import { SettingsPanel } from './components/SettingsPanel';
 import { CompetitionPicker } from './components/CompetitionPicker';
@@ -50,7 +60,7 @@ import { TickerView } from './components/TickerView';
 import { StandingsTable } from './components/StandingsTable';
 import { OnboardingCard } from './components/OnboardingCard';
 import { tickerMatches } from './ticker';
-import { championsLeagueClubs, clubs, clubMatchesSearch, searchText } from './teams';
+import { championsLeagueClubs, clubMatchesSearch, domesticClubs, searchText } from './teams';
 import { isAppVisible, setNativeVisible } from './windowVisibility';
 import type { MatchDetailsHandle } from './components/MatchDetails';
 import type { MatchMemory } from './matchMemory';
@@ -67,11 +77,11 @@ const matchesClubQuery = (match: Match, query: string) =>
   clubMatchesSearch(match.home, query) ||
   clubMatchesSearch(match.away, query) ||
   searchText(match.competition).includes(query);
-const leagueOrder: Competition[] = ['premierLeague', 'championsLeague'];
 const groupMatchesByLeague = (matches: Match[]) =>
-  leagueOrder
-    .map((league) => ({ league, matches: matches.filter((match) => (match.league ?? 'premierLeague') === league) }))
-    .filter((group) => group.matches.length > 0);
+  ALL_COMPETITIONS.map((league) => ({
+    league,
+    matches: matches.filter((match) => (match.league ?? 'premierLeague') === league),
+  })).filter((group) => group.matches.length > 0);
 const stepLabel = (match: Match) =>
   match.status === 'scheduled'
     ? `${match.home.name} v ${match.away.name}, ${timeLabel(match.kickoff)}`
@@ -146,6 +156,7 @@ export default function App() {
     stale: boolean;
   } | null>(null);
   const root = useRef<HTMLElement>(null);
+  const fixtureTabsRef = useRef<HTMLElement | null>(null);
   const matchSearchRef = useRef<HTMLInputElement>(null);
   const restoreFocus = useRef('settings-control');
   const homeScroll = useRef(0);
@@ -178,23 +189,46 @@ export default function App() {
   }, [rawMatches, now]);
   const opacityValue = opacityPreview ?? settings?.opacity ?? 96;
   const panelOpacity = Math.min(100, Math.max(70, opacityValue));
-  const competitionView = settings?.competitionView ?? 'premierLeague';
-  const competitionMatchesLabel =
-    competitionView === 'both' ? 'matches from either competition' : `${competitionName(competitionView)} matches`;
+  const competitionView = normalizeCompetitionView(settings?.competitionView);
+  const competitionKey = competitionViewKey(competitionView);
+  const selectedLeagues = useMemo(
+    () => selectedCompetitions(competitionView),
+    // `competitionKey` is the stable canonical key for `competitionView`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [competitionKey],
+  );
+  const activeSingleCompetition = singleCompetition(competitionView);
+  const multiCompetition = selectedLeagues.length > 1;
+  const groupByCompetition = multiCompetition && settings?.fixtureGrouping === 'competition';
+  const tagCompetition = multiCompetition && !groupByCompetition;
+  const allCompetitionsSelected = isAllCompetitions(competitionView);
+  const competitionMatchesLabel = allCompetitionsSelected
+    ? 'matches from all competitions'
+    : activeSingleCompetition
+      ? `${competitionName(activeSingleCompetition)} matches`
+      : 'matches from selected competitions';
+  const upcomingView = matchView === 'Upcoming';
   const historyView = matchView === 'Results';
   const tableView = matchView === 'Table';
   const activeTableLeague: Competition = tableLeagueChoice;
   useEffect(() => {
-    if (competitionView !== 'both') setTableLeagueChoice(competitionView);
-  }, [competitionView]);
+    if (activeSingleCompetition) setTableLeagueChoice(activeSingleCompetition);
+    else setTableLeagueChoice((current) => (selectedLeagues.includes(current) ? current : selectedLeagues[0]));
+  }, [activeSingleCompetition, competitionKey, selectedLeagues]);
   const recent = useRecentResults(native && !!snapshot, competitionView);
-  const standings = useStandings(view === 'home' && !ticker && tableView, activeTableLeague);
+  const tableHasLive = useMemo(
+    () =>
+      (snapshot?.matches ?? []).some(
+        (match) => (match.league ?? 'premierLeague') === activeTableLeague && isLive(match),
+      ),
+    [snapshot?.matches, activeTableLeague],
+  );
+  const standings = useStandings(view === 'home' && !ticker && tableView, activeTableLeague, tableHasLive);
   const viewStatus = competitionStatus(snapshot, competitionView);
   const viewResults = resultsStatus(recent.data, competitionView);
   const competitionMatches = useMemo(() => {
-    const included = competitionLeagues(competitionView);
-    return (allMatches ?? []).filter((m) => included.includes(m.league ?? 'premierLeague'));
-  }, [allMatches, competitionView]);
+    return (allMatches ?? []).filter((m) => selectedLeagues.includes(m.league ?? 'premierLeague'));
+  }, [allMatches, selectedLeagues]);
   const standingsMatches = useMemo(
     () =>
       mergeResults(
@@ -204,12 +238,11 @@ export default function App() {
     [recent.data.matches, allMatches],
   );
   const sourceMatches = useMemo(() => {
-    const included = competitionLeagues(competitionView);
     const results = recent.data.matches.filter(
-      (m) => m.status === 'fulltime' && included.includes(m.league ?? 'premierLeague'),
+      (m) => m.status === 'fulltime' && selectedLeagues.includes(m.league ?? 'premierLeague'),
     );
     return mergeResults(results, competitionMatches);
-  }, [recent.data.matches, competitionMatches, competitionView]);
+  }, [recent.data.matches, competitionMatches, selectedLeagues]);
   const listError = historyView ? viewResults.error : viewStatus.error;
   const listFailureDetail =
     listError && (historyView || viewStatus.partial)
@@ -377,7 +410,7 @@ export default function App() {
     const listeners: Array<() => void> = [];
     const registrations = [
       listen('snapshot-updated', () => {
-        void load();
+        if (isAppVisible()) void load();
       }),
       listen('open-settings', () => {
         homeScroll.current = root.current?.querySelector('.match-list')?.scrollTop ?? homeScroll.current;
@@ -400,7 +433,9 @@ export default function App() {
       }),
       listen<boolean>('window-visibility', (event) => {
         visibilityReceived = true;
-        setNativeVisible(Boolean(event.payload));
+        const visible = Boolean(event.payload);
+        setNativeVisible(visible);
+        if (visible) void load();
       }),
     ].map((registration) =>
       registration.then((unlisten) => {
@@ -487,11 +522,15 @@ export default function App() {
     const list = root.current?.querySelector<HTMLElement>('.match-list');
     if (list) list.scrollTop = 0;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [competitionView, matchView, settings?.followedOnly, matchQuery]);
+  }, [competitionKey, matchView, settings?.followedOnly, settings?.fixtureGrouping, matchQuery]);
   useEffect(() => {
     setTickerPinned(null);
     setTickerBrowseId(null);
-  }, [competitionView, settings?.followedOnly]);
+  }, [competitionKey, settings?.followedOnly]);
+  useEffect(() => {
+    const active = fixtureTabsRef.current?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    active?.scrollIntoView?.({ block: 'nearest', inline: 'center' });
+  }, [matchView, settings?.textSize]);
   useEffect(() => {
     const preference = window.matchMedia?.('(prefers-color-scheme: light)');
     if (!preference) return;
@@ -555,13 +594,12 @@ export default function App() {
     if (announcements.length) setScoreAnnouncement(announcements.join('. '));
   }, [scoreChanges, matches, ticker, tickerMatch, view, detailMatch, tableView]);
   const groups = useMemo(() => {
-    const byLeague =
-      competitionView === 'both' && new Set(matches.map((match) => match.league ?? 'premierLeague')).size > 1;
+    const byLeague = groupByCompetition && new Set(matches.map((match) => match.league ?? 'premierLeague')).size > 1;
     return groupFixtures(matches, [], day, historyView ? 'results' : 'fixtures').map((group) => ({
       ...group,
       leagues: byLeague ? groupMatchesByLeague(group.matches) : [],
     }));
-  }, [matches, day, historyView, competitionView]);
+  }, [matches, day, historyView, groupByCompetition]);
 
   const viewCounts = useMemo(() => {
     if (!snapshot) return {};
@@ -576,7 +614,7 @@ export default function App() {
   }, [byView, snapshot, viewResults.error, viewResults.updatedAt, viewStatus.scoreError]);
   const tabRangeFormatter = useMemo(() => new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' }), []);
   const viewTooltips = useMemo(() => {
-    const windowDays = competitionView === 'both' || competitionView === 'championsLeague' ? 30 : 14;
+    const windowDays = selectedLeagues.includes('championsLeague') ? 30 : 14;
     const tips: Partial<Record<MatchView, string>> = {};
     if (!snapshot) return tips;
     for (const name of VIEWS) {
@@ -611,12 +649,12 @@ export default function App() {
       tips[name] = [countCopy, rangeCopy, windowCopy].filter(Boolean).join(' · ');
     }
     return tips;
-  }, [byView, snapshot, competitionView, viewCounts, viewResults.error, tabRangeFormatter]);
+  }, [byView, snapshot, selectedLeagues, viewCounts, viewResults.error, tabRangeFormatter]);
   const live = competitionMatches.filter(isInProgress).length;
   const savedLive = competitionMatches.some((m) => isInProgress(m) && m.scoreStale);
-  const confirmedLive = competitionMatches.some((m) => isLive(m) && !m.scoreStale);
+  const confirmedLive = byView.Live.some((m) => isLive(m) && !m.scoreStale);
   const unchecked = snapshot?.leagueStatus
-    ? competitionLeagues(competitionView).some((league) => !snapshot.leagueStatus?.[competitionSlug(league)]?.updatedAt)
+    ? selectedLeagues.some((league) => !snapshot.leagueStatus?.[competitionSlug(league)]?.updatedAt)
     : !viewStatus.updatedAt;
   const feedUnavailable = !snapshot && !loading;
   const fixturesUnconfirmed =
@@ -638,24 +676,26 @@ export default function App() {
     !fixturesUnconfirmed &&
     !(matchView === 'Live' && (liveChecking || liveStatusUnavailable));
   const followingEmpty = !!settings?.followedOnly && viewEmpty && !searchEmpty;
-  const otherSearchCompetition: Competition | null =
-    competitionView === 'both' ? null : competitionView === 'premierLeague' ? 'championsLeague' : 'premierLeague';
-  // A club that plays in the other competition is a dead end unless we say so.
-  const searchElsewhere =
-    searchEmpty &&
-    !settings?.followedOnly &&
-    otherSearchCompetition !== null &&
-    queryNeedle.length > 0 &&
-    ((otherSearchCompetition === 'championsLeague' ? championsLeagueClubs : clubs).some((team) =>
-      clubMatchesSearch(team, queryNeedle),
-    ) ||
-      searchText(competitionName(otherSearchCompetition)).includes(queryNeedle));
-  const searchCompetitionName = competitionView === 'both' ? 'both competitions' : competitionName(competitionView);
+  const otherSearchCompetition: Competition | null = allCompetitionsSelected
+    ? null
+    : queryNeedle.length > 0
+      ? (ALL_COMPETITIONS.find((league) => {
+          if (selectedLeagues.includes(league)) return false;
+          const leagueTeams = league === 'championsLeague' ? championsLeagueClubs : (domesticClubs[league] ?? []);
+          return (
+            leagueTeams.some((team) => clubMatchesSearch(team, queryNeedle)) ||
+            searchText(competitionName(league)).includes(queryNeedle)
+          );
+        }) ?? null)
+      : null;
+  // A club that plays in another competition is a dead end unless we say so.
+  const searchElsewhere = searchEmpty && !settings?.followedOnly && otherSearchCompetition !== null;
+  const searchCompetitionName = competitionSelectionSummary(competitionView);
   const upcomingEmpty = matchView === 'Upcoming' && viewEmpty && !searchEmpty;
   const abnormalUpcoming = competitionMatches.some(
     (match) => match.status === 'postponed' || match.status === 'cancelled' || match.status === 'unknown',
   );
-  const windowLabel = competitionView === 'both' ? 30 : competitionView === 'championsLeague' ? 30 : 14;
+  const windowLabel = selectedLeagues.includes('championsLeague') ? 30 : 14;
   const selectMatchView = (next: MatchView) => setMatchView(next);
   const showAllMatches = (event: MouseEvent<HTMLButtonElement>) => {
     recoveryFocus.current = document.activeElement === event.currentTarget ? event.currentTarget : null;
@@ -690,29 +730,23 @@ export default function App() {
       .filter((match) => match.status === 'scheduled')
       .filter((match) => Date.parse(match.kickoff) >= now.getTime() - 60_000)
       .filter((match) => !settings?.followedOnly || followsTeam(match, favorites))
-      .sort((a, b) => Date.parse(a.kickoff) - Date.parse(b.kickoff) || a.id.localeCompare(b.id))
-      .slice(0, 3);
+      .sort((a, b) => Date.parse(a.kickoff) - Date.parse(b.kickoff) || compareSimultaneous(a, b))
+      .slice(0, 5);
   }, [liveEmptyWithNext, competitionMatches, settings?.favorites, settings?.followedOnly, now]);
+  const upNextDayLabel = useMemo(() => {
+    if (!upNextMatches.length) return null;
+    const dayGroups = groupFixtures(upNextMatches, [], day, 'fixtures');
+    return dayGroups.length === 1
+      ? dayGroups[0].label
+      : `${dayGroups[0].label} – ${dayGroups[dayGroups.length - 1].label}`;
+  }, [upNextMatches, day]);
   const upNextLeagues = useMemo(
     () =>
-      competitionView === 'both'
+      groupByCompetition
         ? groupMatchesByLeague(upNextMatches)
-        : [{ league: competitionView, matches: upNextMatches }],
-    [competitionView, upNextMatches],
+        : [{ league: activeSingleCompetition ?? 'premierLeague', matches: upNextMatches }],
+    [groupByCompetition, activeSingleCompetition, upNextMatches],
   );
-  const nextUp = upNextMatches[0];
-  const nextUpCountdown = nextUp ? countdownLabel(nextUp.kickoff, now) : null;
-  const nextUpLabel = nextUp
-    ? [
-        `${nextUp.home.name} v ${nextUp.away.name}`,
-        `${relativeDay(nextUp.kickoff, now)}, ${timeLabel(nextUp.kickoff)}`,
-        nextUpCountdown && nextUpCountdown !== 'Awaiting match update'
-          ? nextUpCountdown.charAt(0).toLowerCase() + nextUpCountdown.slice(1)
-          : null,
-      ]
-        .filter(Boolean)
-        .join(' · ')
-    : null;
   const liveEmpty = liveEmptyState({
     checking: liveChecking,
     scoreError: liveStatusUnavailable,
@@ -720,9 +754,9 @@ export default function App() {
     live,
     followedOnly: !!settings?.followedOnly,
     view: matchView,
-    competition: competitionView === 'both' ? 'live' : competitionName(competitionView),
-    both: competitionView === 'both',
-    next: liveEmptyWithNext ? nextUpLabel : null,
+    competition: activeSingleCompetition ? competitionName(activeSingleCompetition) : 'live',
+    both: multiCompetition,
+    next: null,
   });
   const emptyTitle = searchEmpty
     ? searchElsewhere
@@ -731,9 +765,9 @@ export default function App() {
     : feedUnavailable
       ? 'Unable to load matches'
       : checkingFixtures
-        ? competitionView === 'both'
-          ? 'Checking fixtures'
-          : `Checking ${competitionName(competitionView)} fixtures`
+        ? activeSingleCompetition
+          ? `Checking ${competitionName(activeSingleCompetition)} fixtures`
+          : 'Checking fixtures'
         : (liveEmpty?.title ??
           (listError
             ? historyView
@@ -854,57 +888,142 @@ export default function App() {
         : view === 'home' && historyView
           ? 'Refresh results'
           : 'Refresh fixtures and scores';
-  const status = updateStatus(snapshot, competitionView, now.getTime(), refreshFailed);
+  const listShowsScores = view === 'home' && !tableView && !historyView && !upcomingView;
+  const liveScores = liveScoreStatus(
+    snapshot,
+    ticker
+      ? tickerMatch
+        ? [tickerMatch]
+        : []
+      : listShowsScores
+        ? matches
+        : view === 'settings'
+          ? competitionMatches
+          : [],
+  );
+  const status = updateStatus(snapshot, competitionView, now.getTime(), refreshFailed, liveScores);
   const limitedUntil = rateLimitedUntil(snapshot);
   const viewingCompletedDetail = view === 'detail' && detailMatch?.status === 'fulltime';
-  const sectionSource =
+  const standingsLeagueInfo = leagueInfo(activeTableLeague);
+  type SectionSource = {
+    name: string;
+    scope?: string;
+    detailName?: string;
+    updatedAt?: string | null;
+    error?: string | null;
+    stale?: boolean;
+    loading: boolean;
+    freshWindowMs: number;
+    tracksFeedRefresh: boolean;
+  };
+  const sectionSource: SectionSource | null =
     !ticker && view === 'detail'
-      ? { name: 'Details', ...detailSource, loading: detailBusy }
+      ? {
+          name: 'Details',
+          ...detailSource,
+          loading: detailBusy,
+          freshWindowMs: 15 * 60_000,
+          tracksFeedRefresh: false,
+        }
       : !ticker && view === 'home' && tableView
         ? {
             name: 'Standings',
+            detailName: `${standingsLeagueInfo.name} standings`,
             updatedAt: standings.data?.updatedAt,
             error: standings.error,
             stale: standings.data?.stale,
             loading: standings.loading,
+            freshWindowMs: 15 * 60_000,
+            tracksFeedRefresh: false,
           }
         : !ticker && view === 'home' && historyView
-          ? { name: 'Results', ...viewResults, stale: !!viewResults.error, loading: recent.loading }
-          : null;
-  const effectiveError = sectionSource ? sectionSource.error : viewStatus.error;
+          ? {
+              name: 'Results',
+              detailName: 'Recent results',
+              ...viewResults,
+              stale: !!viewResults.error,
+              loading: recent.loading,
+              freshWindowMs: 6 * 60 * 60_000,
+              tracksFeedRefresh: false,
+            }
+          : !ticker && view === 'home' && upcomingView
+            ? {
+                name: 'Fixtures',
+                detailName: 'Upcoming fixtures',
+                updatedAt: viewStatus.fixtureUpdatedAt ?? viewStatus.updatedAt,
+                error: viewStatus.fixtureError ?? (viewStatus.scoreError ? null : viewStatus.error),
+                stale: !!viewStatus.fixtureError || (!viewStatus.scoreError && !!viewStatus.error),
+                loading: !!snapshot?.refreshing,
+                freshWindowMs: 6 * 60 * 60_000,
+                tracksFeedRefresh: true,
+              }
+            : null;
+  const effectiveError = sectionSource ? sectionSource.error : liveScores ? liveScores.error : viewStatus.error;
   const effectiveTimestamp = limitedUntil ?? (sectionSource ? sectionSource.updatedAt : status.timestamp);
+  const sectionPrefix = sectionSource?.scope ? `${sectionSource.scope} · ` : '';
+  const feedRefreshFailed = (!sectionSource || sectionSource.tracksFeedRefresh) && refreshFailed;
   const statusLabel = feedUnavailable
     ? 'Matches unavailable'
     : limitedUntil
       ? 'Paused until'
       : !sectionSource
-        ? status.label
+        ? status.label === 'Updated' && view === 'home'
+          ? 'Scores updated'
+          : status.label
         : sectionSource.loading
-          ? 'Updating…'
-          : refreshFailed
-            ? status.label
-            : effectiveError || sectionSource.stale
+          ? `Updating ${sectionSource.scope ? `${sectionSource.scope} ` : ''}${sectionSource.name.toLowerCase()}…`
+          : effectiveError || sectionSource.stale
+            ? sectionSource.updatedAt
+              ? `${sectionPrefix}Saved ${sectionSource.name.toLowerCase()}`
+              : `${sectionPrefix}${sectionSource.name} unavailable`
+            : feedRefreshFailed
               ? sectionSource.updatedAt
-                ? `Saved ${sectionSource.name.toLowerCase()}`
-                : `${sectionSource.name} unavailable`
+                ? `${sectionPrefix}Refresh failed · saved ${sectionSource.name.toLowerCase()}`
+                : `${sectionPrefix}Refresh failed`
               : sectionSource.updatedAt
-                ? `${sectionSource.name} updated`
-                : `Checking ${sectionSource.name.toLowerCase()}…`;
+                ? `${sectionPrefix}${sectionSource.name} updated`
+                : `${sectionPrefix}Checking ${sectionSource.name.toLowerCase()}…`;
   const livePolling =
     view === 'detail' && detailMatch
       ? isLive(detailMatch) && !detailMatch.scoreStale
-      : !sectionSource && competitionMatches.some((match) => isLive(match) && !match.scoreStale);
-  const liveConnection = livePolling && viewStatus.updatedAt && !limitedUntil && !effectiveError;
-  const statusAge = effectiveTimestamp ? now.getTime() - Date.parse(effectiveTimestamp) : Number.POSITIVE_INFINITY;
+      : !!liveScores && !liveScores.stale;
+  const liveConnection = livePolling && (liveScores ?? viewStatus).updatedAt && !limitedUntil && !effectiveError;
+  const rawStatusAge = effectiveTimestamp ? now.getTime() - Date.parse(effectiveTimestamp) : Number.POSITIVE_INFINITY;
+  // On-demand responses (Table, Match Detail) arrive between 30-second `now` ticks,
+  // producing a slightly negative delta even though the payload was just fetched.
+  const statusAge = Number.isFinite(rawStatusAge) ? Math.max(0, rawStatusAge) : Number.POSITIVE_INFINITY;
   const staleDuringLive = livePolling && Number.isFinite(statusAge) && statusAge > 150_000;
+  const freshWindowMs = sectionSource?.freshWindowMs ?? 35 * 60_000;
+  const RECENT_FRESH_MS = 5 * 60_000;
   const connectionState =
-    feedUnavailable || limitedUntil || refreshFailed || effectiveError || sectionSource?.stale || staleDuringLive
+    feedUnavailable ||
+    limitedUntil ||
+    feedRefreshFailed ||
+    effectiveError ||
+    (sectionSource ?? liveScores)?.stale ||
+    staleDuringLive
       ? 'is-stale'
       : liveConnection
         ? 'is-live'
-        : statusAge >= 0 && statusAge < 300_000
-          ? 'is-fresh'
+        : statusAge < freshWindowMs
+          ? statusAge < RECENT_FRESH_MS
+            ? 'is-fresh is-recent'
+            : 'is-fresh'
           : '';
+  const connectionMeaning =
+    connectionState === 'is-live'
+      ? 'Live feed connected'
+      : connectionState === 'is-stale'
+        ? feedUnavailable
+          ? 'Feed unavailable'
+          : limitedUntil
+            ? 'Feed paused'
+            : 'Saved data'
+        : connectionState === 'is-fresh is-recent'
+          ? 'Up to date'
+          : connectionState === 'is-fresh'
+            ? 'Cached data'
+            : undefined;
   const statusAbsolute = effectiveTimestamp
     ? `${dateLabel(effectiveTimestamp)} ${timeLabel(effectiveTimestamp)}`
     : undefined;
@@ -1153,10 +1272,7 @@ export default function App() {
     window.addEventListener('keydown', unfocused);
     return () => window.removeEventListener('keydown', unfocused);
   }, []);
-  const showOnboarding =
-    !!settings &&
-    !tableView &&
-    (savingOnboarding || (settings.onboardingCompleted === false && !settings.favorites.length));
+  const showOnboarding = !!settings && !tableView && (savingOnboarding || settings.onboardingCompleted === false);
   const needsClock = (match: Match, showClock: boolean) => {
     if (match.status !== 'scheduled') return false;
     if (showClock) return true;
@@ -1214,7 +1330,7 @@ export default function App() {
   }[tickerFreshness];
   const tickerFreshnessReadout = {
     label: tickerFreshnessLabel,
-    time: statusTime,
+    time: statusTime === 'just now' ? 'now' : statusTime,
     at: effectiveTimestamp ?? undefined,
     state: tickerFreshness,
     title: [
@@ -1246,6 +1362,7 @@ export default function App() {
         ((settings?.reducedMotion ?? motionHint) ? 'reduced ' : '') +
         (ticker ? 'ticker-mode' : '')
       }
+      data-text-size={ticker ? 100 : (settings?.textSize ?? textSizeHint)}
       style={
         {
           '--panel-opacity': panelOpacity / 100,
@@ -1277,7 +1394,11 @@ export default function App() {
             aria-label="Always on top"
             aria-pressed={!!settings?.alwaysOnTop}
           >
-            {settings?.alwaysOnTop ? <Pin size={15} /> : <PinOff size={15} />}
+            {settings?.alwaysOnTop ? (
+              <Pin size={15} strokeWidth={1.75} aria-hidden="true" />
+            ) : (
+              <PinOff size={15} strokeWidth={1.75} aria-hidden="true" />
+            )}
           </button>
           <button
             className="icon-button"
@@ -1286,7 +1407,11 @@ export default function App() {
             aria-label="Ticker mode"
             aria-pressed={ticker}
           >
-            {ticker ? <Maximize2 size={15} /> : <RectangleHorizontal size={15} />}
+            {ticker ? (
+              <Maximize2 size={15} strokeWidth={1.75} aria-hidden="true" />
+            ) : (
+              <RectangleHorizontal size={15} strokeWidth={1.75} aria-hidden="true" />
+            )}
           </button>
           <button
             className="icon-button hide-tray"
@@ -1301,7 +1426,7 @@ export default function App() {
             onClick={hideWindow}
             aria-label="Hide to tray"
           >
-            <Minus size={17} />
+            <Minus size={15} strokeWidth={1.75} aria-hidden="true" />
           </button>
         </div>
       </header>
@@ -1373,7 +1498,14 @@ export default function App() {
         />
       ) : (
         <>
-          <nav ref={wheelScrollX} className="centre-tabs fixture-tabs chip-strip" aria-label="Fixture views">
+          <nav
+            ref={(node) => {
+              fixtureTabsRef.current = node;
+              return wheelScrollX(node);
+            }}
+            className="centre-tabs fixture-tabs chip-strip"
+            aria-label="Fixture views"
+          >
             {VIEWS.map((name) => {
               const count = viewCounts[name];
               const showLiveDot = name === 'Live' && confirmedLive;
@@ -1394,7 +1526,7 @@ export default function App() {
                   <span className="tab-label" data-label={name}>
                     <span>{name}</span>
                   </span>
-                  {(count !== undefined ||
+                  {((count !== undefined && (name !== 'Live' || count > 0)) ||
                     (name === 'Results' && viewResults.error) ||
                     (name === 'Live' && viewStatus.scoreError)) && (
                     <span className="tab-count" aria-hidden="true">
@@ -1421,7 +1553,7 @@ export default function App() {
                     type="search"
                     aria-label="Search matches"
                     title="Filters rows and tab counts by club, code or competition"
-                    placeholder="Search matches…"
+                    placeholder="Search"
                     value={matchQuery}
                     onChange={(event) => setMatchQuery(event.target.value)}
                     onKeyDown={(event) => {
@@ -1447,7 +1579,7 @@ export default function App() {
                   disabled={!settings}
                   onClick={() => void save({ followedOnly: !settings?.followedOnly })}
                 >
-                  <Star size={12} fill={settings?.followedOnly ? 'currentColor' : 'none'} aria-hidden="true" />
+                  <Star size={11} fill={settings?.followedOnly ? 'currentColor' : 'none'} aria-hidden="true" />
                   <span className="following-label">Following</span>
                 </button>
               </div>
@@ -1462,6 +1594,7 @@ export default function App() {
                   const saved = await save(patch);
                   setSavingOnboarding(false);
                   if (!saved) return;
+                  setMatchView('All');
                   onboardingSavedTrigger.current = trigger;
                   setOnboardingSaved(savedFavorites);
                 }}
@@ -1488,7 +1621,7 @@ export default function App() {
               <StandingsTable
                 tableLeague={activeTableLeague}
                 onSelectLeague={setTableLeagueChoice}
-                homeLeague={competitionView === 'both' ? null : competitionView}
+                homeLeague={activeSingleCompetition}
                 matches={standingsMatches}
                 table={standings.data}
                 loading={standings.loading}
@@ -1530,123 +1663,117 @@ export default function App() {
                     <div />
                   </div>
                 ) : !matches.length ? (
-                  <div
-                    className={'empty' + (feedUnavailable || listError ? ' is-warning' : '')}
-                    role={feedUnavailable ? 'alert' : undefined}
-                  >
-                    <Radio size={25} />
-                    <h2>{emptyTitle}</h2>
-                    {emptyMessage && <p>{emptyMessage}</p>}
-                    {settings && upNextMatches.length > 0 && (
-                      <div className="empty-up-next">
-                        <h3>Up next</h3>
-                        <div className="empty-up-next-matches">
-                          {upNextLeagues.map((leagueGroup) => (
-                            <div className="empty-up-next-league" key={leagueGroup.league ?? 'default'}>
-                              {competitionView === 'both' && (
-                                <div className="competition-group-title">
-                                  <span>
-                                    <CompetitionMark league={leagueGroup.league} />
-                                    {competitionName(leagueGroup.league)}
-                                  </span>
-                                </div>
-                              )}
-                              {groupKickoffClusters(leagueGroup.matches).map((cluster) => (
-                                <div
-                                  className={'kickoff-cluster' + (cluster.matches.length > 1 ? ' is-shared' : '')}
-                                  data-kickoff-cluster={cluster.key}
-                                  role="group"
-                                  aria-label={
-                                    cluster.kickoff
-                                      ? `${relativeDay(cluster.kickoff, now)}, kick-off ${timeLabel(cluster.kickoff)}, ${cluster.matches.length} ${cluster.matches.length === 1 ? 'match' : 'matches'}`
-                                      : undefined
-                                  }
-                                  key={cluster.key}
-                                >
-                                  {cluster.kickoff && (
-                                    <div className="kickoff-head" aria-hidden="true">
-                                      <ScheduledKickoffTime
-                                        kickoff={cluster.kickoff}
-                                        now={now}
-                                        showCompetition={false}
-                                        league={cluster.matches[0].league}
-                                      />
-                                      <small>{relativeDay(cluster.kickoff, now)}</small>
+                  (() => {
+                    const compactLiveEmpty = !!liveEmpty && upNextMatches.length > 0;
+                    return (
+                      <div
+                        className={
+                          'empty' +
+                          (feedUnavailable || listError ? ' is-warning' : '') +
+                          (compactLiveEmpty ? ' is-live-quiet' : '')
+                        }
+                        role={feedUnavailable ? 'alert' : undefined}
+                      >
+                        {compactLiveEmpty ? (
+                          <div className="empty-live-intro">
+                            <Radio size={15} aria-hidden="true" />
+                            <h2>{emptyTitle}</h2>
+                          </div>
+                        ) : (
+                          <>
+                            <Radio size={25} aria-hidden="true" />
+                            <h2>{emptyTitle}</h2>
+                            {emptyMessage && <p>{emptyMessage}</p>}
+                          </>
+                        )}
+                        {settings && upNextMatches.length > 0 && (
+                          <div className="empty-up-next">
+                            <div className="empty-up-next-head">
+                              <h3>Up next</h3>
+                              {upNextDayLabel && <span className="empty-up-next-date">{upNextDayLabel}</span>}
+                            </div>
+                            <div className="empty-up-next-matches">
+                              {upNextLeagues.map((leagueGroup) => (
+                                <div className="empty-up-next-league" key={leagueGroup.league ?? 'default'}>
+                                  {groupByCompetition && (
+                                    <div className="competition-group-title">
+                                      <span>
+                                        <CompetitionMark league={leagueGroup.league} />
+                                        {competitionName(leagueGroup.league)}
+                                      </span>
                                     </div>
                                   )}
-                                  <div className="kickoff-cluster-matches">
-                                    {cluster.matches.map((match) => (
-                                      <MatchCard
-                                        key={match.id}
-                                        match={match}
-                                        settings={settings}
-                                        now={needsClock(match, !cluster.kickoff) ? now : undefined}
-                                        onOpen={openMatch}
-                                        onWatch={watchInTicker}
-                                        showCompetition={false}
-                                        showClock={!cluster.kickoff}
-                                      />
-                                    ))}
-                                  </div>
+                                  {leagueGroup.matches.map((match) => (
+                                    <MatchCard
+                                      key={match.id}
+                                      match={match}
+                                      settings={settings}
+                                      now={now}
+                                      onOpen={openMatch}
+                                      onWatch={watchInTicker}
+                                      showCompetition={tagCompetition}
+                                      showDate
+                                    />
+                                  ))}
                                 </div>
                               ))}
                             </div>
-                          ))}
-                        </div>
-                        <button
-                          type="button"
-                          className="text-button empty-upcoming-link"
-                          onClick={() => selectMatchView('Upcoming')}
-                        >
-                          View all upcoming →
-                        </button>
+                            <button
+                              type="button"
+                              className="text-button empty-upcoming-link"
+                              onClick={() => selectMatchView('Upcoming')}
+                            >
+                              View all upcoming →
+                            </button>
+                          </div>
+                        )}
+                        {emptyAction === 'search-all-clubs' ? (
+                          <div className="empty-actions">
+                            <button className="outline-button" onClick={() => void searchAllClubs()}>
+                              <Star size={14} aria-hidden="true" />
+                              Search all clubs
+                            </button>
+                            <button className="text-button" onClick={showAllMatches}>
+                              Clear search
+                            </button>
+                          </div>
+                        ) : emptyAction === 'switch-competition' && otherSearchCompetition ? (
+                          <div className="empty-actions">
+                            <button
+                              className="outline-button"
+                              onClick={() => void switchSearchCompetition(otherSearchCompetition)}
+                            >
+                              <Search size={14} aria-hidden="true" />
+                              Search {competitionName(otherSearchCompetition)}
+                            </button>
+                            <button className="text-button" onClick={showAllMatches}>
+                              Clear search
+                            </button>
+                          </div>
+                        ) : emptyAction === 'clear-search' ? (
+                          <button className="outline-button" onClick={showAllMatches}>
+                            Clear search
+                          </button>
+                        ) : emptyAction === 'show' ? (
+                          <button className="outline-button" onClick={showAllMatches}>
+                            Show all matches
+                          </button>
+                        ) : emptyAction === 'retry' ? (
+                          <button
+                            className="outline-button"
+                            onClick={retryFeed}
+                            disabled={historyView ? recent.loading : busy}
+                          >
+                            <RefreshCw size={14} aria-hidden="true" />
+                            Retry
+                          </button>
+                        ) : null}
                       </div>
-                    )}
-                    {emptyAction === 'search-all-clubs' ? (
-                      <div className="empty-actions">
-                        <button className="outline-button" onClick={() => void searchAllClubs()}>
-                          <Star size={14} />
-                          Search all clubs
-                        </button>
-                        <button className="text-button" onClick={showAllMatches}>
-                          Clear search
-                        </button>
-                      </div>
-                    ) : emptyAction === 'switch-competition' && otherSearchCompetition ? (
-                      <div className="empty-actions">
-                        <button
-                          className="outline-button"
-                          onClick={() => void switchSearchCompetition(otherSearchCompetition)}
-                        >
-                          <Search size={14} />
-                          Search {competitionName(otherSearchCompetition)}
-                        </button>
-                        <button className="text-button" onClick={showAllMatches}>
-                          Clear search
-                        </button>
-                      </div>
-                    ) : emptyAction === 'clear-search' ? (
-                      <button className="outline-button" onClick={showAllMatches}>
-                        Clear search
-                      </button>
-                    ) : emptyAction === 'show' ? (
-                      <button className="outline-button" onClick={showAllMatches}>
-                        Show all matches
-                      </button>
-                    ) : emptyAction === 'retry' ? (
-                      <button
-                        className="outline-button"
-                        onClick={retryFeed}
-                        disabled={historyView ? recent.loading : busy}
-                      >
-                        <RefreshCw size={14} />
-                        Retry
-                      </button>
-                    ) : null}
-                  </div>
+                    );
+                  })()
                 ) : (
                   settings &&
-                  groups.map(({ key, label, matches: items, kickoffClusters, leagues }, groupIndex) => {
+                  groups.map(({ key, label, matches: items, leagues }, groupIndex) => {
                     const showResultsDivider =
                       matchView === 'All' &&
                       key.startsWith('completed-') &&
@@ -1672,16 +1799,16 @@ export default function App() {
                             </span>
                           </h2>
                           {(() => {
-                            const card = (match: Match, showCompetition: boolean, showClock = true) => (
+                            const card = (match: Match) => (
                               <MatchCard
                                 key={match.id}
                                 match={match}
                                 settings={settings}
-                                now={needsClock(match, showClock) ? now : undefined}
+                                now={needsClock(match, true) ? now : undefined}
                                 onOpen={openMatch}
                                 onWatch={watchInTicker}
-                                showCompetition={showCompetition}
-                                showClock={showClock}
+                                showCompetition={tagCompetition}
+                                hideRoutineFt={historyView && tagCompetition}
                                 scoreChange={
                                   scoreChanges[match.id] && now.getTime() - scoreChanges[match.id].at < SCORE_CHANGE_MS
                                     ? scoreChanges[match.id]
@@ -1689,42 +1816,8 @@ export default function App() {
                                 }
                               />
                             );
-                            const renderClusters = (
-                              clusterItems: Match[],
-                              showCompetition: boolean,
-                              clusters = groupKickoffClusters(clusterItems),
-                            ) =>
-                              clusters.map((cluster) => {
-                                if (!cluster.kickoff)
-                                  return (
-                                    <Fragment key={cluster.key}>
-                                      {cluster.matches.map((match) => card(match, showCompetition))}
-                                    </Fragment>
-                                  );
-                                return (
-                                  <div
-                                    className={'kickoff-cluster' + (cluster.matches.length > 1 ? ' is-shared' : '')}
-                                    data-kickoff-cluster={cluster.key}
-                                    role="group"
-                                    aria-label={`Kick-off ${timeLabel(cluster.kickoff)}, ${cluster.matches.length} ${cluster.matches.length === 1 ? 'match' : 'matches'}`}
-                                    key={cluster.key}
-                                  >
-                                    <div className="kickoff-head" aria-hidden="true">
-                                      <ScheduledKickoffTime
-                                        kickoff={cluster.kickoff}
-                                        now={now}
-                                        showCompetition={showCompetition}
-                                        league={cluster.matches[0].league}
-                                      />
-                                    </div>
-                                    <div className="kickoff-cluster-matches">
-                                      {cluster.matches.map((match) => card(match, showCompetition, false))}
-                                    </div>
-                                  </div>
-                                );
-                              });
                             if (!leagues.length) {
-                              return renderClusters(items, false, kickoffClusters);
+                              return items.map(card);
                             }
                             return leagues.map((leagueGroup) => (
                               <section className="competition-group" key={leagueGroup.league}>
@@ -1734,7 +1827,7 @@ export default function App() {
                                     {competitionName(leagueGroup.league)}
                                   </span>
                                 </h3>
-                                {renderClusters(leagueGroup.matches, false)}
+                                {leagueGroup.matches.map(card)}
                               </section>
                             ));
                           })()}
@@ -1758,7 +1851,7 @@ export default function App() {
             title="Dismiss message"
             onClick={() => useApp.setState({ error: null })}
           >
-            <X size={14} />
+            <X size={14} aria-hidden="true" />
           </button>
         </div>
       )}
@@ -1767,14 +1860,21 @@ export default function App() {
           <div
             className="connection-info"
             title={[
-              statusLabel,
+              connectionMeaning,
+              sectionSource?.detailName ?? statusLabel,
               statusAbsolute,
+              !sectionSource && view === 'home' && matchView === 'All' && viewStatus.fixtureUpdatedAt
+                ? `Fixtures updated ${relativeAge(viewStatus.fixtureUpdatedAt, now.getTime())}`
+                : undefined,
+              !sectionSource && view === 'home' && matchView === 'All' && viewResults.updatedAt
+                ? `Results updated ${relativeAge(viewResults.updatedAt, now.getTime())}`
+                : undefined,
               effectiveError,
-              refreshFailed ? `Refresh to try again · ${refreshLabel.toLowerCase()}` : undefined,
+              feedRefreshFailed ? `Refresh to try again · ${refreshLabel.toLowerCase()}` : undefined,
               viewingCompletedDetail
                 ? 'Completed match · refresh manually to re-sync'
                 : livePolling
-                  ? 'Live scores refresh about every 60 seconds'
+                  ? 'Live scores refresh automatically during play.'
                   : undefined,
             ]
               .filter(Boolean)
@@ -1800,7 +1900,7 @@ export default function App() {
               aria-label="Settings"
               aria-pressed={view === 'settings'}
             >
-              <Settings2 size={16} />
+              <Settings size={15} strokeWidth={1.75} aria-hidden="true" />
             </button>
             <button
               className="icon-button"
@@ -1818,7 +1918,7 @@ export default function App() {
               aria-label="Refresh"
               aria-busy={refreshSpinning}
             >
-              <RefreshCw size={16} className={refreshSpinning ? 'spin' : ''} />
+              <RefreshCw size={15} strokeWidth={1.75} className={refreshSpinning ? 'spin' : ''} aria-hidden="true" />
             </button>
           </div>
         </footer>

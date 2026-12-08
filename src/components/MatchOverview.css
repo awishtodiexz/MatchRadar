@@ -1,5 +1,6 @@
 @layer base {
-  .overview-report .overview-timeline {
+  .overview-report .overview-timeline,
+  .overview-report .ov-substitutions-list {
     display: flex;
     flex-direction: column;
     margin: 0;
@@ -8,63 +9,31 @@
   }
   .overview-report .overview-timeline .ov-timeline-event {
     display: grid;
+    grid-template-columns: 38px 16px minmax(0, 1fr) auto auto;
     border: 0;
     align-items: start;
-    column-gap: 6px;
+    column-gap: 7px;
     min-width: 0;
   }
-  .overview-report .overview-timeline .ov-timeline-event {
-    grid-template-rows: auto 1fr;
-  }
-  .overview-report .overview-timeline .ov-timeline-event > * {
-    grid-row: 1;
-  }
-  .overview-report .overview-timeline .ov-timeline-event > .ov-event-copy {
-    grid-row: 1 / span 2;
-  }
   .overview-report .overview-timeline .ov-timeline-event time {
-    grid-column: 3;
+    grid-column: 1;
     padding-top: 1px;
-    text-align: center;
+    text-align: right;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
     line-height: 17px;
   }
   .overview-report .ov-event-icon {
-    grid-column: 4;
+    grid-column: 2;
     display: grid;
     place-items: center;
-    width: 18px;
+    width: 16px;
     height: 18px;
   }
   .overview-report .ov-event-copy {
-    grid-column: 5;
-    min-width: 0;
-  }
-  .overview-report .overview-timeline .ov-timeline-event > .ov-score-chip {
     grid-column: 3;
-    grid-row: 2;
-    justify-self: center;
-    margin-top: 1px;
-  }
-  .overview-report .ov-timeline-event.is-home .ov-event-icon {
-    grid-column: 2;
-  }
-  .overview-report .ov-timeline-event.is-home .ov-event-copy {
-    grid-column: 1;
-    text-align: right;
-  }
-  .overview-report .ov-timeline-event.is-home .ov-event-primary {
-    flex-direction: row-reverse;
-    justify-content: flex-start;
-  }
-  .overview-report .ov-timeline-event > .ov-event-team {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+    min-width: 0;
+    text-align: left;
   }
   .overview-report .ov-event-primary {
     display: flex;
@@ -80,31 +49,47 @@
   }
   .overview-report .ov-event-copy > small {
     display: block;
-    margin-top: 1px;
+    margin-top: 2px;
     overflow-wrap: break-word;
     line-height: 1.3;
   }
   .overview-report .ov-event-team {
-    grid-column: 4;
     justify-self: end;
-    padding-inline: 4px;
-    text-align: center;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding-top: 1px;
+    text-align: right;
     white-space: nowrap;
     line-height: 17px;
+  }
+  .overview-report .ov-event-team:not(.is-neutral)::before {
+    content: '';
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 12%, transparent);
+  }
+  .overview-report .ov-timeline-event > .ov-score-chip {
+    grid-column: 4;
+    justify-self: end;
+    align-self: start;
+  }
+  .overview-report .ov-timeline-event .ov-event-team {
+    grid-column: 5;
   }
   .overview-report .ov-timeline-phase {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: 10px;
     min-height: 22px;
-    margin: 1px 0;
+    margin: 8px 0;
     padding: 0;
   }
-  .overview-report .ov-timeline-phase > span {
-    flex: none;
-    text-align: left;
-    white-space: nowrap;
+  .overview-report .ov-timeline-phase:first-child {
+    margin-top: 0;
   }
   .overview-report .ov-timeline-phase::before,
   .overview-report .ov-timeline-phase::after {
@@ -112,20 +97,20 @@
     flex: 1;
     height: 1px;
   }
-  .overview-report .ov-timeline-phase > i {
-    display: none;
-  }
-  .overview-report .ov-timeline-phase > em {
+  .overview-report .ov-phase-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     flex: none;
+    white-space: nowrap;
   }
-  .overview-report .ov-timeline-phase > strong {
-    flex: none;
+  .overview-report .ov-phase-pill > strong {
     font-variant-numeric: tabular-nums;
   }
   .overview-report .moment-subs {
     min-width: 0;
-    margin-inline: -8px;
-    padding: 3px 8px;
+    margin-inline: 0;
+    padding: 6px 0 2px;
   }
   .overview-report .ov-substitution-detail {
     min-width: 0;
@@ -133,8 +118,8 @@
   .overview-report .ov-substitution-detail > summary {
     display: flex;
     align-items: center;
-    gap: 5px;
-    min-height: 20px;
+    gap: 6px;
+    min-height: 26px;
     list-style: none;
     cursor: pointer;
   }
@@ -143,45 +128,85 @@
   }
   .overview-report .ov-substitution-teams {
     display: inline-flex;
-    gap: 5px;
+    align-items: center;
+    gap: 6px;
     margin-left: auto;
     white-space: nowrap;
+    font-variant-numeric: tabular-nums;
   }
   .overview-report .ov-substitution-detail:not([open]) > ul {
     display: none;
   }
   .overview-report .ov-substitution-detail > ul {
-    margin: 2px 0 3px;
+    margin: 4px 0 2px;
     padding: 0;
     list-style: none;
   }
   .overview-report .ov-substitution-detail > ul > li {
     display: grid;
     border: 0;
-    grid-template-columns: 36px minmax(0, 1fr) auto;
+    grid-template-columns: 38px minmax(0, 1fr) auto;
     align-items: start;
-    gap: 8px;
-    padding: 3px 0;
+    column-gap: 7px;
+    row-gap: 0;
+    min-width: 0;
+    min-height: 0;
+    padding: 6px 0;
   }
   .overview-report .ov-substitution-detail > ul > li > time {
+    grid-column: 1;
+    padding-top: 1px;
     text-align: right;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
+    line-height: 17px;
   }
   .overview-report .ov-substitution-names {
+    grid-column: 2;
     min-width: 0;
+    text-align: left;
   }
   .overview-report .ov-substitution-names strong,
   .overview-report .ov-substitution-names small {
     display: block;
     overflow-wrap: break-word;
+    word-break: normal;
+  }
+  .overview-report .ov-substitution-names strong {
+    line-height: 17px;
+  }
+  .overview-report .ov-substitution-names small {
+    margin-top: 2px;
+    line-height: 1.3;
+  }
+  .overview-report .ov-substitution-detail > ul > li > .ov-event-team {
+    grid-column: 3;
   }
 
+  .overview-report .ov-stats-teams {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 6px;
+    margin-bottom: 6px;
+  }
+  .overview-report .ov-stats-teams span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .overview-report .ov-stats-teams .badge {
+    width: 16px;
+    height: 16px;
+  }
+  .overview-report .ov-stats-teams .badge-blank {
+    display: none;
+  }
   .overview-report .mini-stat-row {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
-    gap: 3px 8px;
+    gap: 5px 8px;
   }
   .overview-report .mini-stat-label {
     display: flex;
@@ -191,139 +216,67 @@
     min-width: 0;
     text-align: center;
   }
+  .overview-report .mini-stat-label:has(.stat-info) {
+    padding-left: 16px;
+  }
   .overview-report .mini-stat-row .stat-info {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    width: 22px;
-    height: 22px;
-    margin: -3px -4px -3px 0;
-    padding: 0;
+    margin: -4px -5px -4px -3px;
   }
   .overview-report .mini-stat-bars {
     grid-column: 1 / -1;
     width: 100%;
-    height: 5px;
-    margin-top: 1px;
+    height: 6px;
+    margin-top: 0;
   }
-  .overview-report .mini-stat-row .stat-explanation {
-    grid-column: 1 / -1;
+  .overview-report .mini-stat-bars .comparison-track,
+  .overview-report .mini-stat-bars i {
+    height: 6px;
   }
-
-  .overview-report .pressure-strip {
-    position: relative;
+  .overview-report .ov-standings-table {
+    display: flex;
+    flex-direction: column;
+  }
+  .overview-report .ov-standings-row {
     display: grid;
-    height: 80px;
+    grid-template-columns: 24px minmax(0, 1fr) 28px 32px;
+    align-items: center;
+    gap: 6px;
   }
-  .overview-report .pressure-zero-line {
-    position: absolute;
-    left: 0;
-    right: 0;
-    top: 50%;
-    height: 1px;
-    z-index: 2;
-    pointer-events: none;
-  }
-  .overview-report .pressure-goal {
-    position: absolute;
-    z-index: 3;
-    display: grid;
-    place-items: center;
-    width: 11px;
-    height: 11px;
-    transform: translateX(-50%);
-    pointer-events: auto;
-  }
-  .overview-report .pressure-goal.is-home {
-    top: 0;
-  }
-  .overview-report .pressure-goal.is-away {
-    bottom: 0;
-  }
-  .overview-report .pressure-bin {
-    position: relative;
-    display: grid;
-    grid-template-rows: 1fr 1fr;
+  .overview-report .ov-standings-team {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
     min-width: 0;
   }
-  .overview-report .pressure-bin i {
-    display: block;
-    width: 64%;
-    margin-inline: auto;
-  }
-  .overview-report .pressure-home {
-    grid-row: 1;
-    align-self: end;
-    margin-bottom: 2px;
-  }
-  .overview-report .pressure-away {
-    grid-row: 2;
-    align-self: start;
-    margin-top: 2px;
-  }
-  .overview-report .pressure-period-line {
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    z-index: 2;
-    width: 1px;
-    pointer-events: none;
-  }
-  .overview-report .pressure-unplayed {
-    position: absolute;
-    top: 0;
-    right: 0;
-    bottom: 0;
-    z-index: 0;
-  }
-  .overview-report .pressure-axis {
-    position: relative;
-    height: 15px;
-  }
-  .overview-report .pressure-axis span {
-    position: absolute;
-    transform: translateX(-50%);
+  .overview-report .ov-standings-team > span:last-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .overview-report .pressure-axis span.is-start {
-    transform: none;
-  }
-  .overview-report .pressure-axis span.is-end {
-    transform: translateX(-100%);
+  .overview-report .ov-lineups-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
   }
 }
 
 @layer scoreboard {
-  .match-centre {
-    --ov-away: #60a5fa;
-    --ov-away-soft: rgba(96, 165, 250, 0.12);
-    --ov-away-border: rgba(96, 165, 250, 0.34);
-    --ov-away-text: #93c5fd;
-  }
-  .shell.theme-light .match-centre {
-    --ov-away: #0369a1;
-    --ov-away-soft: rgba(3, 105, 161, 0.1);
-    --ov-away-border: rgba(3, 105, 161, 0.32);
-    --ov-away-text: #044e75;
-  }
-
   .overview-report .overview-timeline .ov-timeline-event {
-    grid-template-columns: minmax(0, 1fr) 18px 40px 18px minmax(0, 1fr);
-    padding-block: 5px;
-    border-bottom: 1px solid var(--border);
+    padding-block: 7px;
+    border-bottom: 1px solid var(--row-hairline);
     color: var(--muted);
   }
-  .overview-report .overview-timeline .ov-timeline-event + .ov-timeline-event,
-  .overview-report .overview-timeline .ov-timeline-event + .ov-timeline-phase,
-  .overview-report .ov-timeline-phase + .ov-timeline-event {
-    margin-top: 1px;
+  .overview-report .overview-timeline .ov-timeline-event:has(+ :is(.ov-timeline-phase, .moment-subs)),
+  .overview-report .overview-timeline .ov-timeline-event:last-child {
+    border-bottom: 0;
   }
   .overview-report .overview-timeline .ov-timeline-event time {
     color: var(--muted);
     font-family: var(--font-ui);
     font-size: var(--font-body);
-    font-weight: 700;
+    font-weight: 600;
   }
   .overview-report .ov-event-icon {
     color: var(--muted);
@@ -334,7 +287,7 @@
   .overview-report .ov-event-primary strong {
     color: var(--text);
     font-size: var(--font-body);
-    font-weight: 600;
+    font-weight: 560;
   }
   .overview-report .ov-event-copy > small,
   .overview-report .ov-substitution-names small {
@@ -342,56 +295,57 @@
     font-size: var(--font-xs);
   }
   .overview-report .ov-event-team {
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
     color: var(--muted);
     font-family: var(--font-ui);
     font-size: var(--font-xs);
-    font-weight: 750;
-    letter-spacing: 0.03em;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    line-height: 17px;
   }
-  .overview-report .ov-substitution-teams .is-home {
-    color: var(--text);
+  .overview-report .ov-event-team.is-neutral {
+    padding: 0;
+    background: transparent;
   }
+  .overview-report .ov-event-team.is-home {
+    color: color-mix(in srgb, var(--text) 88%, var(--muted));
+  }
+  .overview-report .ov-event-team.is-home::before {
+    background: var(--ov-team-home, var(--accent));
+  }
+  .overview-report .ov-event-team.is-away {
+    color: color-mix(in srgb, var(--text) 80%, var(--muted));
+  }
+  .overview-report .ov-event-team.is-away::before {
+    background: var(--ov-team-away, var(--away));
+  }
+  .overview-report .ov-substitution-teams .is-home,
   .overview-report .ov-substitution-teams .is-away {
-    color: var(--ov-away-text);
+    color: var(--muted);
   }
-  .overview-report .overview-timeline .ov-timeline-event.goal {
-    padding-block: 6px;
+  .overview-report .ov-substitution-teams b {
+    color: var(--text);
+    font-weight: 700;
   }
   .overview-report .overview-timeline .ov-timeline-event.goal time,
   .overview-report .overview-timeline .ov-timeline-event.goal .ov-event-icon {
-    color: var(--accent);
-  }
-  .overview-report .overview-timeline .ov-timeline-event.goal.is-away time,
-  .overview-report .overview-timeline .ov-timeline-event.goal.is-away .ov-event-icon {
-    color: var(--ov-away-text);
-  }
-  .overview-report .overview-timeline .ov-timeline-event.goal.is-away .ov-score-chip {
-    border-color: var(--ov-away-border);
-    background: var(--ov-away-soft);
-    color: var(--ov-away-text);
+    color: var(--text);
   }
   .overview-report .overview-timeline .ov-timeline-event.is-compact-event {
-    padding-block: 3px;
+    padding-block: 5px;
   }
   .overview-report .ov-inline-reason {
     color: var(--muted);
     font-size: var(--font-xs);
     font-weight: 400;
   }
-  .overview-report .pressure-caption {
-    margin: -2px 0 6px;
-    color: var(--muted);
-    font-size: var(--font-xs);
-    line-height: 1.3;
-  }
-  .overview-report .pressure-peak {
-    white-space: nowrap;
-  }
   .overview-report .overview-timeline .ov-timeline-event.goal .ov-event-primary strong {
-    font-weight: 700;
+    font-weight: 650;
   }
-  .overview-report .overview-timeline .ov-timeline-event.own-goal time,
   .overview-report .overview-timeline .ov-timeline-event.own-goal .ov-event-icon,
+  .overview-report .overview-timeline .ov-timeline-event.red time,
   .overview-report .overview-timeline .ov-timeline-event.red .ov-event-icon {
     color: var(--danger);
   }
@@ -405,69 +359,82 @@
   .overview-report .ov-card-icon {
     display: block;
     width: 8px;
-    height: 12px;
+    height: 11px;
+    border: 1px solid var(--card-icon-edge);
     border-radius: 1.5px;
-    box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.18);
+    box-shadow: none;
   }
   .overview-report .ov-card-icon.is-yellow {
     background: var(--card-yellow);
+    border-color: var(--card-yellow-border);
   }
   .overview-report .ov-card-icon.is-red {
-    background: var(--danger);
+    background: var(--card-red);
   }
   .overview-report .ov-score-chip {
     display: inline-flex;
     align-items: center;
-    min-height: 15px;
+    min-height: 18px;
     padding: 0 5px;
     border: 1px solid var(--border-strong);
     border-radius: var(--radius-sm);
+    background: var(--surface-solid);
     color: var(--text);
     font-family: var(--font-scoreboard);
     font-size: var(--font-xs);
-    font-weight: 700;
+    font-weight: 650;
     font-variant-numeric: tabular-nums;
     line-height: 1;
+  }
+  .overview-report .ov-timeline-event.goal .ov-score-chip {
+    border-color: color-mix(in srgb, var(--live) 38%, transparent);
+    background: color-mix(in srgb, var(--live) 14%, var(--surface-solid));
+  }
+  .overview-report .ov-timeline-event.own-goal .ov-score-chip {
+    border-color: color-mix(in srgb, var(--danger) 38%, transparent);
+    background: color-mix(in srgb, var(--danger) 12%, var(--surface-solid));
   }
   .overview-report .ov-event-tag {
     color: var(--muted);
     font-size: var(--font-xs);
-    font-weight: 650;
-  }
-  .overview-report .ov-timeline-phase > span {
-    color: var(--faint);
-    font-size: var(--font-xs);
-    font-weight: 750;
-    letter-spacing: 0.05em;
+    font-weight: 600;
   }
   .overview-report .ov-timeline-phase::before,
   .overview-report .ov-timeline-phase::after {
     background: var(--border);
   }
-  .overview-report .ov-timeline-phase > em {
-    flex: none;
+  .overview-report .ov-phase-pill {
+    padding: 0 4px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
   }
-  .overview-report .ov-timeline-phase > em {
-    color: var(--faint);
-    font-size: var(--font-xs);
-    font-style: normal;
-    font-weight: 650;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-  }
-  .overview-report .ov-timeline-phase > strong {
+  .overview-report .ov-phase-pill > span {
     color: var(--muted);
     font-size: var(--font-xs);
+    font-weight: 650;
+    letter-spacing: 0.05em;
+  }
+  .overview-report .ov-phase-pill > strong {
+    color: var(--text);
+    font-size: var(--font-xs);
+    font-weight: 650;
   }
   .overview-report .moment-subs {
     color: var(--muted);
   }
+  .overview-report .ov-timeline-event + .moment-subs,
+  .overview-report .ov-timeline-phase + .moment-subs {
+    border-top: 1px solid var(--border);
+  }
   .overview-report .ov-substitution-detail > summary {
-    padding-inline: 0;
+    padding: 2px 4px;
+    margin-inline: -4px;
     border-radius: var(--radius-sm);
     color: var(--text);
     font-size: var(--font-body);
     font-weight: 600;
+    transition: background-color var(--duration-fast) var(--ease-out);
   }
   .overview-report .ov-substitution-detail > summary:hover {
     background: var(--surface-hover);
@@ -486,6 +453,14 @@
     font-size: var(--font-xs);
     font-weight: 650;
   }
+  .overview-report .ov-substitution-detail > ul > li {
+    grid-template-columns: 38px minmax(0, 1fr) auto;
+    align-items: start;
+    column-gap: 7px;
+    min-height: 0;
+    padding: 6px 0;
+    border-bottom: 0;
+  }
   .overview-report .ov-substitution-detail > ul > li > time {
     color: var(--muted);
     font-size: var(--font-xs);
@@ -493,7 +468,7 @@
   }
   .overview-report .ov-substitution-names strong {
     color: var(--text);
-    font-size: var(--font-xs);
+    font-size: var(--font-body);
     font-weight: 600;
   }
   .overview-report .ov-substitution-detail > ul > li + li {
@@ -501,21 +476,45 @@
   }
 
   .overview-report .ov-stats .overview-story {
-    margin: 2px 0 4px;
+    margin: 0 0 8px;
+  }
+  .overview-report .ov-stats-teams {
+    border-bottom: 1px solid var(--row-hairline);
+    color: var(--muted);
+    font-size: var(--font-xs);
+    font-weight: 650;
+  }
+  .overview-report .ov-stats-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 1px;
+    min-height: 22px;
+    padding: 0 4px;
+    margin: -2px -4px -2px 0;
+    border-radius: var(--radius-xs);
+    color: var(--muted);
+    font-size: var(--font-xs);
+    font-weight: 600;
+  }
+  .overview-report .ov-stats-link:hover {
+    color: var(--text);
+    background: var(--surface-hover);
   }
   .overview-report .mini-stats {
     display: flex;
     flex-direction: column;
-    gap: 0;
+    gap: 9px;
     padding: 2px 0 0;
   }
   .overview-report .mini-stat-row {
-    padding: 6px 0 5px;
+    padding: 0;
     font-size: var(--font-body);
     font-variant-numeric: tabular-nums;
   }
-  .overview-report .mini-stat-row + .mini-stat-row {
-    border-top: 1px solid var(--border);
+  .overview-report .mini-stat-row:not(:has(.comparison-bar)) + .mini-stat-row,
+  .overview-report .mini-stat-row + .mini-stat-row:not(:has(.comparison-bar)) {
+    padding-top: 7px;
+    border-top: 1px solid var(--row-hairline);
   }
   .overview-report .mini-stat-row > strong {
     color: var(--text);
@@ -527,114 +526,98 @@
   .overview-report .mini-stat-row > strong.is-home {
     text-align: left;
   }
-  .overview-report .mini-stat-row:has(.is-leading) > strong:not(.is-leading) {
-    color: var(--muted);
-  }
-  .overview-report .mini-stat-row > strong.is-leading {
-    font-weight: 700;
-  }
   .overview-report .mini-stat-row > strong.is-away {
     text-align: right;
   }
-  .overview-report .mini-stat-row > strong.is-away.is-leading {
-    color: var(--ov-away-text);
+  .overview-report .mini-stat-row > strong.is-leading {
+    color: var(--stat-lead-text);
+    font-weight: 700;
   }
-  .overview-report .mini-stat-row > strong.is-zero {
+  .overview-report .mini-stat-row > strong.is-missing {
     color: var(--muted);
-    font-weight: 500;
+    font-weight: 400;
   }
   .overview-report .mini-stat-label {
     color: var(--muted);
     font-size: var(--font-xs);
     line-height: 1.2;
   }
-  .overview-report .mini-stat-row .stat-info {
-    border-radius: 50%;
-    color: var(--faint);
+  .overview-report .ov-substitutions {
+    padding-block: 7px;
+    background: var(--surface-soft);
+    box-shadow: none;
   }
-  .overview-report .mini-stat-row .stat-info:hover,
-  .overview-report .mini-stat-row .stat-info[aria-expanded='true'] {
-    background: var(--accent-soft);
-    color: var(--accent);
-  }
-  .overview-report .mini-stat-row .stat-explanation {
-    margin: 2px 0 1px;
-    padding: 5px 0 0;
-    border-top: 1px solid var(--border);
-    color: var(--muted);
-    font-size: var(--font-xs);
-    line-height: 1.35;
-    text-align: left;
-  }
-  .overview-report .mini-stat-bars {
-    --away: var(--ov-away);
-  }
-
-  .overview-report .pressure-key > span {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-  }
-  .overview-report .pressure-key-home {
-    background: var(--home);
-  }
-  .overview-report .pressure-key-away {
-    background: var(--ov-away);
-  }
-  .overview-report .pressure-strip {
-    margin-top: 8px;
-  }
-  .overview-report .pressure-zero-line {
-    background: var(--border-strong);
-  }
-  .overview-report .pressure-goal {
-    border-radius: 50%;
+  .overview-report .ov-substitutions:has(details[open]) {
     background: var(--surface-solid);
-    box-shadow: 0 0 0 1px var(--border);
+    box-shadow: var(--shadow-card);
   }
-  .overview-report .pressure-bin {
-    z-index: 1;
+  .overview-report .ov-substitutions .ov-card-head {
+    display: none;
   }
-  .overview-report .pressure-bin i {
-    border-radius: 2px;
+  .overview-report .ov-substitutions .moment-subs {
+    padding: 0;
   }
-  .overview-report .pressure-home {
-    background: var(--home);
+  .overview-report .ov-standings-row {
+    padding: 6px 0;
+    font-size: var(--font-body);
+    font-variant-numeric: tabular-nums;
   }
-  .overview-report .pressure-away {
-    background: var(--ov-away);
+  .overview-report .ov-standings-row + .ov-standings-row {
+    border-top: 1px solid var(--row-hairline);
   }
-  .overview-report .pressure-period-line {
-    background: var(--border-strong);
-    opacity: 0.72;
+  .overview-report .ov-standings-row.is-rank-gap {
+    border-top: 1px dashed var(--border-strong);
   }
-  .overview-report .pressure-period-line.is-regulation {
-    background: var(--faint);
-  }
-  .overview-report .pressure-unplayed {
-    border-left: 1px dashed var(--border-strong);
-    background: repeating-linear-gradient(
-      135deg,
-      color-mix(in srgb, var(--muted) 15%, transparent) 0 1px,
-      transparent 1px 6px
-    );
-  }
-  .overview-report .pressure-axis {
-    margin-top: 3px;
+  .overview-report .ov-standings-row.is-head {
+    padding: 2px 0 4px;
     color: var(--faint);
     font-size: var(--font-xs);
     font-weight: 650;
-    letter-spacing: 0.04em;
   }
-  .overview-report .pressure-axis span.is-unplayed {
-    text-decoration: underline dotted;
-    text-underline-offset: 2px;
+  .overview-report .ov-standings-row > :nth-child(3),
+  .overview-report .ov-standings-row > :nth-child(4) {
+    text-align: right;
+  }
+  .overview-report .ov-standings-rank {
+    color: var(--muted);
+    font-weight: 650;
+  }
+  .overview-report .ov-standings-team .badge {
+    width: 16px;
+    height: 16px;
+  }
+  .overview-report .ov-standings-team > span:last-child {
+    color: var(--text);
+    font-weight: 600;
+  }
+  .overview-report .ov-standings-num {
+    color: var(--muted);
+  }
+  .overview-report .ov-standings-pts {
+    color: var(--text);
+    font-family: var(--font-scoreboard);
+    font-weight: 700;
+  }
+  .overview-report .ov-lineups-summary {
+    padding: 4px 0 2px;
+    color: var(--muted);
+    font-size: var(--font-body);
+  }
+  .overview-report .ov-lineups-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    flex: none;
   }
 
   @media (max-width: 350px) {
     .overview-report .overview-timeline .ov-timeline-event {
-      grid-template-columns: minmax(0, 1fr) 16px 34px 16px minmax(0, 1fr);
-      column-gap: 4px;
+      grid-template-columns: 34px 15px minmax(0, 1fr) auto auto;
+      column-gap: 6px;
+    }
+    .overview-report .ov-substitution-detail > ul > li {
+      grid-template-columns: 34px minmax(0, 1fr) auto;
+      column-gap: 6px;
     }
   }
 }

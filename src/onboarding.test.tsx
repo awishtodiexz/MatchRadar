@@ -107,15 +107,33 @@ describe('first-run onboarding', () => {
     expect(saved()?.favorites).toEqual([]);
   });
 
-  it('stores the competition picked during setup and filters the club list by it', async () => {
+  it('lands on the All tab with all supported leagues enabled after finishing or skipping', async () => {
+    await load(structuredClone(firstRunSnapshot));
+    const first = render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Upcoming' }));
+    fireEvent.click(within(card()).getByRole('button', { name: 'Arsenal' }));
+    fireEvent.click(within(card()).getByRole('button', { name: 'Follow 1 club' }));
+    await waitFor(() => expect(saved()?.onboardingCompleted).toBe(true));
+    expect(saved()?.competitionView).toBe('all');
+    expect(screen.getByRole('button', { name: 'All' }).getAttribute('aria-pressed')).toBe('true');
+    first.unmount();
+
     await load(structuredClone(firstRunSnapshot));
     render(<App />);
-    fireEvent.click(within(card()).getByRole('button', { name: 'Champions League' }));
-    expect(within(card()).getByRole('button', { name: 'Champions League' }).getAttribute('aria-pressed')).toBe('true');
-    expect(within(card()).getByRole('button', { name: /Real Madrid/ })).toBeTruthy();
     fireEvent.click(within(card()).getByRole('button', { name: 'Skip' }));
     await waitFor(() => expect(saved()?.onboardingCompleted).toBe(true));
-    expect(saved()?.competitionView).toBe('championsLeague');
+    expect(saved()?.competitionView).toBe('all');
+    expect(screen.getByRole('button', { name: 'All' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('can be reopened explicitly from Settings', async () => {
+    await load(structuredClone(mockSnapshot));
+    render(<App />);
+    expect(screen.queryByRole('region', { name: 'Pick your clubs' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'App' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pick your clubs' }));
+    await waitFor(() => expect(card()).toBeTruthy());
   });
 
   it('searches every bundled club and states how many match', async () => {
@@ -148,7 +166,6 @@ describe('first-run onboarding', () => {
     await load(structuredClone(firstRunSnapshot));
     render(<App />);
     fireEvent.click(within(card()).getByRole('button', { name: 'Arsenal' }));
-    fireEvent.click(within(card()).getByRole('button', { name: 'Champions League' }));
     expect(within(card()).getByText('Selected (1)')).toBeTruthy();
     expect(within(card()).getByRole('button', { name: 'Follow 1 club' })).toBeTruthy();
     fireEvent.click(within(card()).getByRole('button', { name: 'Remove Arsenal from your selection' }));

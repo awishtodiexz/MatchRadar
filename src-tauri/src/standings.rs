@@ -12,9 +12,21 @@ use std::{
 };
 
 const CACHE_TTL: Duration = Duration::from_secs(900);
+const LIVE_CACHE_TTL: Duration = Duration::from_secs(60);
 const FORCE_FLOOR: Duration = Duration::from_secs(30);
 const FAILURE_BACKOFF: Duration = Duration::from_secs(90);
 const MAX_BYTES: usize = 4_000_000;
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FormMatch {
+    pub result: String,
+    pub opponent: String,
+    pub home: bool,
+    pub goals_for: u32,
+    pub goals_against: u32,
+    pub date: String,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -33,6 +45,8 @@ pub struct StandingsRow {
     pub zone: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub form: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub form_matches: Vec<FormMatch>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -99,10 +113,27 @@ fn safe_logo(value: Option<&str>, team_id: &str) -> Option<String> {
     }
 }
 
+fn clean_note(raw: Option<&str>) -> Option<String> {
+    let note = bounded(raw, 120)?;
+    if let Some((head, tail)) = note.rsplit_once('(') {
+        if let Some(inner) = tail.trim_end().strip_suffix(')') {
+            if inner.trim_end().ends_with(':') {
+                let trimmed = head.trim_end();
+                return (!trimmed.is_empty()).then(|| trimmed.to_owned());
+            }
+        }
+    }
+    Some(note)
+}
+
 fn classify_zone(note: Option<&str>) -> Option<String> {
     let lower = note?.to_ascii_lowercase();
     if lower.trim() == "eliminated" {
         Some("eliminated".into())
+    } else if lower.contains("relegation")
+        && (lower.contains("playoff") || lower.contains("play-off"))
+    {
+        Some("relegationPlayoff".into())
     } else if lower.contains("relegation") {
         Some("relegation".into())
     } else if lower.contains("champions league") || lower.contains("round of 16") {
@@ -160,7 +191,7 @@ fn parse_form_stat(stats: &[Value]) -> Vec<String> {
     let Some(text) = raw else {
         return Vec::new();
     };
-    let parsed: Vec<String> = text
+    let mut parsed: Vec<String> = text
         .chars()
         .filter_map(|c| match c.to_ascii_uppercase() {
             'W' => Some("W".to_string()),
@@ -168,12 +199,10 @@ fn parse_form_stat(stats: &[Value]) -> Vec<String> {
             'L' => Some("L".to_string()),
             _ => None,
         })
+        .take(5)
         .collect();
-    if parsed.len() > 5 {
-        parsed[parsed.len() - 5..].to_vec()
-    } else {
-        parsed
-    }
+    parsed.reverse();
+    parsed
 }
 
 pub fn apply_form_from_matches(rows: &mut [StandingsRow], matches: &[Match]) {
@@ -184,32 +213,57 @@ pub fn apply_form_from_matches(rows: &mut [StandingsRow], matches: &[Match]) {
     completed.sort_by(|a, b| b.kickoff.cmp(&a.kickoff).then_with(|| b.id.cmp(&a.id)));
     for row in rows.iter_mut() {
         let desired = (row.played as usize).min(5);
-        if desired == 0 || row.form.len() >= desired {
+        if desired == 0 {
             continue;
         }
-        let mut computed: Vec<String> = completed
+        let mut computed_matches: Vec<FormMatch> = completed
             .iter()
             .filter(|m| m.home.id == row.team.id || m.away.id == row.team.id)
             .take(5)
             .map(|m| {
                 let home = m.home.id == row.team.id;
-                let (scored, conceded) = if home {
-                    (m.home_score.unwrap_or(0), m.away_score.unwrap_or(0))
+                let (scored, conceded, opponent) = if home {
+                    (
+                        m.home_score.unwrap_or(0),
+                        m.away_score.unwrap_or(0),
+                        m.away.name.clone(),
+                    )
                 } else {
-                    (m.away_score.unwrap_or(0), m.home_score.unwrap_or(0))
+                    (
+                        m.away_score.unwrap_or(0),
+                        m.home_score.unwrap_or(0),
+                        m.home.name.clone(),
+                    )
                 };
-                if scored > conceded {
+                let result = if scored > conceded {
                     "W".to_string()
                 } else if scored < conceded {
                     "L".to_string()
                 } else {
                     "D".to_string()
+                };
+                FormMatch {
+                    result,
+                    opponent,
+                    home,
+                    goals_for: scored,
+                    goals_against: conceded,
+                    date: m.kickoff.clone(),
                 }
             })
             .collect();
-        computed.reverse();
-        if computed.len() > row.form.len() {
-            row.form = computed;
+        computed_matches.reverse();
+        if row.form.len() < desired && computed_matches.len() > row.form.len() {
+            row.form = computed_matches.iter().map(|m| m.result.clone()).collect();
+        }
+        if !computed_matches.is_empty()
+            && computed_matches.len() == row.form.len()
+            && computed_matches
+                .iter()
+                .zip(row.form.iter())
+                .all(|(m, r)| &m.result == r)
+        {
+            row.form_matches = computed_matches;
         }
     }
 }
@@ -242,7 +296,7 @@ fn parse_entry(entry: &Value, fallback_rank: u32) -> Option<StandingsRow> {
     let goals_against = stat_i32(stats, "pointsAgainst").unwrap_or(0);
     let goal_difference = stat_i32(stats, "pointDifferential").unwrap_or(goals_for - goals_against);
     let points = stat_u32(stats, "points").unwrap_or(0);
-    let note = bounded(entry["note"]["description"].as_str(), 120);
+    let note = clean_note(entry["note"]["description"].as_str());
     let zone = classify_zone(note.as_deref());
     let form = parse_form_stat(stats);
     Some(StandingsRow {
@@ -264,6 +318,7 @@ fn parse_entry(entry: &Value, fallback_rank: u32) -> Option<StandingsRow> {
         note,
         zone,
         form,
+        form_matches: Vec::new(),
     })
 }
 
@@ -315,6 +370,7 @@ pub fn parse_standings(
             .cmp(&b.rank)
             .then_with(|| b.points.cmp(&a.points))
             .then_with(|| b.goal_difference.cmp(&a.goal_difference))
+            .then_with(|| b.goals_for.cmp(&a.goals_for))
             .then_with(|| a.team.name.cmp(&b.team.name))
     });
     Ok(LeagueTable {
@@ -386,8 +442,14 @@ async fn fetch(league: Competition) -> Result<LeagueTable, String> {
 }
 
 impl Cache {
-    pub async fn get(&self, league: Competition, force: bool) -> Result<LeagueTable, String> {
+    pub async fn get(
+        &self,
+        league: Competition,
+        force: bool,
+        live: bool,
+    ) -> Result<LeagueTable, String> {
         let key = league.slug();
+        let ttl = if live { LIVE_CACHE_TTL } else { CACHE_TTL };
         let now = Instant::now();
         {
             let entries = self
@@ -399,7 +461,7 @@ impl Cache {
                 if cached.waiting(now) {
                     return Ok(cached.served(true));
                 }
-                if (!force && age < CACHE_TTL) || (force && age < FORCE_FLOOR) {
+                if (!force && age < ttl) || (force && age < FORCE_FLOOR) {
                     return Ok(cached.served(false));
                 }
             }
@@ -416,7 +478,7 @@ impl Cache {
                 if cached.waiting(now) {
                     return Ok(cached.served(true));
                 }
-                if (!force && age < CACHE_TTL) || (force && age < FORCE_FLOOR) {
+                if (!force && age < ttl) || (force && age < FORCE_FLOOR) {
                     return Ok(cached.served(false));
                 }
             }
@@ -461,8 +523,16 @@ pub async fn get_standings(
     league: Competition,
     force: Option<bool>,
     cache: tauri::State<'_, Cache>,
+    state: tauri::State<'_, crate::State>,
 ) -> Result<LeagueTable, String> {
-    cache.get(league, force.unwrap_or(false)).await
+    let live = {
+        let snapshot = crate::snapshot_lock(&state);
+        snapshot
+            .matches
+            .iter()
+            .any(|m| m.league == league && matches!(m.status.as_str(), "live" | "halftime"))
+    };
+    cache.get(league, force.unwrap_or(false), live).await
 }
 
 #[cfg(test)]
@@ -527,6 +597,10 @@ mod tests {
         assert_eq!(table.rows[0].points, 29);
         assert_eq!(table.rows[0].goal_difference, 19);
         assert_eq!(table.rows[0].zone.as_deref(), Some("ucl"));
+        assert_eq!(
+            table.rows[0].note.as_deref(),
+            Some("Qualification - Champions League")
+        );
         assert_eq!(table.rows[1].zone.as_deref(), Some("relegation"));
     }
 
@@ -550,6 +624,7 @@ mod tests {
             ("UEFA Conference League (Playoff Round)", "uecl"),
             ("Europa League (Knockout Round Playoffs)", "uel"),
             ("Knockout Round Playoffs", "playoff"),
+            ("Relegation Playoffs", "relegationPlayoff"),
             ("Relegation - Championship", "relegation"),
             ("Eliminated", "eliminated"),
         ] {
@@ -581,5 +656,14 @@ mod tests {
         let served = entry.served(true);
         assert!(served.stale);
         assert_eq!(served.error.as_deref(), Some("offline"));
+    }
+
+    #[test]
+    fn parse_form_stat_normalizes_espn_newest_first_to_oldest_first() {
+        let stats = vec![serde_json::json!({
+            "name": "form",
+            "displayValue": "LWWDDW"
+        })];
+        assert_eq!(parse_form_stat(&stats), vec!["D", "D", "W", "W", "L"]);
     }
 }

@@ -24,15 +24,13 @@ const makeScrollable = (body: Element) => {
   Object.defineProperty(body, 'clientHeight', { value: 300, configurable: true });
 };
 
-it('keeps the hero in the page and shows the mini-score only while it is scrolled away', () => {
+it('keeps the expanded hero on Overview (collapsing on scroll) and uses the compact scoreboard on other tabs', () => {
   const match = mockMatches[4];
   const { container } = render(<MatchDetails match={match} settings={defaults} back={() => {}} />);
-  fireEvent.click(screen.getByRole('tab', { name: 'Lineups' }));
-  expect(document.querySelector('.detail-hero')?.hasAttribute('hidden')).toBe(false);
+  expect(document.querySelector('.detail-hero')).not.toBeNull();
   const body = container.querySelector('.detail-body')!;
   makeScrollable(body);
-  // At the top of the page the full hero stays; only a real scroll swaps in
-  // the compact score line, so this must not collapse unconditionally.
+  // On Overview, the expanded hero stays at scrollTop 0 and collapses into the compact mini-score when scrolled.
   Object.defineProperty(body, 'scrollTop', { value: 0, writable: true });
   fireEvent.scroll(body);
   expect(document.querySelector('.mini-score')).toBeNull();
@@ -44,6 +42,16 @@ it('keeps the hero in the page and shows the mini-score only while it is scrolle
   Object.defineProperty(body, 'scrollTop', { value: 0, writable: true });
   fireEvent.scroll(body);
   expect(document.querySelector('.mini-score')).toBeNull();
+
+  // Switching to Lineups immediately uses the compact scoreboard and omits the expanded hero.
+  fireEvent.click(screen.getByRole('tab', { name: 'Lineups' }));
+  expect(document.querySelector('.detail-hero')).toBeNull();
+  expect(document.querySelector('.mini-score')?.getAttribute('aria-label')).toContain(match.home.name);
+  expect(document.querySelector('.mini-score small')?.textContent).toBe('FT');
+
+  // Switching back to Overview restores the expanded hero.
+  fireEvent.click(screen.getByRole('tab', { name: 'Overview' }));
+  expect(document.querySelector('.detail-hero')).not.toBeNull();
 });
 
 it('does not duplicate team codes in the compact scoreboard when crest fallback text is needed', () => {
@@ -183,4 +191,72 @@ it('never labels an unnamed local time zone as Local time · Local', () => {
   zone.mockReturnValue('BST');
   render(<MatchDetails match={match} settings={defaults} back={() => {}} />);
   expect(document.querySelector('.detail-date .tz-badge')?.textContent).toBe('Local time · BST');
+});
+
+it('uses consistent compact scorer names with (pen) notation and collapses high-scoring hero lists', () => {
+  const match = { ...mockMatches[4], homeScore: 5, awayScore: 2 };
+  summary.data = {
+    ...summaryWith(match.id),
+    scorers: [
+      {
+        teamId: match.home.id,
+        teamName: match.home.name,
+        name: 'Marc Pubill',
+        minute: "6'",
+        penalty: false,
+        ownGoal: false,
+      },
+      {
+        teamId: match.home.id,
+        teamName: match.home.name,
+        name: 'Giuliano Simeone',
+        minute: "31'",
+        penalty: false,
+        ownGoal: false,
+      },
+      {
+        teamId: match.home.id,
+        teamName: match.home.name,
+        name: 'Álex Baena',
+        minute: "64'",
+        penalty: false,
+        ownGoal: false,
+      },
+      {
+        teamId: match.home.id,
+        teamName: match.home.name,
+        name: 'Jonathan David',
+        minute: "67'",
+        penalty: false,
+        ownGoal: false,
+      },
+      {
+        teamId: match.home.id,
+        teamName: match.home.name,
+        name: 'Alejandro Grimaldo',
+        minute: "81'",
+        penalty: true,
+        ownGoal: false,
+      },
+    ],
+  };
+  render(<MatchDetails match={match} settings={defaults} back={() => {}} />);
+  expect([...document.querySelectorAll('.hero-scorers .scorer-name')].map((el) => el.textContent)).toEqual([
+    'M. Pubill',
+    'G. Simeone',
+  ]);
+  const toggle = screen.getByRole('button', { name: '+3 more scorers' });
+  expect(toggle.classList.contains('is-home')).toBe(true);
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(toggle);
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  expect([...document.querySelectorAll('.hero-scorers .scorer-name')].map((el) => el.textContent)).toEqual([
+    'M. Pubill',
+    'G. Simeone',
+    'Á. Baena',
+    'J. David',
+    'A. Grimaldo',
+  ]);
+  expect(document.querySelector('.hero-scorers')?.textContent).toContain("81' (pen)");
+  expect(document.querySelector('.hero-scorers')?.textContent).not.toContain('(P)');
 });

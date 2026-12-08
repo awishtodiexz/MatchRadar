@@ -82,6 +82,14 @@ pub fn league(competition: Competition) -> &'static League {
 /// adding four leagues does not triple idle provider traffic. A manual refresh
 /// still fetches every league.
 pub fn should_poll(competition: Competition, snapshot: &Snapshot) -> bool {
+    should_poll_at(competition, snapshot, chrono::Utc::now())
+}
+
+pub fn should_poll_at(
+    competition: Competition,
+    snapshot: &Snapshot,
+    now: chrono::DateTime<chrono::Utc>,
+) -> bool {
     match competition {
         Competition::PremierLeague | Competition::ChampionsLeague => true,
         _ => {
@@ -97,7 +105,19 @@ pub fn should_poll(competition: Competition, snapshot: &Snapshot) -> bool {
                                 .settings
                                 .favorites
                                 .iter()
-                                .any(|id| id == &m.away.id))
+                                .any(|id| id == &m.away.id)
+                            || snapshot
+                                .settings
+                                .match_alerts
+                                .get(&m.id)
+                                .is_some_and(|alert| {
+                                    alert.enabled
+                                        && chrono::DateTime::parse_from_rfc3339(&alert.expires_at)
+                                            .ok()
+                                            .is_some_and(|expiry| {
+                                                expiry.with_timezone(&chrono::Utc) > now
+                                            })
+                                }))
                 })
         }
     }
@@ -201,17 +221,18 @@ mod tests {
     fn every_league_selection_survives_a_saved_settings_round_trip() {
         use crate::model::{CompetitionView, Settings};
         let views = [
-            CompetitionView::PremierLeague,
-            CompetitionView::ChampionsLeague,
-            CompetitionView::LaLiga,
-            CompetitionView::Bundesliga,
-            CompetitionView::SerieA,
-            CompetitionView::Ligue1,
-            CompetitionView::Both,
+            CompetitionView::single(Competition::PremierLeague),
+            CompetitionView::single(Competition::ChampionsLeague),
+            CompetitionView::single(Competition::LaLiga),
+            CompetitionView::single(Competition::Bundesliga),
+            CompetitionView::single(Competition::SerieA),
+            CompetitionView::single(Competition::Ligue1),
+            CompetitionView::from_list([Competition::PremierLeague, Competition::LaLiga]),
+            CompetitionView::All,
         ];
         for view in views {
             let settings = Settings {
-                competition_view: view,
+                competition_view: view.clone(),
                 ..Settings::default()
             };
             let saved = serde_json::to_string(&settings).unwrap();
@@ -227,21 +248,19 @@ mod tests {
             // A single-league selection round-trips as that league too.
             assert_eq!(
                 serde_json::from_value::<CompetitionView>(id).unwrap(),
-                match competition {
-                    Competition::PremierLeague => CompetitionView::PremierLeague,
-                    Competition::ChampionsLeague => CompetitionView::ChampionsLeague,
-                    Competition::LaLiga => CompetitionView::LaLiga,
-                    Competition::Bundesliga => CompetitionView::Bundesliga,
-                    Competition::SerieA => CompetitionView::SerieA,
-                    Competition::Ligue1 => CompetitionView::Ligue1,
-                }
+                CompetitionView::single(competition)
             );
         }
+        // Legacy "both" migrates to Premier League + Champions League.
+        assert_eq!(
+            serde_json::from_value::<CompetitionView>(serde_json::json!("both")).unwrap(),
+            CompetitionView::from_list([Competition::PremierLeague, Competition::ChampionsLeague])
+        );
         // An unknown or missing value keeps the historical default.
         assert_eq!(
             serde_json::from_value::<CompetitionView>(serde_json::json!("womensSuperLeague"))
                 .unwrap(),
-            CompetitionView::PremierLeague
+            CompetitionView::single(Competition::PremierLeague)
         );
     }
 
@@ -262,7 +281,7 @@ mod tests {
         }
 
         // Selecting a league polls it, and still only it on top of the pair.
-        snapshot.settings.competition_view = CompetitionView::SerieA;
+        snapshot.settings.competition_view = CompetitionView::single(Competition::SerieA);
         assert!(should_poll(Competition::SerieA, &snapshot));
         assert!(!should_poll(Competition::Bundesliga, &snapshot));
         assert!(should_poll(Competition::PremierLeague, &snapshot));
@@ -278,6 +297,40 @@ mod tests {
         // Without the follow, the same cached match does not keep polling.
         snapshot.settings.favorites.clear();
         assert!(!should_poll(Competition::Bundesliga, &snapshot));
+
+        // An active per-match alert keeps its hidden league polling until disabled or expired.
+        let now = chrono::DateTime::parse_from_rfc3339("2026-11-21T12:00:00Z")
+            .unwrap()
+            .with_timezone(&chrono::Utc);
+        let match_id = snapshot.matches[0].id.clone();
+        snapshot.settings.match_alerts.insert(
+            match_id.clone(),
+            crate::model::MatchAlert {
+                enabled: true,
+                expires_at: "2026-11-22T12:00:00Z".into(),
+            },
+        );
+        assert!(should_poll_at(Competition::Bundesliga, &snapshot, now));
+        snapshot
+            .settings
+            .match_alerts
+            .get_mut(&match_id)
+            .unwrap()
+            .enabled = false;
+        assert!(!should_poll_at(Competition::Bundesliga, &snapshot, now));
+        snapshot
+            .settings
+            .match_alerts
+            .get_mut(&match_id)
+            .unwrap()
+            .enabled = true;
+        snapshot
+            .settings
+            .match_alerts
+            .get_mut(&match_id)
+            .unwrap()
+            .expires_at = "2026-11-20T12:00:00Z".into();
+        assert!(!should_poll_at(Competition::Bundesliga, &snapshot, now));
     }
 
     #[test]

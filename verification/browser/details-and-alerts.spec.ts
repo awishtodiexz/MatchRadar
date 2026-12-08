@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 import AxeBuilder from '@axe-core/playwright';
-import { installBridge } from './bridge';
+import { installBridge, openRowAlerts } from './bridge';
 import { mockSnapshot } from '../../src/test-fixtures/fixtures';
 
 async function openApp(page: import('@playwright/test').Page, options: Parameters<typeof installBridge>[1] = {}) {
@@ -50,9 +50,11 @@ for (const [width, theme, compact] of [
 
 test('keyboard bell and details stay synchronized with team preferences', async ({ page }) => {
   await openApp(page);
-  const bell = page.getByRole('button', { name: /Match alerts: Arsenal versus Chelsea/ });
+  const bell = page.getByRole('button', { name: /More actions: Arsenal versus Chelsea/ });
   await bell.focus();
   await page.keyboard.press('Space');
+  await expect(page.getByRole('menu')).toBeVisible();
+  await page.getByRole('menuitem', { name: 'Match alerts' }).press('Enter');
   await expect(page.getByRole('button', { name: 'Club default', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'On', exact: true }).click();
   await expect(bell).toHaveAttribute('data-alert-state', 'on');
@@ -72,7 +74,7 @@ test('keyboard bell and details stay synchronized with team preferences', async 
   await page.getByText('Goals', { exact: true }).click();
   await page.getByRole('button', { name: 'Back to matches' }).click();
   await expect(bell).toHaveAttribute('data-alert-state', 'team-active');
-  await bell.click();
+  await openRowAlerts(page, bell);
   await page.getByRole('button', { name: 'On', exact: true }).click();
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('tab', { name: 'Alerts' }).click();
@@ -118,7 +120,7 @@ for (const details of ['pending', 'error'] as const) {
     else {
       await expect(page.getByText(/Match details unavailable/)).toBeVisible();
       await expect(page.getByRole('button', { name: 'Retry details' })).toBeVisible();
-      await expect(page.getByRole('region', { name: 'Attacking pressure' })).toHaveCount(0);
+      await expect(page.getByRole('region', { name: 'Match momentum' })).toHaveCount(0);
       await expect(page.getByText('Match information is unavailable right now.')).toHaveCount(0);
     }
     await page.getByRole('button', { name: /^Match alerts: / }).click();
@@ -210,7 +212,7 @@ test('copying the score confirms it in the row after the menu closes', async ({ 
 
 test('alert override copy states what native delivery does with the override', async ({ page }) => {
   await openApp(page);
-  await page.getByRole('button', { name: /Match alerts: Arsenal versus Chelsea/ }).click();
+  await openRowAlerts(page, page.getByRole('button', { name: /More actions: Arsenal versus Chelsea/ }));
   const menu = page.getByRole('dialog', { name: 'Match alerts' });
   await expect(menu.getByRole('button', { name: 'On', exact: true })).toHaveAccessibleDescription(
     'Always alert for this match. Full-time needs the Full-time result setting.',
@@ -219,7 +221,7 @@ test('alert override copy states what native delivery does with the override', a
     'No alerts, even for a followed club.',
   );
   await expect(menu.getByRole('button', { name: 'Club default', exact: true })).toHaveAccessibleDescription(
-    'Club alerts for Arsenal & Chelsea: 15m reminder, kick-off.',
+    'Club alerts for Arsenal & Chelsea: 15m reminder, kick-off, half-time.',
   );
 });
 

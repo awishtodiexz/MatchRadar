@@ -46,7 +46,9 @@ test('switches competition from an empty Live view and dates the upcoming previe
   await expect(preview).toContainText(date);
   await expect(competition).toBeVisible();
   await competition.click();
-  await page.getByRole('option', { name: 'Champions League' }).click();
+  await page.getByRole('option', { name: 'Champions League', exact: true }).click();
+  await page.getByRole('option', { name: 'Premier League', exact: true }).click();
+  await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: /Competition: Champions League/ })).toBeFocused();
   await expect(page.getByRole('button', { name: 'Live', exact: true })).toHaveAttribute('aria-pressed', 'true');
 });
@@ -56,7 +58,7 @@ test('Tab continues from the competition picker into fixture search', async ({ p
   await page.goto('/');
   const trigger = page.getByRole('button', { name: /Competition: Premier League/ });
   await trigger.press('ArrowDown');
-  await expect(page.getByRole('option', { name: 'Premier League' })).toBeFocused();
+  await expect(page.getByRole('option', { name: 'Premier League', exact: true })).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('searchbox', { name: 'Search matches' })).toBeFocused();
   await trigger.press('ArrowDown');
