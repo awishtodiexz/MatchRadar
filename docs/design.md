@@ -10,7 +10,6 @@ components: {icon-button: {textColor: "{colors.muted}", rounded: "6px", size: "3
 
 # MatchRadar design system
 
-<!-- impeccable:design-map -->
 Colors: dark ground #111317, surface #161920, live #22c55e; light paper #ffffff, subtle #f4f5f7, ink #111827, live #137336
 Fonts: Segoe UI Variable Text (UI, tabs, labels, body); Bahnschrift (scoreboard numerals, 21px standard and 23px live, rising to 22px and 25px at window widths of 520px and above). The Text size setting scales widget type to 100%, 125% or 150%. The slim ticker keeps its fixed type size.
 Spacing/radius: 4px unit, 14px gutter; 8px control, 10px panel, 8px shell, 999px pills

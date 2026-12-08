@@ -25,9 +25,3 @@ verification/artifacts/
 playwright-report/
 test-results/
 verification/local-build-running.png
-
-# Local agent and design-process state
-.claude/
-.empryo/
-.audit/
-.impeccable/
