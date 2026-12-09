@@ -60,15 +60,11 @@ Follow live Premier League, Champions League, La Liga, Bundesliga, Serie A, and 
 
 ## Install
 
-**Windows 10/11 (64-bit)** with the [WebView2 runtime](https://developer.microsoft.com/microsoft-edge/webview2/).
+Download and run the latest Windows installer from the [Releases page](https://github.com/awishtodiexz/MatchRadar/releases/latest) (64-bit Windows 10/11).
 
-1. [Download the latest installer](https://github.com/awishtodiexz/MatchRadar/releases/latest).
-2. Quit any running MatchRadar instance from the tray.
-3. Run the installer and launch MatchRadar.
+Because the installer is currently unsigned, Windows SmartScreen may show a prompt — click **More info** → **Run anyway** (each release includes the SHA-256 checksum).
 
-The installer is unsigned, so Windows SmartScreen may show a warning. The release notes include the installer’s SHA-256 checksum. Download and run each update to install it over your existing version.
-
-Click the tray icon or press `Ctrl+Shift+M` to bring back the widget. Choose **Quit** in the tray menu to exit.
+Once installed, click the tray icon or press `Ctrl+Shift+M` to toggle the widget.
 
 ## Development
 
