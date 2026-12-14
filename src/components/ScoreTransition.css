@@ -1,0 +1,46 @@
+@layer base, scoreboard;
+
+@layer scoreboard {
+  .score-line .score-number {
+    transition:
+      color var(--duration-normal) var(--ease-out),
+      background-color var(--duration-normal) var(--ease-out);
+  }
+
+  .score-line .score-number.is-changed {
+    border-radius: var(--radius-xs, 4px);
+  }
+
+  .score-line .score-number.is-changed.is-goal {
+    background: var(--live-soft);
+    color: var(--live);
+  }
+
+  .score-line .score-number.is-changed.is-disallowed {
+    background: var(--danger-bg, transparent);
+    color: var(--danger);
+  }
+
+  .score-line .score-number.is-changed.is-correction {
+    background: var(--warning-bg, transparent);
+    color: var(--warning);
+  }
+
+  .score-line .score-number.is-digit-active {
+    animation: score-digit-flip var(--duration-digit) var(--ease-out);
+    transform-origin: center;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .score-line .score-number.is-digit-active {
+      animation: none;
+      transition: none;
+    }
+  }
+
+  .reduced .score-line .score-number.is-digit-active,
+  .reduced-motion .score-line .score-number.is-digit-active {
+    animation: none;
+    transition: none;
+  }
+}

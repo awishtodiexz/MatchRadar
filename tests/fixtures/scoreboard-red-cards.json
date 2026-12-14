@@ -1,0 +1,730 @@
+{
+  "events": [
+    {
+      "id": "401882785",
+      "date": "2026-12-06T15:15Z",
+      "name": "Real Madrid at Athletic Club",
+      "status": {
+        "displayClock": "47'",
+        "type": {
+          "name": "STATUS_SECOND_HALF",
+          "state": "in",
+          "shortDetail": "47'"
+        }
+      },
+      "competitions": [
+        {
+          "competitors": [
+            {
+              "homeAway": "home",
+              "score": "0",
+              "team": {
+                "id": "93",
+                "displayName": "Athletic Club",
+                "abbreviation": "ATH"
+              }
+            },
+            {
+              "homeAway": "away",
+              "score": "0",
+              "team": {
+                "id": "86",
+                "displayName": "Real Madrid",
+                "abbreviation": "RMA"
+              }
+            }
+          ],
+          "details": [
+            {
+              "type": {
+                "id": "94",
+                "text": "Yellow Card"
+              },
+              "clock": {
+                "value": 1175.0,
+                "displayValue": "20'"
+              },
+              "team": {
+                "id": "86"
+              },
+              "redCard": false,
+              "yellowCard": true,
+              "athletesInvolved": [
+                {
+                  "id": "285150",
+                  "displayName": "Eduardo Camavinga"
+                }
+              ]
+            },
+            {
+              "type": {
+                "id": "94",
+                "text": "Yellow Card"
+              },
+              "clock": {
+                "value": 1585.0,
+                "displayValue": "27'"
+              },
+              "team": {
+                "id": "93"
+              },
+              "redCard": false,
+              "yellowCard": true,
+              "athletesInvolved": [
+                {
+                  "id": "312146",
+                  "displayName": "Nico Williams"
+                }
+              ]
+            },
+            {
+              "type": {
+                "id": "93",
+                "text": "Red Card"
+              },
+              "clock": {
+                "value": 1927.0,
+                "displayValue": "33'"
+              },
+              "team": {
+                "id": "86"
+              },
+              "redCard": true,
+              "yellowCard": false,
+              "athletesInvolved": [
+                {
+                  "id": "265919",
+                  "displayName": "Aurélien Tchouaméni"
+                }
+              ]
+            },
+            {
+              "type": {
+                "id": "94",
+                "text": "Yellow Card"
+              },
+              "clock": {
+                "value": 2335.0,
+                "displayValue": "39'"
+              },
+              "team": {
+                "id": "93"
+              },
+              "redCard": false,
+              "yellowCard": true,
+              "athletesInvolved": [
+                {
+                  "id": "291616",
+                  "displayName": "Oihan Sancet"
+                }
+              ]
+            },
+            {
+              "type": {
+                "id": "94",
+                "text": "Yellow Card"
+              },
+              "clock": {
+                "value": 2474.0,
+                "displayValue": "42'"
+              },
+              "team": {
+                "id": "86"
+              },
+              "redCard": false,
+              "yellowCard": true
+            },
+            {
+              "type": {
+                "id": "94",
+                "text": "Yellow Card"
+              },
+              "clock": {
+                "value": 2700.0,
+                "displayValue": "45'+1'"
+              },
+              "team": {
+                "id": "93"
+              },
+              "redCard": false,
+              "yellowCard": true,
+              "athletesInvolved": [
+                {
+                  "id": "388803",
+                  "displayName": "Beñat Gerenabarrena"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "401879262",
+      "date": "2026-10-17T14:00Z",
+      "name": "Liverpool at Brentford",
+      "status": {
+        "displayClock": "90'+7'",
+        "type": {
+          "name": "STATUS_FULL_TIME",
+          "state": "post",
+          "shortDetail": "FT"
+        }
+      },
+      "competitions": [
+        {
+          "competitors": [
+            {
+              "homeAway": "home",
+              "score": "1",
+              "team": {
+                "id": "337",
+                "displayName": "Brentford",
+                "abbreviation": "BRE"
+              }
+            },
+            {
+              "homeAway": "away",
+              "score": "2",
+              "team": {
+                "id": "364",
+                "displayName": "Liverpool",
+                "abbreviation": "LIV"
+              }
+            }
+          ],
+          "details": [
+            {
+              "type": {
+                "id": "94",
+                "text": "Yellow Card"
+              },
+              "clock": {
+                "value": 1819.0,
+                "displayValue": "31'"
+              },
+              "team": {
+                "id": "364"
+              },
+              "redCard": false,
+              "yellowCard": true,
+              "athletesInvolved": [
+                {
+                  "id": "328238",
+                  "displayName": "Bradley Barcola"
+                }
+              ]
+            },
+            {
+              "type": {
+                "id": "93",
+                "text": "Red Card"
+              },
+              "clock": {
+                "value": 2700.0,
+                "displayValue": "45'+8'"
+              },
+              "team": {
+                "id": "337"
+              },
+              "redCard": true,
+              "yellowCard": false,
+              "athletesInvolved": [
+                {
+                  "id": "342029",
+                  "displayName": "Yehor Yarmoliuk"
+                }
+              ]
+            },
+            {
+              "type": {
+                "id": "94",
+                "text": "Yellow Card"
+              },
+              "clock": {
+                "value": 2712.0,
+                "displayValue": "46'"
+              },
+              "team": {
+                "id": "337"
+              },
+              "redCard": false,
+              "yellowCard": true,
+              "athletesInvolved": [
+                {
+                  "id": "301894",
+                  "displayName": "Igor Thiago"
+                }
+              ]
+            },
+            {
+              "type": {
+                "id": "94",
+                "text": "Yellow Card"
+              },
+              "clock": {
+                "value": 2937.0,
+                "displayValue": "49'"
+              },
+              "team": {
+                "id": "364"
+              },
+              "redCard": false,
+              "yellowCard": true,
+              "athletesInvolved": [
+                {
+                  "id": "355980",
+                  "displayName": "Jérémy Jacquet"
+                }
+              ]
+            },
+            {
+              "type": {
+                "id": "94",
+                "text": "Yellow Card"
+              },
+              "clock": {
+                "value": 3178.0,
+                "displayValue": "53'"
+              },
+              "team": {
+                "id": "364"
+              },
+              "redCard": false,
+              "yellowCard": true,
+              "athletesInvolved": [
+                {
+                  "id": "249299",
+                  "displayName": "Alexis Mac Allister"
+                }
+              ]
+            },
+            {
+              "type": {
+                "id": "94",
+                "text": "Yellow Card"
+              },
+              "clock": {
+                "value": 3586.0,
+                "displayValue": "60'"
+              },
+              "team": {
+                "id": "337"
+              },
+              "redCard": false,
+              "yellowCard": true,
+              "athletesInvolved": [
+                {
+                  "id": "310958",
+                  "displayName": "Kevin Schade"
+                }
+              ]
+            },
+            {
+              "type": {
+                "id": "94",
+                "text": "Yellow Card"
+              },
+              "clock": {
+                "value": 3745.0,
+                "displayValue": "63'"
+              },
+              "team": {
+                "id": "337"
+              },
+              "redCard": false,
+              "yellowCard": true,
+              "athletesInvolved": [
+                {
+                  "id": "225564",
+                  "displayName": "Vitaly Janelt"
+                }
+              ]
+            },
+            {
+              "type": {
+                "id": "93",
+                "text": "Red Card"
+              },
+              "clock": {
+                "value": 5400.0,
+                "displayValue": "90'+2'"
+              },
+              "team": {
+                "id": "337"
+              },
+              "redCard": true,
+              "yellowCard": false,
+              "athletesInvolved": [
+                {
+                  "id": "225564",
+                  "displayName": "Vitaly Janelt"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "401882827",
+      "date": "2026-10-24T16:30Z",
+      "name": "Villarreal at Valencia",
+      "status": {
+        "displayClock": "90'+9'",
+        "type": {
+          "name": "STATUS_FULL_TIME",
+          "state": "post",
+          "shortDetail": "FT"
+        }
+      },
+      "competitions": [
+        {
+          "competitors": [
+            {
+              "homeAway": "home",
+              "score": "1",
+              "team": {
+                "id": "94",
+                "displayName": "Valencia",
+                "abbreviation": "VAL"
+              }
+            },
+            {
+              "homeAway": "away",
+              "score": "2",
+              "team": {
+                "id": "102",
+                "displayName": "Villarreal",
+                "abbreviation": "VIL"
+              }
+            }
+          ],
+          "details": [
+            {
+              "type": {
+                "id": "94",
+                "text": "Yellow Card"
+              },
+              "clock": {
+                "value": 1991.0,
+                "displayValue": "34'"
+              },
+              "team": {
+                "id": "94"
+              },
+              "redCard": false,
+              "yellowCard": true,
+              "athletesInvolved": [
+                {
+                  "id": "253763",
+                  "displayName": "Dani Raba"
+                }
+              ]
+            },
+            {
+              "type": {
+                "id": "94",
+                "text": "Yellow Card"
+              },
+              "clock": {
+                "value": 2216.0,
+                "displayValue": "37'"
+              },
+              "team": {
+                "id": "102"
+              },
+              "redCard": false,
+              "yellowCard": true,
+              "athletesInvolved": [
+                {
+                  "id": "337011",
+                  "displayName": "Renato Veiga"
+                }
+              ]
+            },
+            {
+              "type": {
+                "id": "94",
+                "text": "Yellow Card"
+              },
+              "clock": {
+                "value": 2535.0,
+                "displayValue": "43'"
+              },
+              "team": {
+                "id": "102"
+              },
+              "redCard": false,
+              "yellowCard": true,
+              "athletesInvolved": [
+                {
+                  "id": "192133",
+                  "displayName": "Ayoze Pérez"
+                }
+              ]
+            },
+            {
+              "type": {
+                "id": "94",
+                "text": "Yellow Card"
+              },
+              "clock": {
+                "value": 3508.0,
+                "displayValue": "59'"
+              },
+              "team": {
+                "id": "102"
+              },
+              "redCard": false,
+              "yellowCard": true,
+              "athletesInvolved": [
+                {
+                  "id": "284769",
+                  "displayName": "Tajon Buchanan"
+                }
+              ]
+            },
+            {
+              "type": {
+                "id": "94",
+                "text": "Yellow Card"
+              },
+              "clock": {
+                "value": 3572.0,
+                "displayValue": "60'"
+              },
+              "team": {
+                "id": "94"
+              },
+              "redCard": false,
+              "yellowCard": true,
+              "athletesInvolved": [
+                {
+                  "id": "222661",
+                  "displayName": "Pablo Maffeo"
+                }
+              ]
+            },
+            {
+              "type": {
+                "id": "94",
+                "text": "Yellow Card"
+              },
+              "clock": {
+                "value": 3666.0,
+                "displayValue": "62'"
+              },
+              "team": {
+                "id": "94"
+              },
+              "redCard": false,
+              "yellowCard": true,
+              "athletesInvolved": [
+                {
+                  "id": "212185",
+                  "displayName": "Guido Rodríguez"
+                }
+              ]
+            },
+            {
+              "type": {
+                "id": "93",
+                "text": "Red Card"
+              },
+              "clock": {
+                "value": 4715.0,
+                "displayValue": "79'"
+              },
+              "team": {
+                "id": "102"
+              },
+              "redCard": true,
+              "yellowCard": false,
+              "athletesInvolved": [
+                {
+                  "id": "255889",
+                  "displayName": "Pape Gueye"
+                }
+              ]
+            },
+            {
+              "type": {
+                "id": "94",
+                "text": "Yellow Card"
+              },
+              "clock": {
+                "value": 5317.0,
+                "displayValue": "89'"
+              },
+              "team": {
+                "id": "94"
+              },
+              "redCard": false,
+              "yellowCard": true,
+              "athletesInvolved": [
+                {
+                  "id": "280806",
+                  "displayName": "Harvey Elliott"
+                }
+              ]
+            },
+            {
+              "type": {
+                "id": "93",
+                "text": "Red Card"
+              },
+              "clock": {
+                "value": 5335.0,
+                "displayValue": "89'"
+              },
+              "team": {
+                "id": "94"
+              },
+              "redCard": true,
+              "yellowCard": false,
+              "athletesInvolved": [
+                {
+                  "id": "280806",
+                  "displayName": "Harvey Elliott"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "401874764",
+      "date": "2026-10-11T18:45Z",
+      "name": "Juventus at Cagliari",
+      "status": {
+        "displayClock": "90'+5'",
+        "type": {
+          "name": "STATUS_FULL_TIME",
+          "state": "post",
+          "shortDetail": "FT"
+        }
+      },
+      "competitions": [
+        {
+          "competitors": [
+            {
+              "homeAway": "home",
+              "score": "1",
+              "team": {
+                "id": "2925",
+                "displayName": "Cagliari",
+                "abbreviation": "CAG"
+              }
+            },
+            {
+              "homeAway": "away",
+              "score": "1",
+              "team": {
+                "id": "111",
+                "displayName": "Juventus",
+                "abbreviation": "JUV"
+              }
+            }
+          ],
+          "details": [
+            {
+              "type": {
+                "id": "94",
+                "text": "Yellow Card"
+              },
+              "clock": {
+                "value": 1001.0,
+                "displayValue": "17'"
+              },
+              "team": {
+                "id": "111"
+              },
+              "redCard": false,
+              "yellowCard": true,
+              "athletesInvolved": [
+                {
+                  "id": "256715",
+                  "displayName": "Weston McKennie"
+                }
+              ]
+            },
+            {
+              "type": {
+                "id": "94",
+                "text": "Yellow Card"
+              },
+              "clock": {
+                "value": 2700.0,
+                "displayValue": "45'+1'"
+              },
+              "team": {
+                "id": "2925"
+              },
+              "redCard": false,
+              "yellowCard": true,
+              "athletesInvolved": [
+                {
+                  "id": "361506",
+                  "displayName": "Juan Rodríguez"
+                }
+              ]
+            },
+            {
+              "type": {
+                "id": "94",
+                "text": "Yellow Card"
+              },
+              "clock": {
+                "value": 4979.0,
+                "displayValue": "83'"
+              },
+              "team": {
+                "id": "2925"
+              },
+              "redCard": false,
+              "yellowCard": true,
+              "athletesInvolved": [
+                {
+                  "id": "186437",
+                  "displayName": "Alessandro Deiola"
+                }
+              ]
+            },
+            {
+              "type": {
+                "id": "93",
+                "text": "Red Card"
+              },
+              "clock": {
+                "value": 5400.0,
+                "displayValue": "90'+5'"
+              },
+              "team": {
+                "id": "111"
+              },
+              "redCard": true,
+              "yellowCard": false
+            },
+            {
+              "type": {
+                "id": "93",
+                "text": "Red Card"
+              },
+              "clock": {
+                "value": 5400.0,
+                "displayValue": "90'+5'"
+              },
+              "team": {
+                "id": "2925"
+              },
+              "redCard": true,
+              "yellowCard": false
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

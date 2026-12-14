@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security issue privately
+    url: https://github.com/awishtodiexz/MatchRadar/security/advisories/new
+    about: Send details directly to the maintainers rather than opening a public issue.

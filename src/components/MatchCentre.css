@@ -1,0 +1,234 @@
+@layer base, scoreboard;
+
+@layer base {
+  /* Pre-kick-off sections are disabled, so the reason has to read on screen:
+     a disabled tab cannot be focused for its title or aria-description. */
+  .match-centre > .prekickoff-note {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    margin: 0;
+    padding: 7px var(--gutter) 3px;
+    color: var(--muted);
+    font-size: var(--font-xs);
+    line-height: 1.4;
+    letter-spacing: var(--tracking-subtle);
+  }
+  .match-centre > .prekickoff-note svg {
+    flex: none;
+    margin-top: 2px;
+    opacity: 0.78;
+  }
+  .match-centre .tab-label {
+    position: relative;
+    padding-inline: 9px;
+  }
+  .match-centre .tab-label > .tab-update-dot {
+    grid-area: auto;
+    position: absolute;
+    top: calc(50% - 2.5px);
+    inset-inline-end: 0;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--live);
+  }
+  .match-centre .commentary-new-bar {
+    position: sticky;
+    top: calc(34px * var(--text-scale, 1) + 6px);
+    z-index: 9;
+    display: flex;
+    justify-content: center;
+    padding: 6px 0 2px;
+    pointer-events: none;
+  }
+  .match-centre .commentary-new-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 26px;
+    padding: 3px 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-pill);
+    background: var(--surface-elevated);
+    color: var(--text);
+    font-family: var(--font-ui);
+    font-size: var(--font-xs);
+    font-weight: 600;
+    box-shadow: var(--shadow-control);
+    cursor: pointer;
+    pointer-events: auto;
+  }
+  .shell .detail-hero,
+  .shell .mini-score {
+    position: relative;
+  }
+  .shell .detail-hero.is-goal-flash,
+  .shell .mini-score.is-goal-flash {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--live) 45%, transparent);
+    animation: match-centre-goal-flash var(--duration-goal) var(--ease-out);
+  }
+  .shell .detail-hero.is-correction-flash,
+  .shell .mini-score.is-correction-flash {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warning) 45%, transparent);
+    animation: match-centre-correction-flash var(--duration-goal) var(--ease-out);
+  }
+  @keyframes match-centre-goal-flash {
+    from {
+      background: color-mix(in srgb, var(--live) 16%, transparent);
+    }
+    to {
+      background: transparent;
+    }
+  }
+  @keyframes match-centre-correction-flash {
+    from {
+      background: color-mix(in srgb, var(--warning) 16%, transparent);
+    }
+    to {
+      background: transparent;
+    }
+  }
+  .shell .goal-flash-badge {
+    position: absolute;
+    top: 6px;
+    right: 8px;
+    z-index: 2;
+    padding: 1px 6px;
+    border-radius: var(--radius-pill);
+    background: var(--live);
+    color: var(--live-ink);
+    font-size: var(--font-xs);
+    font-weight: 700;
+    letter-spacing: var(--tracking-caps);
+    line-height: 1.4;
+    pointer-events: none;
+  }
+  .shell .mini-score .goal-flash-badge {
+    top: 2px;
+    right: 6px;
+  }
+  .shell .is-correction-flash .goal-flash-badge {
+    background: var(--warning);
+    color: var(--warning-ink);
+  }
+  .reduced .shell .detail-hero.is-goal-flash,
+  .reduced .shell .mini-score.is-goal-flash,
+  .reduced .shell .detail-hero.is-correction-flash,
+  .reduced .shell .mini-score.is-correction-flash,
+  .reduced-motion .shell .detail-hero.is-goal-flash,
+  .reduced-motion .shell .mini-score.is-goal-flash,
+  .reduced-motion .shell .detail-hero.is-correction-flash,
+  .reduced-motion .shell .mini-score.is-correction-flash {
+    animation: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .shell .detail-hero.is-goal-flash,
+    .shell .mini-score.is-goal-flash,
+    .shell .detail-hero.is-correction-flash,
+    .shell .mini-score.is-correction-flash {
+      animation: none;
+    }
+  }
+}
+
+@layer scoreboard {
+  /* Expanded hero: the red-card mark tucks in against the crest
+     edge instead of floating in the gap toward the score. */
+  .shell .detail-hero {
+    padding-top: var(--space-3);
+    padding-bottom: 6px;
+  }
+  .shell .crest-ring .red-card-mark {
+    left: calc(100% + 4px);
+  }
+  .shell .versus > :last-child .crest-ring .red-card-mark {
+    right: calc(100% + 4px);
+    left: auto;
+  }
+
+  /* Score hierarchy: tabular status clock, shootout suffix never wraps. */
+  .shell .detail-score .detail-status {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  @media (max-width: 350px) {
+    .shell .detail-score .detail-status {
+      height: auto;
+      min-height: calc(18px * min(var(--text-scale, 1), 1.25));
+      padding-block: var(--space-1);
+      font-size: clamp(var(--font-micro), var(--font-xs), var(--font-base));
+      line-height: 1.15;
+      white-space: normal;
+      text-align: center;
+      justify-content: center;
+    }
+  }
+  .shell .detail-score .detail-status.is-estimated,
+  .shell .mini-score small.is-estimated {
+    text-decoration: underline dotted;
+    text-underline-offset: 2px;
+  }
+  .shell .detail-hero .score-shootout {
+    flex: none;
+    margin-left: 6px;
+    white-space: nowrap;
+  }
+  .shell .detail-date {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Hero scorers: a little air below the club names, a tighter name/minute
+     pairing, and a taller toggle target. */
+  .shell .hero-scorers {
+    margin-top: var(--space-1);
+  }
+  .shell .hero-scorers-side li {
+    row-gap: 2px;
+    column-gap: 5px;
+  }
+  .shell .hero-scorers-side .scorer-name {
+    font-weight: 500;
+    letter-spacing: var(--tracking-subtle);
+  }
+  .shell .hero-scorers-toggle {
+    min-height: 26px;
+    padding: 4px 10px;
+  }
+
+  /* Prev/next steppers: full 28px targets with a readable disabled chevron. */
+  .shell .detail-route .detail-step {
+    width: 28px;
+    height: var(--control-size);
+  }
+  .shell .detail-route .detail-step:disabled {
+    opacity: 0.5;
+  }
+  .shell .detail-route .detail-step:not(:disabled):hover {
+    color: var(--text);
+    background: var(--surface-hover);
+  }
+
+  /* Compact scoreboard: keep the minute tabular and the red mark glued to
+     its code at wider sizes; the <=350px rules tighten the gap further. */
+  .shell .mini-score small {
+    font-variant-numeric: tabular-nums;
+  }
+  .shell .mini-side .red-card-mark {
+    flex: none;
+  }
+  @media (min-width: 351px) {
+    .shell .mini-side {
+      gap: 4px;
+    }
+  }
+
+  /* Broadcast hero: a soft live glow behind the score and a grounded
+     numeral shadow so the scoreboard reads as lit, not flat. */
+  .shell .detail-hero {
+    background-image: var(--hero-glow);
+  }
+  .shell .detail-score {
+    text-shadow: var(--text-shadow-score);
+  }
+}

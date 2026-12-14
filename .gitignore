@@ -1,0 +1,49 @@
+# OS and editor noise
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.log
+*.dmp
+*.tmp
+*.bak
+
+# Local assistant instructions, design notes and session data
+/AGENTS.md
+/CLAUDE.md
+/.claude/
+/.empryo/
+/.gemini/
+/.superpowers/
+/.impeccable/
+/docs/.impeccable/
+
+# Dependencies and build output
+node_modules/
+.npm-cache/
+dist/
+*.tsbuildinfo
+src-tauri/target/
+src-tauri/gen/
+.vite/
+
+# Local secrets
+.env
+.env.*
+!.env.example
+*.pfx
+*.p12
+*.key
+*.pem
+*.p8
+*.keystore
+/.npmrc
+/*.exe
+/*.msi
+/state.json*
+
+# Generated test and screenshot artifacts
+coverage/
+verification/artifacts/
+playwright-report/
+test-results/
+verification/local-build-running.png

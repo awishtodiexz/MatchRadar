@@ -1,0 +1,3395 @@
+{
+  "version": 1,
+  "description": "Shared dual-language live-event fixture suite. See verification/live-event-contract.md. atMinutes is offset from 2026-10-28T12:00:00Z. TS: expectTs entries are matched in emission order by kind plus optional side/player/idContains. Rust: expectRust is the exact ordered plan() ID list. Optional rust settings default to followed=true, goals/halfTime/fullTime/redCards/starts=true, subscribed=false, muted=false.",
+  "cases": [
+    {
+      "id": "01-normal-goal",
+      "title": "Normal goal, then a repeat poll emits nothing",
+      "policies": [],
+      "rust": {},
+      "steps": [
+        {
+          "atMinutes": 0,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 0,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "10'",
+            "competition": "Premier League",
+            "period": 1,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": []
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": []
+        },
+        {
+          "atMinutes": 1,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 1,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "12'",
+            "competition": "Premier League",
+            "period": 1,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer A",
+                "minute": "10'",
+                "seconds": 600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [{ "kind": "goal", "side": "home", "player": "Scorer A", "idContains": "goal:1:a9:600" }],
+          "expectRust": ["m1:score:1:0"],
+          "deliver": true
+        },
+        {
+          "atMinutes": 2,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 1,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "12'",
+            "competition": "Premier League",
+            "period": 1,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer A",
+                "minute": "10'",
+                "seconds": 600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": []
+        }
+      ]
+    },
+    {
+      "id": "02-own-goal",
+      "title": "Own goal: TS own-goal kind, OS Goal with (OG) body suffix",
+      "policies": ["P5"],
+      "rust": {},
+      "steps": [
+        {
+          "atMinutes": 0,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 0,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "13'",
+            "competition": "Premier League",
+            "period": 1,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": []
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": []
+        },
+        {
+          "atMinutes": 1,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 0,
+            "awayScore": 1,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "13'",
+            "competition": "Premier League",
+            "period": 1,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "own-goal:2:d4:780",
+                "kind": "own-goal",
+                "teamId": "2",
+                "player": "Defender O",
+                "minute": "13'",
+                "seconds": 780,
+                "ownGoal": true,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [{ "kind": "own-goal", "side": "away", "player": "Defender O" }],
+          "expectRust": ["m1:score:0:1"],
+          "rustBodyContains": ["(OG)", "Defender O"],
+          "deliver": true
+        }
+      ]
+    },
+    {
+      "id": "03-penalty-goal",
+      "title": "Penalty goal: TS penalty-scored kind, OS Goal with (pen) body suffix",
+      "policies": ["P5"],
+      "rust": {},
+      "steps": [
+        {
+          "atMinutes": 0,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 0,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "67'",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": []
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": []
+        },
+        {
+          "atMinutes": 1,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 1,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "67'",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "penalty-scored:1:p7:4020",
+                "kind": "penalty-scored",
+                "teamId": "1",
+                "player": "Spot Kick",
+                "minute": "67'",
+                "seconds": 4020,
+                "ownGoal": false,
+                "penalty": true,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [{ "kind": "penalty-scored", "side": "home", "player": "Spot Kick" }],
+          "expectRust": ["m1:score:1:0"],
+          "rustBodyContains": ["(pen)", "Spot Kick"],
+          "deliver": true
+        }
+      ]
+    },
+    {
+      "id": "04-multi-goal-batches",
+      "title": "Multiple goals between refreshes: 0-0 -> 2-0, then 2-0 -> 2-1 (P1 granularity)",
+      "policies": ["P1"],
+      "rust": {},
+      "steps": [
+        {
+          "atMinutes": 0,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 0,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "35'",
+            "competition": "Premier League",
+            "period": 1,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": []
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": []
+        },
+        {
+          "atMinutes": 1,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 2,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "35'",
+            "competition": "Premier League",
+            "period": 1,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "One",
+                "minute": "10'",
+                "seconds": 600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              },
+              {
+                "id": "goal:1:a9:1500",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Two",
+                "minute": "25'",
+                "seconds": 1500,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [
+            { "kind": "goal", "side": "home", "player": "One" },
+            { "kind": "goal", "side": "home", "player": "Two" }
+          ],
+          "expectRust": ["m1:score:2:0"],
+          "deliver": true
+        },
+        {
+          "atMinutes": 2,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 2,
+            "awayScore": 1,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "40'",
+            "competition": "Premier League",
+            "period": 1,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "One",
+                "minute": "10'",
+                "seconds": 600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              },
+              {
+                "id": "goal:1:a9:1500",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Two",
+                "minute": "25'",
+                "seconds": 1500,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              },
+              {
+                "id": "goal:2:b3:1800",
+                "kind": "goal",
+                "teamId": "2",
+                "player": "Away Scorer",
+                "minute": "30'",
+                "seconds": 1800,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [{ "kind": "goal", "side": "away", "player": "Away Scorer" }],
+          "expectRust": ["m1:score:2:1"],
+          "deliver": true
+        }
+      ]
+    },
+    {
+      "id": "05-side-flip",
+      "title": "Score correction / side flip 1-0 -> 0-1, then equaliser (P3a)",
+      "policies": ["P3"],
+      "rust": {},
+      "sentNotificationsBefore": ["m1:score:1:0"],
+      "steps": [
+        {
+          "atMinutes": 0,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 1,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "28'",
+            "competition": "Premier League",
+            "period": 1,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer A",
+                "minute": "10'",
+                "seconds": 600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": []
+        },
+        {
+          "atMinutes": 1,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 0,
+            "awayScore": 1,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "32'",
+            "competition": "Premier League",
+            "period": 1,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer A",
+                "minute": "10'",
+                "seconds": 600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              },
+              {
+                "id": "goal:2:b3:1500",
+                "kind": "goal",
+                "teamId": "2",
+                "player": "Away Scorer",
+                "minute": "25'",
+                "seconds": 1500,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [
+            { "kind": "score-correction", "side": "home" },
+            { "kind": "goal", "side": "away", "player": "Away Scorer" }
+          ],
+          "expectRust": ["m1:score:0:1"],
+          "deliver": true,
+          "expectBaseline": { "homeHighWater": 0, "awayHighWater": 1 },
+          "expectSentAbsent": ["m1:score:1:0"]
+        },
+        {
+          "atMinutes": 2,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 1,
+            "awayScore": 1,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "36'",
+            "competition": "Premier League",
+            "period": 1,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer A",
+                "minute": "10'",
+                "seconds": 600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              },
+              {
+                "id": "goal:2:b3:1500",
+                "kind": "goal",
+                "teamId": "2",
+                "player": "Away Scorer",
+                "minute": "25'",
+                "seconds": 1500,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              },
+              {
+                "id": "goal:1:a9:2100",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Equaliser",
+                "minute": "35'",
+                "seconds": 2100,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [{ "kind": "goal", "side": "home", "player": "Equaliser" }],
+          "expectRust": ["m1:score:1:1"],
+          "deliver": true
+        }
+      ]
+    },
+    {
+      "id": "06-disallowed-live-delivered",
+      "title": "Disallowed goal 2-0 -> 1-0 live, higher score was delivered (P3b visual NO GOAL vs OS Score corrected)",
+      "policies": ["P3b", "P6"],
+      "rust": {},
+      "sentNotificationsBefore": ["m1:score:2:0"],
+      "steps": [
+        {
+          "atMinutes": 0,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 2,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "30'",
+            "competition": "Premier League",
+            "period": 1,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer A",
+                "minute": "10'",
+                "seconds": 600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              },
+              {
+                "id": "goal:1:a8:1500",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer B",
+                "minute": "25'",
+                "seconds": 1500,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": {
+            "matchId": "m1",
+            "updatedAt": "2026-10-28T12:00:00Z",
+            "stale": false,
+            "error": null,
+            "venue": null,
+            "events": [],
+            "statistics": [],
+            "players": [],
+            "scorers": []
+          },
+          "expectTs": [],
+          "expectRust": []
+        },
+        {
+          "atMinutes": 1,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 1,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "32'",
+            "competition": "Premier League",
+            "period": 1,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer A",
+                "minute": "10'",
+                "seconds": 600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": {
+            "matchId": "m1",
+            "updatedAt": "2026-10-28T12:01:00Z",
+            "stale": false,
+            "error": null,
+            "venue": null,
+            "events": [
+              {
+                "id": "var1",
+                "minute": "31'",
+                "period": 1,
+                "seconds": 1860,
+                "kind": "var---referee-decision-cancelled",
+                "text": "VAR Decision: No Goal",
+                "teamId": "1",
+                "participants": ["Scorer B"]
+              }
+            ],
+            "statistics": [],
+            "players": [],
+            "scorers": []
+          },
+          "expectTs": [
+            {
+              "kind": "goal-disallowed",
+              "side": "home",
+              "player": "Scorer B",
+              "idContains": "m1:goal-disallowed:home:2-0->1-0:0"
+            }
+          ],
+          "expectRust": ["m1:correction:1:0"],
+          "rustBodyContains": ["Score corrected"],
+          "deliver": true
+        },
+        {
+          "atMinutes": 2,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 2,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "36'",
+            "competition": "Premier League",
+            "period": 1,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer A",
+                "minute": "10'",
+                "seconds": 600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              },
+              {
+                "id": "goal:1:a8:1500",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer B",
+                "minute": "25'",
+                "seconds": 1500,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": {
+            "matchId": "m1",
+            "updatedAt": "2026-10-28T12:02:00Z",
+            "stale": false,
+            "error": null,
+            "venue": null,
+            "events": [
+              {
+                "id": "var1",
+                "minute": "31'",
+                "period": 1,
+                "seconds": 1860,
+                "kind": "var---referee-decision-cancelled",
+                "text": "VAR Decision: No Goal",
+                "teamId": "1",
+                "participants": ["Scorer B"]
+              }
+            ],
+            "statistics": [],
+            "players": [],
+            "scorers": []
+          },
+          "expectTs": [{ "kind": "goal", "side": "home", "player": "Scorer B" }],
+          "expectRust": ["m1:score:2:0"],
+          "deliver": true
+        }
+      ]
+    },
+    {
+      "id": "06b-disallowed-live-undelivered-oscillation",
+      "title": "Undelivered disallow is silent on OS; oscillation re-goal and second disallow pin ID dedup vs sent-gating (P3b/P6)",
+      "policies": ["P3b", "P6"],
+      "rust": {},
+      "steps": [
+        {
+          "atMinutes": 0,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 1,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "30'",
+            "competition": "Premier League",
+            "period": 1,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer A",
+                "minute": "10'",
+                "seconds": 600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": []
+        },
+        {
+          "atMinutes": 1,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 0,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "32'",
+            "competition": "Premier League",
+            "period": 1,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": []
+          },
+          "summary": null,
+          "expectTs": [{ "kind": "score-correction", "side": "home" }],
+          "expectRust": [],
+          "expectBaseline": { "homeHighWater": 0 }
+        },
+        {
+          "atMinutes": 2,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 1,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "36'",
+            "competition": "Premier League",
+            "period": 1,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer A",
+                "minute": "10'",
+                "seconds": 600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [{ "kind": "goal", "side": "home", "player": "Scorer A" }],
+          "expectRust": ["m1:score:1:0"],
+          "deliver": true
+        },
+        {
+          "atMinutes": 3,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 0,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "38'",
+            "competition": "Premier League",
+            "period": 1,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": []
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": ["m1:correction:0:0"],
+          "rustBodyContains": ["Score corrected"],
+          "deliver": true
+        }
+      ]
+    },
+    {
+      "id": "07-second-yellow",
+      "title": "Second-yellow dismissal: TS kind, OS RedCard with Second yellow body (P5)",
+      "policies": ["P5"],
+      "rust": {},
+      "steps": [
+        {
+          "atMinutes": 0,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 0,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "50'",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": []
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": []
+        },
+        {
+          "atMinutes": 1,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 0,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "52'",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 1, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "second-yellow-card:1:a5:3120",
+                "kind": "second-yellow-card",
+                "teamId": "1",
+                "player": "Booked Twice",
+                "minute": "52'",
+                "seconds": 3120,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [{ "kind": "second-yellow-card", "side": "home", "player": "Booked Twice" }],
+          "expectRust": ["m1:red:1:0"],
+          "rustBodyContains": ["Second yellow", "Booked Twice"],
+          "deliver": true
+        }
+      ]
+    },
+    {
+      "id": "08-straight-red",
+      "title": "Straight red card",
+      "policies": [],
+      "rust": {},
+      "steps": [
+        {
+          "atMinutes": 0,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 0,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "70'",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": []
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": []
+        },
+        {
+          "atMinutes": 1,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 0,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "71'",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 0, "away": 1 },
+            "scoreboardEvents": [
+              {
+                "id": "red-card:2:b6:4260",
+                "kind": "red-card",
+                "teamId": "2",
+                "player": "Straight Red",
+                "minute": "71'",
+                "seconds": 4260,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [{ "kind": "red-card", "side": "away", "player": "Straight Red" }],
+          "expectRust": ["m1:red:0:1"],
+          "rustBodyContains": ["Red card", "Straight Red"],
+          "deliver": true
+        }
+      ]
+    },
+    {
+      "id": "09a-bench-dismissal-named",
+      "title": "Bench dismissal, named player, on-field count unchanged (P4 visual-only)",
+      "policies": ["P4"],
+      "rust": {},
+      "steps": [
+        {
+          "atMinutes": 0,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 0,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "50'",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": []
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": []
+        },
+        {
+          "atMinutes": 1,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 0,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "50'",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "red-card:1:unknown:3000",
+                "kind": "red-card",
+                "teamId": "1",
+                "player": "Coach Sent Off",
+                "minute": "50'",
+                "seconds": 3000,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [{ "kind": "bench-dismissal", "side": "home", "player": "Coach Sent Off" }],
+          "expectRust": []
+        }
+      ]
+    },
+    {
+      "id": "09b-bench-dismissal-unnamed",
+      "title": "Bench dismissal, unnamed staff row, count unchanged (P4 visual-only)",
+      "policies": ["P4"],
+      "rust": {},
+      "steps": [
+        {
+          "atMinutes": 0,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 0,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "55'",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": []
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": []
+        },
+        {
+          "atMinutes": 1,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 0,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "55'",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "red-card:2:unknown:3300",
+                "kind": "red-card",
+                "teamId": "2",
+                "player": null,
+                "minute": "55'",
+                "seconds": 3300,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [{ "kind": "bench-dismissal", "side": "away" }],
+          "expectRust": []
+        }
+      ]
+    },
+    {
+      "id": "10-overturned-red-rearm",
+      "title": "Overturned red card (count drops) re-arms for same-player re-dismissal; OS correction only because sent (P6)",
+      "policies": ["P6"],
+      "rust": {},
+      "sentNotificationsBefore": ["m1:red:1:0"],
+      "steps": [
+        {
+          "atMinutes": 0,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 0,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "52'",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 1, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "red-card:1:a5:3000",
+                "kind": "red-card",
+                "teamId": "1",
+                "player": "Repeat Offender",
+                "minute": "50'",
+                "seconds": 3000,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": []
+        },
+        {
+          "atMinutes": 1,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 0,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "54'",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": []
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": ["m1:red-correction:0:0"],
+          "rustBodyContains": ["Red card overturned"],
+          "deliver": true,
+          "expectBaseline": { "redCardsHome": 0 },
+          "expectSentAbsent": ["m1:red:1:0"]
+        },
+        {
+          "atMinutes": 2,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 0,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "84'",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 1, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "red-card:1:a5:5000",
+                "kind": "red-card",
+                "teamId": "1",
+                "player": "Repeat Offender",
+                "minute": "84'",
+                "seconds": 5000,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [{ "kind": "red-card", "side": "home", "player": "Repeat Offender" }],
+          "expectRust": ["m1:red:1:0"],
+          "deliver": true
+        }
+      ]
+    },
+    {
+      "id": "10b-overturned-red-undelivered",
+      "title": "Overturned red that was never delivered: silent on both surfaces, ceiling still resets (P6)",
+      "policies": ["P6"],
+      "rust": {},
+      "steps": [
+        {
+          "atMinutes": 0,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 0,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "52'",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 1, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "red-card:1:a5:3000",
+                "kind": "red-card",
+                "teamId": "1",
+                "player": "Repeat Offender",
+                "minute": "50'",
+                "seconds": 3000,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": []
+        },
+        {
+          "atMinutes": 1,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 0,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "54'",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": []
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": [],
+          "expectBaseline": { "redCardsHome": 0 }
+        },
+        {
+          "atMinutes": 2,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 0,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "84'",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 1, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "red-card:1:a5:5000",
+                "kind": "red-card",
+                "teamId": "1",
+                "player": "Repeat Offender",
+                "minute": "84'",
+                "seconds": 5000,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [{ "kind": "red-card", "side": "home", "player": "Repeat Offender" }],
+          "expectRust": ["m1:red:1:0"],
+          "deliver": true
+        }
+      ]
+    },
+    {
+      "id": "11-same-count-identity-swap",
+      "title": "Same-count dismissal identity swap 1 -> 1: both TS and Rust emit on-field red for replacement dismissal",
+      "policies": ["P6"],
+      "rust": {},
+      "steps": [
+        {
+          "atMinutes": 0,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 0,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "40'",
+            "competition": "Premier League",
+            "period": 1,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": []
+          },
+          "redSignatures": { "home": [], "away": [] },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": []
+        },
+        {
+          "atMinutes": 1,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 0,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "40'",
+            "competition": "Premier League",
+            "period": 1,
+            "redCards": { "home": 1, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "red-card:1:a111:2400",
+                "kind": "red-card",
+                "teamId": "1",
+                "player": "Player One",
+                "minute": "40'",
+                "seconds": 2400,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "redSignatures": { "home": ["a111@2400"], "away": [] },
+          "summary": null,
+          "expectTs": [{ "kind": "red-card", "side": "home", "player": "Player One" }],
+          "expectRust": ["m1:red:1:0"],
+          "deliver": true,
+          "expectBaseline": { "homeRedSignature": "a111@2400" }
+        },
+        {
+          "atMinutes": 2,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 0,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "42'",
+            "competition": "Premier League",
+            "period": 1,
+            "redCards": { "home": 1, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "red-card:1:a111:2400",
+                "kind": "red-card",
+                "teamId": "1",
+                "player": "Player One",
+                "minute": "40'",
+                "seconds": 2400,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "redSignatures": { "home": ["a111@2400"], "away": [] },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": []
+        },
+        {
+          "atMinutes": 3,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 0,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "55'",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 1, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "red-card:1:a222:3300",
+                "kind": "red-card",
+                "teamId": "1",
+                "player": "Player Two",
+                "minute": "55'",
+                "seconds": 3300,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "redSignatures": { "home": ["a222@3300"], "away": [] },
+          "summary": null,
+          "expectTs": [{ "kind": "red-card", "side": "home", "player": "Player Two" }],
+          "expectRust": ["m1:red:1:0"],
+          "deliver": true,
+          "expectBaseline": { "homeRedSignature": "a222@3300" }
+        }
+      ]
+    },
+    {
+      "id": "12a-halftime-live",
+      "title": "Half-time from live",
+      "policies": [],
+      "rust": {},
+      "steps": [
+        {
+          "atMinutes": 0,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 1,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "45'",
+            "competition": "Premier League",
+            "period": 1,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer A",
+                "minute": "10'",
+                "seconds": 600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": []
+        },
+        {
+          "atMinutes": 1,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 1,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "halftime",
+            "detail": "HT",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer A",
+                "minute": "10'",
+                "seconds": 600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [{ "kind": "halftime" }],
+          "expectRust": ["m1:halftime"],
+          "deliver": true
+        }
+      ]
+    },
+    {
+      "id": "12b-halftime-scheduled-jump",
+      "title": "Half-time from scheduled (no kickoff/start on either surface)",
+      "policies": [],
+      "rust": {},
+      "steps": [
+        {
+          "atMinutes": 0,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": null,
+            "awayScore": null,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "scheduled",
+            "detail": "Scheduled",
+            "competition": "Premier League",
+            "period": null,
+            "redCards": null,
+            "scoreboardEvents": []
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": []
+        },
+        {
+          "atMinutes": 1,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 0,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "halftime",
+            "detail": "Half-time",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": []
+          },
+          "summary": null,
+          "expectTs": [{ "kind": "halftime" }],
+          "expectRust": ["m1:halftime"],
+          "deliver": true
+        }
+      ]
+    },
+    {
+      "id": "13-goal-and-fulltime-same-poll",
+      "title": "Full-time with a late goal in the same poll",
+      "policies": [],
+      "rust": {},
+      "steps": [
+        {
+          "atMinutes": 0,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 1,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "89'",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer A",
+                "minute": "10'",
+                "seconds": 600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": []
+        },
+        {
+          "atMinutes": 0,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 1,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "89'",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer A",
+                "minute": "10'",
+                "seconds": 600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": []
+        },
+        {
+          "atMinutes": 1,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 2,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "fulltime",
+            "detail": "FT",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer A",
+                "minute": "10'",
+                "seconds": 600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              },
+              {
+                "id": "goal:1:a9:5400",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Late Scorer",
+                "minute": "90'",
+                "seconds": 5400,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [{ "kind": "goal", "side": "home", "player": "Late Scorer" }, { "kind": "fulltime" }],
+          "expectRust": ["m1:score:2:0", "m1:fulltime"],
+          "deliver": true
+        }
+      ]
+    },
+    {
+      "id": "14a-stale-reconnect-long-gap",
+      "title": "Stale reconnect after >5 min: historical goal suppressed on both surfaces, then resync alerts (P7 clocks agree here)",
+      "policies": ["P7"],
+      "rust": {},
+      "steps": [
+        {
+          "atMinutes": 0,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 1,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "60'",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 0, "away": 0 },
+            "clockSeconds": 3600,
+            "scoreUpdatedAt": "2026-10-28T12:00:00Z",
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:3600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer A",
+                "minute": "60'",
+                "seconds": 3600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": []
+        },
+        {
+          "atMinutes": 1,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 1,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "60'",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 0, "away": 0 },
+            "clockSeconds": 3600,
+            "scoreUpdatedAt": "2026-10-28T12:00:00Z",
+            "scoreStale": true,
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:3600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer A",
+                "minute": "60'",
+                "seconds": 3600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": []
+        },
+        {
+          "atMinutes": 7,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 2,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "70'",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 0, "away": 0 },
+            "clockSeconds": 4200,
+            "scoreUpdatedAt": "2026-10-28T12:06:00Z",
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:3600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer A",
+                "minute": "60'",
+                "seconds": 3600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              },
+              {
+                "id": "goal:1:a-hist:3600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Historical Scorer",
+                "minute": "60'",
+                "seconds": 3600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": []
+        },
+        {
+          "atMinutes": 8,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 3,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "80'",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 0, "away": 0 },
+            "clockSeconds": 4800,
+            "scoreUpdatedAt": "2026-10-28T12:07:00Z",
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:3600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer A",
+                "minute": "60'",
+                "seconds": 3600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              },
+              {
+                "id": "goal:1:a-hist:3600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Historical Scorer",
+                "minute": "60'",
+                "seconds": 3600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              },
+              {
+                "id": "goal:1:a9:4700",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Third Scorer",
+                "minute": "78'",
+                "seconds": 4700,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [{ "kind": "goal", "side": "home", "player": "Third Scorer" }],
+          "expectRust": ["m1:score:3:0"],
+          "deliver": true
+        }
+      ]
+    },
+    {
+      "id": "14b-long-gap-fresh-clock-goal",
+      "title": "Long gap with a genuinely fresh match-clock goal: TS fresh-clock exception emits, OS baseline-age gate does not (P7)",
+      "policies": ["P7"],
+      "rust": {},
+      "steps": [
+        {
+          "atMinutes": 0,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 1,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "60'",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 0, "away": 0 },
+            "clockSeconds": 3600,
+            "scoreUpdatedAt": "2026-10-28T12:00:00Z",
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:3600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer A",
+                "minute": "60'",
+                "seconds": 3600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": []
+        },
+        {
+          "atMinutes": 6,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 2,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "61'",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 0, "away": 0 },
+            "clockSeconds": 3660,
+            "scoreUpdatedAt": "2026-10-28T12:06:00Z",
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:3600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer A",
+                "minute": "60'",
+                "seconds": 3600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              },
+              {
+                "id": "goal:1:a-fresh:3600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Fresh Scorer",
+                "minute": "60'",
+                "seconds": 3600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [{ "kind": "goal", "side": "home", "player": "Fresh Scorer" }],
+          "expectRust": []
+        }
+      ]
+    },
+    {
+      "id": "14c-short-stale-recovery-historical",
+      "title": "Short stale recovery with a match-clock-historical goal: TS suppresses by clock, OS alerts by baseline age (P7)",
+      "policies": ["P7"],
+      "rust": {},
+      "steps": [
+        {
+          "atMinutes": 0,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 1,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "60'",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 0, "away": 0 },
+            "clockSeconds": 3600,
+            "scoreUpdatedAt": "2026-10-28T12:00:00Z",
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:3600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer A",
+                "minute": "60'",
+                "seconds": 3600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": []
+        },
+        {
+          "atMinutes": 1,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 1,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "60'",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 0, "away": 0 },
+            "clockSeconds": 3600,
+            "scoreUpdatedAt": "2026-10-28T12:00:00Z",
+            "scoreStale": true,
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:3600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer A",
+                "minute": "60'",
+                "seconds": 3600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": []
+        },
+        {
+          "atMinutes": 2,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 2,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "65'",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 0, "away": 0 },
+            "clockSeconds": 3900,
+            "scoreUpdatedAt": "2026-10-28T12:02:00Z",
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:3600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer A",
+                "minute": "60'",
+                "seconds": 3600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              },
+              {
+                "id": "goal:1:a-old:3600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Old Scorer",
+                "minute": "60'",
+                "seconds": 3600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": ["m1:score:2:0"]
+        }
+      ]
+    },
+    {
+      "id": "15-cold-start-mid-match",
+      "title": "Historical cold startup mid-match 2-1 at 67': prime silently, no replay, next goal alerts",
+      "policies": [],
+      "rust": {},
+      "steps": [
+        {
+          "atMinutes": 0,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 2,
+            "awayScore": 1,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "67'",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 1, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer A",
+                "minute": "10'",
+                "seconds": 600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              },
+              {
+                "id": "goal:1:a9:1800",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer B",
+                "minute": "30'",
+                "seconds": 1800,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              },
+              {
+                "id": "goal:2:b3:3600",
+                "kind": "goal",
+                "teamId": "2",
+                "player": "Away Scorer",
+                "minute": "60'",
+                "seconds": 3600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              },
+              {
+                "id": "red-card:1:a5:3000",
+                "kind": "red-card",
+                "teamId": "1",
+                "player": "Sent Off",
+                "minute": "50'",
+                "seconds": 3000,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": []
+        },
+        {
+          "atMinutes": 1,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 2,
+            "awayScore": 1,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "67'",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 1, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer A",
+                "minute": "10'",
+                "seconds": 600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              },
+              {
+                "id": "goal:1:a9:1800",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer B",
+                "minute": "30'",
+                "seconds": 1800,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              },
+              {
+                "id": "goal:2:b3:3600",
+                "kind": "goal",
+                "teamId": "2",
+                "player": "Away Scorer",
+                "minute": "60'",
+                "seconds": 3600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              },
+              {
+                "id": "red-card:1:a5:3000",
+                "kind": "red-card",
+                "teamId": "1",
+                "player": "Sent Off",
+                "minute": "50'",
+                "seconds": 3000,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": []
+        },
+        {
+          "atMinutes": 2,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 3,
+            "awayScore": 1,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "70'",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 1, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer A",
+                "minute": "10'",
+                "seconds": 600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              },
+              {
+                "id": "goal:1:a9:1800",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer B",
+                "minute": "30'",
+                "seconds": 1800,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              },
+              {
+                "id": "goal:2:b3:3600",
+                "kind": "goal",
+                "teamId": "2",
+                "player": "Away Scorer",
+                "minute": "60'",
+                "seconds": 3600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              },
+              {
+                "id": "red-card:1:a5:3000",
+                "kind": "red-card",
+                "teamId": "1",
+                "player": "Sent Off",
+                "minute": "50'",
+                "seconds": 3000,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              },
+              {
+                "id": "goal:1:a9:4020",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Late Scorer",
+                "minute": "67'",
+                "seconds": 4020,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [{ "kind": "goal", "side": "home", "player": "Late Scorer" }],
+          "expectRust": ["m1:score:3:1"],
+          "deliver": true
+        }
+      ]
+    },
+    {
+      "id": "16-restart-priming-epoch",
+      "title": "Application restart: persisted baseline primed silently (prime_restart_baselines), TS fresh mount silent, next goal alerts",
+      "policies": [],
+      "rust": {},
+      "steps": [
+        {
+          "atMinutes": 0,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 1,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "60'",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:3600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer A",
+                "minute": "60'",
+                "seconds": 3600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": []
+        },
+        {
+          "atMinutes": 30,
+          "primeRestartBefore": true,
+          "tsFreshMount": true,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 2,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "63'",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:3600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer A",
+                "minute": "60'",
+                "seconds": 3600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              },
+              {
+                "id": "goal:1:a9:3780",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "While Closed",
+                "minute": "63'",
+                "seconds": 3780,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": [],
+          "expectBaseline": { "priming": false, "homeHighWater": 2 }
+        },
+        {
+          "atMinutes": 31,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 3,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "66'",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:3600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer A",
+                "minute": "60'",
+                "seconds": 3600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              },
+              {
+                "id": "goal:1:a9:3780",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "While Closed",
+                "minute": "63'",
+                "seconds": 3780,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              },
+              {
+                "id": "goal:1:a9:4020",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "After Restart",
+                "minute": "67'",
+                "seconds": 4020,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [{ "kind": "goal", "side": "home", "player": "After Restart" }],
+          "expectRust": ["m1:score:3:0"],
+          "deliver": true
+        }
+      ]
+    },
+    {
+      "id": "17-subscribed-bypass-red-global-gate",
+      "title": "Per-match subscription bypasses goal switch but red/full-time still need globals (P8)",
+      "policies": ["P8"],
+      "rust": {
+        "followed": false,
+        "subscribed": true,
+        "goals": false,
+        "halfTime": false,
+        "fullTime": true,
+        "redCards": false,
+        "starts": false
+      },
+      "steps": [
+        {
+          "atMinutes": 0,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 0,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "20'",
+            "competition": "Premier League",
+            "period": 1,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": []
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": []
+        },
+        {
+          "atMinutes": 1,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 1,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "21'",
+            "competition": "Premier League",
+            "period": 1,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:1200",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer A",
+                "minute": "20'",
+                "seconds": 1200,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [{ "kind": "goal", "side": "home", "player": "Scorer A" }],
+          "expectRust": ["m1:score:1:0"],
+          "deliver": true
+        },
+        {
+          "atMinutes": 2,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 1,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "30'",
+            "competition": "Premier League",
+            "period": 1,
+            "redCards": { "home": 1, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:1200",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer A",
+                "minute": "20'",
+                "seconds": 1200,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              },
+              {
+                "id": "red-card:1:a5:1800",
+                "kind": "red-card",
+                "teamId": "1",
+                "player": "Sent Off",
+                "minute": "30'",
+                "seconds": 1800,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [{ "kind": "red-card", "side": "home", "player": "Sent Off" }],
+          "expectRust": []
+        },
+        {
+          "atMinutes": 3,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 1,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "fulltime",
+            "detail": "FT",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 1, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:1200",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer A",
+                "minute": "20'",
+                "seconds": 1200,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              },
+              {
+                "id": "red-card:1:a5:1800",
+                "kind": "red-card",
+                "teamId": "1",
+                "player": "Sent Off",
+                "minute": "30'",
+                "seconds": 1800,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [{ "kind": "fulltime" }],
+          "expectRust": ["m1:fulltime"],
+          "deliver": true
+        }
+      ]
+    },
+    {
+      "id": "18-muted-followed-match",
+      "title": "Per-match mute overrides a followed club on OS; TS tracker is unconditional (P8)",
+      "policies": ["P8"],
+      "rust": { "followed": true, "muted": true },
+      "steps": [
+        {
+          "atMinutes": 0,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 0,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "20'",
+            "competition": "Premier League",
+            "period": 1,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": []
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": []
+        },
+        {
+          "atMinutes": 1,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 1,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "21'",
+            "competition": "Premier League",
+            "period": 1,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:1200",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer A",
+                "minute": "20'",
+                "seconds": 1200,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [{ "kind": "goal", "side": "home", "player": "Scorer A" }],
+          "expectRust": []
+        }
+      ]
+    },
+    {
+      "id": "19-simultaneous-goals-ordering",
+      "title": "Simultaneous goals both sides: TS chronological by event seconds, OS one coalesced alert (P1/P2)",
+      "policies": ["P1", "P2"],
+      "rust": {},
+      "steps": [
+        {
+          "atMinutes": 0,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 0,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "30'",
+            "competition": "Premier League",
+            "period": 1,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": []
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": []
+        },
+        {
+          "atMinutes": 1,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 1,
+            "awayScore": 1,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "30'",
+            "competition": "Premier League",
+            "period": 1,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a-late:1200",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Late Home",
+                "minute": "20'",
+                "seconds": 1200,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              },
+              {
+                "id": "goal:2:b-early:600",
+                "kind": "goal",
+                "teamId": "2",
+                "player": "Early Away",
+                "minute": "10'",
+                "seconds": 600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [
+            { "kind": "goal", "side": "away", "player": "Early Away" },
+            { "kind": "goal", "side": "home", "player": "Late Home" }
+          ],
+          "expectRust": ["m1:score:1:1"],
+          "rustBodyContains": ["GOAL!", "1–1"],
+          "deliver": true
+        }
+      ]
+    },
+    {
+      "id": "20-scheduled-to-fulltime-jump",
+      "title": "Scheduled straight to full-time: full-time only, no invented goal",
+      "policies": [],
+      "rust": {},
+      "steps": [
+        {
+          "atMinutes": 0,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": null,
+            "awayScore": null,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "scheduled",
+            "detail": "Scheduled",
+            "competition": "Premier League",
+            "period": null,
+            "redCards": null,
+            "scoreboardEvents": []
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": []
+        },
+        {
+          "atMinutes": 1,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 1,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "fulltime",
+            "detail": "FT",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer A",
+                "minute": "10'",
+                "seconds": 600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [{ "kind": "fulltime" }],
+          "expectRust": ["m1:fulltime"],
+          "deliver": true
+        }
+      ]
+    },
+    {
+      "id": "21-start-in-window",
+      "title": "Kick-off inside the OS start window: both surfaces emit",
+      "policies": [],
+      "rust": {},
+      "steps": [
+        {
+          "atMinutes": 0,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": null,
+            "awayScore": null,
+            "kickoff": "2026-10-28T12:01:00Z",
+            "status": "scheduled",
+            "detail": "Scheduled",
+            "competition": "Premier League",
+            "period": null,
+            "redCards": null,
+            "scoreboardEvents": []
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": []
+        },
+        {
+          "atMinutes": 2,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 0,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T12:01:00Z",
+            "status": "live",
+            "detail": "2'",
+            "competition": "Premier League",
+            "period": 1,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": []
+          },
+          "summary": null,
+          "expectTs": [{ "kind": "kickoff" }],
+          "expectRust": ["m1:start"],
+          "deliver": true
+        }
+      ]
+    },
+    {
+      "id": "22-start-after-grace",
+      "title": "Kick-off observed after the OS grace window: TS kickoff still shows, OS start suppressed (P8)",
+      "policies": ["P8"],
+      "rust": {},
+      "steps": [
+        {
+          "atMinutes": 0,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": null,
+            "awayScore": null,
+            "kickoff": "2026-10-28T11:20:00Z",
+            "status": "scheduled",
+            "detail": "Scheduled",
+            "competition": "Premier League",
+            "period": null,
+            "redCards": null,
+            "scoreboardEvents": []
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": []
+        },
+        {
+          "atMinutes": 1,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 0,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:20:00Z",
+            "status": "live",
+            "detail": "41'",
+            "competition": "Premier League",
+            "period": 1,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": []
+          },
+          "summary": null,
+          "expectTs": [{ "kind": "kickoff" }],
+          "expectRust": []
+        }
+      ]
+    },
+    {
+      "id": "23-summary-var-penalty-only",
+      "title": "Summary-only VAR check and missed penalty: visual-only kinds, no OS kind (P5)",
+      "policies": ["P5"],
+      "rust": {},
+      "steps": [
+        {
+          "atMinutes": 0,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 0,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "50'",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": []
+          },
+          "summary": {
+            "matchId": "m1",
+            "updatedAt": "2026-10-28T12:00:00Z",
+            "stale": false,
+            "error": null,
+            "venue": null,
+            "events": [],
+            "statistics": [],
+            "players": [],
+            "scorers": []
+          },
+          "expectTs": [],
+          "expectRust": []
+        },
+        {
+          "atMinutes": 1,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 0,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "60'",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": []
+          },
+          "summary": {
+            "matchId": "m1",
+            "updatedAt": "2026-10-28T12:01:00Z",
+            "stale": false,
+            "error": null,
+            "venue": null,
+            "events": [
+              {
+                "id": "v1",
+                "minute": "50'",
+                "period": 1,
+                "seconds": 3000,
+                "kind": "var---check",
+                "text": "VAR check complete",
+                "teamId": "1",
+                "participants": ["Checked Player"]
+              },
+              {
+                "id": "p1",
+                "minute": "60'",
+                "period": 2,
+                "seconds": 3600,
+                "kind": "penalty---missed",
+                "text": "Penalty missed",
+                "teamId": "2",
+                "participants": ["Taken Wide"]
+              }
+            ],
+            "statistics": [],
+            "players": [],
+            "scorers": []
+          },
+          "expectTs": [{ "kind": "var-decision" }, { "kind": "penalty-event", "side": "away", "player": "Taken Wide" }],
+          "expectRust": []
+        }
+      ]
+    },
+    {
+      "id": "24-shootout-goal-excluded",
+      "title": "Shootout conversion is not a match goal on either surface",
+      "policies": [],
+      "rust": {},
+      "steps": [
+        {
+          "atMinutes": 0,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 1,
+            "awayScore": 1,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "PEN",
+            "competition": "Premier League",
+            "period": 5,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer A",
+                "minute": "10'",
+                "seconds": 600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              },
+              {
+                "id": "goal:2:b3:1800",
+                "kind": "goal",
+                "teamId": "2",
+                "player": "Away Scorer",
+                "minute": "30'",
+                "seconds": 1800,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": []
+        },
+        {
+          "atMinutes": 1,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 1,
+            "awayScore": 1,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "PEN",
+            "competition": "Premier League",
+            "period": 5,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Scorer A",
+                "minute": "10'",
+                "seconds": 600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              },
+              {
+                "id": "goal:2:b3:1800",
+                "kind": "goal",
+                "teamId": "2",
+                "player": "Away Scorer",
+                "minute": "30'",
+                "seconds": 1800,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              },
+              {
+                "id": "goal:1:a9:7200",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Pens Scorer",
+                "minute": "PEN",
+                "seconds": 7200,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": true
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": []
+        }
+      ]
+    },
+    {
+      "id": "25-forfeit-fulltime",
+      "title": "Awarded forfeit score: both TS and Rust stay silent on administrative forfeits",
+      "policies": [],
+      "rust": {},
+      "steps": [
+        {
+          "atMinutes": 0,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 0,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "20'",
+            "competition": "Premier League",
+            "period": 1,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": []
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": []
+        },
+        {
+          "atMinutes": 1,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 3,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "fulltime",
+            "detail": "Forfeit",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "One",
+                "minute": "10'",
+                "seconds": 600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              },
+              {
+                "id": "goal:1:a9:1200",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Two",
+                "minute": "20'",
+                "seconds": 1200,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              },
+              {
+                "id": "goal:1:a9:1800",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Three",
+                "minute": "30'",
+                "seconds": 1800,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": []
+        }
+      ]
+    },
+    {
+      "id": "26-red-overturn-plus-opposite",
+      "title": "Red overturned on one side with a simultaneous opposite dismissal (P6)",
+      "policies": ["P6"],
+      "rust": {},
+      "sentNotificationsBefore": ["m1:red:1:0"],
+      "steps": [
+        {
+          "atMinutes": 0,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 0,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "50'",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 1, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "red-card:1:a5:3000",
+                "kind": "red-card",
+                "teamId": "1",
+                "player": "Player A",
+                "minute": "50'",
+                "seconds": 3000,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": []
+        },
+        {
+          "atMinutes": 1,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 0,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "70'",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 0, "away": 1 },
+            "scoreboardEvents": [
+              {
+                "id": "red-card:2:b6:4200",
+                "kind": "red-card",
+                "teamId": "2",
+                "player": "Player B",
+                "minute": "70'",
+                "seconds": 4200,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [{ "kind": "red-card", "side": "away", "player": "Player B" }],
+          "expectRust": ["m1:red:0:1", "m1:red-correction:0:1"],
+          "rustBodyContains": ["Red card", "Player B", "Red card overturned"],
+          "deliver": true,
+          "expectBaseline": { "redCardsHome": 0, "redCardsAway": 1 }
+        }
+      ]
+    },
+    {
+      "id": "27-fulltime-multi-drop-correction",
+      "title": "Multi-unit drop landing on full-time: TS score-correction x2 + fulltime, OS one correction + fulltime (P3c/P6)",
+      "policies": ["P3", "P6"],
+      "rust": {},
+      "sentNotificationsBefore": ["m1:score:3:0"],
+      "steps": [
+        {
+          "atMinutes": 0,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 3,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "90'",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "One",
+                "minute": "10'",
+                "seconds": 600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              },
+              {
+                "id": "goal:1:a9:1200",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Two",
+                "minute": "20'",
+                "seconds": 1200,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              },
+              {
+                "id": "goal:1:a9:1800",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Three",
+                "minute": "30'",
+                "seconds": 1800,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": []
+        },
+        {
+          "atMinutes": 0,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 3,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "live",
+            "detail": "90'",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "One",
+                "minute": "10'",
+                "seconds": 600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              },
+              {
+                "id": "goal:1:a9:1200",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Two",
+                "minute": "20'",
+                "seconds": 1200,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              },
+              {
+                "id": "goal:1:a9:1800",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "Three",
+                "minute": "30'",
+                "seconds": 1800,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [],
+          "expectRust": []
+        },
+        {
+          "atMinutes": 1,
+          "match": {
+            "id": "m1",
+            "league": "premierLeague",
+            "home": { "id": "1", "name": "Arsenal", "short": "ARS", "logo": null },
+            "away": { "id": "2", "name": "Chelsea", "short": "CHE", "logo": null },
+            "homeScore": 1,
+            "awayScore": 0,
+            "kickoff": "2026-10-28T11:00:00Z",
+            "status": "fulltime",
+            "detail": "FT",
+            "competition": "Premier League",
+            "period": 2,
+            "redCards": { "home": 0, "away": 0 },
+            "scoreboardEvents": [
+              {
+                "id": "goal:1:a9:600",
+                "kind": "goal",
+                "teamId": "1",
+                "player": "One",
+                "minute": "10'",
+                "seconds": 600,
+                "ownGoal": false,
+                "penalty": false,
+                "shootout": false
+              }
+            ]
+          },
+          "summary": null,
+          "expectTs": [
+            { "kind": "score-correction", "side": "home" },
+            { "kind": "score-correction", "side": "home" },
+            { "kind": "fulltime" }
+          ],
+          "expectRust": ["m1:correction:1:0", "m1:fulltime"],
+          "rustBodyContains": ["Score corrected"],
+          "deliver": true
+        }
+      ]
+    }
+  ]
+}

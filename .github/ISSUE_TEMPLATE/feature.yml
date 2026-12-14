@@ -1,0 +1,18 @@
+name: Feature request
+description: Suggest a change to how you follow matches on Windows.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: Describe a specific situation and what makes it difficult today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: How should MatchRadar handle it?
+      description: Which view or control would you change? Include an alternative if you have one.
+    validations:
+      required: true

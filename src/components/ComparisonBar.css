@@ -1,0 +1,55 @@
+@layer base, scoreboard;
+
+@layer base {
+  :root {
+    --chart-bar-h: 6px;
+  }
+  .comparison-bar {
+    --chart-bar-h: 8px;
+    display: block;
+    width: 100%;
+    height: var(--chart-bar-h);
+  }
+  .comparison-bar .comparison-track {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    height: var(--chart-bar-h);
+    overflow: hidden;
+  }
+  .comparison-bar i {
+    display: block;
+    height: var(--chart-bar-h);
+    min-width: 0;
+    flex: 0 1 auto;
+  }
+}
+
+@layer scoreboard {
+  .comparison-bar {
+    margin-top: 2px;
+  }
+  .comparison-bar i {
+    transition: background-color var(--duration-normal) var(--ease-out);
+  }
+  .comparison-bar .comparison-track {
+    border-radius: var(--radius-pill);
+    background: var(--stat-neutral-track);
+    box-shadow: var(--elev-inset);
+  }
+  .comparison-bar .bar-home {
+    background-color: var(--home);
+  }
+  .comparison-bar .bar-away {
+    background-color: var(--away);
+  }
+  .comparison-bar.has-both .bar-home {
+    box-shadow: inset -1px 0 var(--surface-solid);
+  }
+  .comparison-bar.has-both .bar-away {
+    box-shadow: inset 1px 0 var(--surface-solid);
+  }
+  .comparison-bar.is-empty .comparison-track {
+    opacity: 0.45;
+  }
+}

@@ -1,0 +1,31 @@
+[package]
+name = "matchradar"
+version = "1.0.0"
+edition = "2021"
+description = "Compact desktop football scores widget for Windows."
+repository = "https://github.com/awishtodiexz/MatchRadar"
+license = "MIT"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-window-state = "2"
+tauri-plugin-single-instance = "2"
+tauri-plugin-autostart = "2"
+tauri-plugin-global-shortcut = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+chrono = { version = "0.4", features = ["serde"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "gzip", "http2", "system-proxy"] }
+tokio = { version = "1", features = ["time", "sync", "macros"] }
+
+[target.'cfg(not(windows))'.dependencies]
+tauri-plugin-notification = "2"
+
+[target.'cfg(windows)'.dependencies]
+tauri-winrt-notification = "0.8.1"
+webview2-com = "0.39"
+windows = { version = "0.62", features = ["UI_Notifications"] }
+windows-core = "0.62"

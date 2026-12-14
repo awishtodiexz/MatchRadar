@@ -1,0 +1,86 @@
+@layer base, scoreboard;
+
+@layer scoreboard {
+  /* Club crests stay visible across all supported window widths, paired with
+     compact club names and an integrated favorite indicator inside the club cell. */
+
+  /* Crisp tabular alignment for the header row. The numeric cells
+     (.lt-rank/.lt-num/.lt-pts) get the same from scoreboard.css. */
+  .league-table-head {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Long club names truncate inside the flexible club column (minmax(0, 1fr))
+     instead of crushing P / GD / Pts at 320px or 150% text. */
+  .league-table {
+    max-width: 100%;
+  }
+  .lt-detail-heading {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 2px var(--space-2);
+    overflow-wrap: anywhere;
+  }
+  .lt-detail-name {
+    font-size: var(--font-base);
+    color: var(--text);
+    font-weight: 650;
+  }
+
+  /* Followed rows keep a warm wash that survives hover/expanded states so the
+     star is never the only followed cue; the zone bar stays the solid edge. */
+  .league-table-row.is-followed {
+    background: color-mix(in srgb, var(--favorite) 9%, var(--followed-row-bg));
+  }
+  .league-table-row.is-followed:hover,
+  .league-table-row.is-followed.is-expanded {
+    background: color-mix(in srgb, var(--favorite) 14%, var(--followed-row-bg));
+  }
+  .shell.theme-light .league-table-row.is-followed {
+    background: color-mix(in srgb, var(--favorite-star) 8%, transparent);
+  }
+  .shell.theme-light .league-table-row.is-followed:hover,
+  .shell.theme-light .league-table-row.is-followed.is-expanded {
+    background: color-mix(in srgb, var(--favorite-star) 13%, transparent);
+  }
+  .shell .league-table-row.is-expanded .lt-played,
+  .shell .league-table-row.is-followed .lt-played {
+    color: color-mix(in srgb, var(--text) 78%, var(--muted));
+  }
+
+  /* Expanded breakdown settles in once; the row above it stays put. */
+  .league-table-detail {
+    animation: panel-in var(--duration-fast) var(--ease-out);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .league-table-detail {
+      animation: none;
+    }
+  }
+
+  /* Shared SkeletonRows / EmptyState adopted for the table's own states. */
+  .standings-skeletons .skeleton-row {
+    height: 34px;
+    margin: 4px var(--space-2);
+  }
+  .standings-view .empty-state-icon {
+    margin-bottom: var(--space-3);
+    color: var(--faint);
+    line-height: 0;
+  }
+  .standings-view .empty.is-warning .empty-state-icon {
+    color: var(--warning);
+  }
+  .league-table {
+    background-image: var(--card-sheen);
+    box-shadow: var(--shadow-card);
+  }
+  .league-table-row:hover {
+    background: var(--surface-soft);
+  }
+  .league-table-row.is-followed:hover {
+    background: color-mix(in srgb, var(--favorite) 14%, var(--followed-row-bg));
+  }
+}

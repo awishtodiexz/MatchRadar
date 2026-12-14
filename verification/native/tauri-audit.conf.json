@@ -1,0 +1,11 @@
+{
+  "identifier": "com.matchradar.widget.audit",
+  "productName": "MatchRadar Audit",
+  "build": {
+    "devUrl": "http://localhost:1421",
+    "beforeDevCommand": "npm run dev -- --port 1421 --strictPort"
+  },
+  "app": {
+    "appDirectoriesOverride": "../../../verification/artifacts/native-appdata"
+  }
+}

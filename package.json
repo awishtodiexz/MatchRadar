@@ -1,0 +1,63 @@
+{
+  "name": "matchradar",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Compact desktop football scores widget for Windows.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/awishtodiexz/MatchRadar.git"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "overrides": {
+    "@typescript-eslint/typescript-estree": {
+      "minimatch": "^11.0.10"
+    }
+  },
+  "type": "module",
+  "scripts": {
+    "dev": "vite --configLoader runner",
+    "build": "tsc -b && vite build --configLoader runner",
+    "test": "vitest run src --configLoader runner",
+    "lint": "eslint .",
+    "check:version": "node scripts/check-version.mjs",
+    "tauri": "tauri",
+    "dev:isolated": "tauri dev --config verification/native/tauri-audit.conf.json",
+    "verify:fast": "npm run check:version && npm run check:css && npm run format:check && npm run lint && npm test && npm run build",
+    "verify:ui": "npm run build && node verification/run-playwright.mjs verification/playwright.config.ts",
+    "screenshots": "npm run build && node verification/capture-screenshots.mjs",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "verify:bench": "npm run build && node verification/run-playwright.mjs verification/bench/playwright.bench.config.ts",
+    "check:css": "node scripts/check-css-layers.mjs && node scripts/check-design-tokens.mjs"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "^2.12.5",
+    "@tauri-apps/plugin-autostart": "^2.0.0",
+    "lucide-react": "1.70.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "zustand": "^5.1.0"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@eslint/js": "^9.0.0",
+    "@playwright/test": "^1.65.1",
+    "@tauri-apps/cli": "^2.12.6",
+    "@testing-library/react": "^16.0.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^5.2.0",
+    "eslint": "^9.0.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^15.0.0",
+    "jsdom": "^25.0.0",
+    "prettier": "3.10.1",
+    "typescript": "^5.7.0",
+    "typescript-eslint": "^8.74.0",
+    "vite": "^7.3.8",
+    "vitest": "^4.1.12"
+  }
+}

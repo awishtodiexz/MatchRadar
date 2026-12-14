@@ -1,0 +1,59 @@
+@layer base, scoreboard;
+
+@layer scoreboard {
+  /* The match-alert answer: what this fixture will notify about, resolved from the
+     club default, the per-match override and the global switches in Settings. */
+  .alert-menu {
+    background: var(--surface-elevated);
+    background-image: var(--card-sheen);
+    border-color: var(--border-strong);
+    border-radius: var(--radius-panel);
+    box-shadow: var(--shadow-menu);
+  }
+  .shell .alert-menu .alert-option small {
+    color: color-mix(in srgb, var(--text) 78%, var(--muted));
+  }
+  .alert-trigger svg {
+    display: block;
+  }
+  .alert-trigger[data-alert-state='on'],
+  .alert-trigger[data-alert-state='team-active'] {
+    color: var(--accent);
+    background: var(--accent-soft);
+  }
+  .alert-trigger[data-alert-state='muted'] {
+    color: var(--warning);
+    background: color-mix(in srgb, var(--warning) 12%, transparent);
+  }
+  .alert-verdict,
+  .alert-silent {
+    margin: 0 0 6px;
+    font-size: var(--font-body);
+    line-height: 1.45;
+    overflow-wrap: break-word;
+  }
+  .alert-verdict {
+    color: var(--text);
+    font-weight: 600;
+  }
+  .alert-silent {
+    color: var(--muted);
+  }
+  .alert-menu .alert-silent .text-button {
+    min-height: 0;
+    margin-left: 4px;
+    padding: 0 2px;
+    vertical-align: baseline;
+  }
+  .alert-feedback:not(:empty) {
+    margin: 8px 0 0;
+    padding: 7px 9px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-control);
+    background: var(--surface-soft);
+    color: var(--text);
+    font-size: var(--font-body);
+    line-height: 1.45;
+    overflow-wrap: break-word;
+  }
+}

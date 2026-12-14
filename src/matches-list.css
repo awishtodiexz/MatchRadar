@@ -1,0 +1,762 @@
+@layer base, scoreboard;
+
+@layer scoreboard {
+  .shell .match-list .match-card {
+    --list-actions-track: 30px;
+    --list-score-track: calc(30px * var(--text-scale, 1));
+    --list-clock-track: calc(36px * var(--text-scale, 1));
+    --list-column-gap: var(--space-2);
+    --list-row-floor: 50px;
+    --list-live-score-size: 21px;
+    --list-row-frame: 8px;
+    min-height: var(--list-row-floor);
+    min-height: max(
+      var(--list-row-floor),
+      round(up, calc((var(--list-live-score-size) * var(--text-scale, 1)) * 2 + var(--list-row-frame)), 1px)
+    );
+  }
+  .shell .match-list.is-dense .match-card {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 50px;
+  }
+  .shell .match-list .match-open {
+    grid-template-columns: minmax(0, 1fr) auto var(--list-score-track);
+    column-gap: var(--list-column-gap);
+    padding: 3px 2px 3px var(--gutter);
+  }
+  .shell .match-list .match-open > .teams,
+  .shell .match-list .match-card[data-status='scheduled'] .match-open > .teams {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .shell .match-list .match-open > .fixture-time {
+    grid-column: 2;
+    grid-row: 1;
+    align-items: flex-end;
+    justify-content: center;
+    min-height: 0;
+    padding-right: 0;
+    border-right: 0;
+    color: var(--muted);
+    font-size: var(--font-xs);
+    letter-spacing: var(--tracking-subtle);
+    text-align: right;
+  }
+  .shell .match-list .match-open > .fixture-time.is-live {
+    color: var(--live);
+    font-size: var(--font-body);
+    font-weight: 600;
+    letter-spacing: var(--tracking-subtle);
+  }
+  .shell .match-list .match-open > .fixture-time.is-long {
+    max-width: 74px;
+    font-size: var(--font-xs);
+    font-weight: 600;
+    letter-spacing: var(--tracking-subtle);
+    line-height: 1.16;
+    text-align: right;
+    text-transform: none;
+    white-space: normal;
+    hyphens: auto;
+    overflow-wrap: anywhere;
+  }
+  .shell .match-list .match-open > .fixture-time small {
+    color: var(--muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-xs);
+    font-weight: 500;
+    letter-spacing: 0;
+    line-height: 1.15;
+    text-transform: none;
+    white-space: nowrap;
+  }
+  .shell .match-list .match-open > .fixture-time small.kickoff-countdown {
+    max-width: 100%;
+    overflow: hidden;
+    color: var(--faint);
+    font-weight: 400;
+    text-overflow: ellipsis;
+  }
+  .shell .match-list .match-card[data-status='scheduled'] .match-open > .fixture-time {
+    grid-column: 2 / -1;
+    align-items: flex-end;
+    gap: 2px;
+    color: var(--text);
+    font-family: var(--font-scoreboard);
+    font-size: var(--font-base);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: var(--tracking-subtle);
+    line-height: 1.1;
+    text-align: right;
+    text-transform: none;
+    white-space: nowrap;
+  }
+  .shell .match-list .match-card[data-status='scheduled'] .fixture-time > span {
+    white-space: nowrap;
+  }
+  .shell .match-list .match-card[data-status='scheduled'] .fixture-time .meridiem {
+    margin-left: 1px;
+    font-size: var(--font-micro);
+    text-transform: uppercase;
+  }
+  .shell .match-list .match-card[data-status='fulltime'] .match-open > .fixture-time {
+    padding-right: 0;
+    color: var(--faint);
+    font-family: var(--font-scoreboard);
+    font-size: var(--font-micro);
+    font-weight: 600;
+    letter-spacing: var(--tracking-caps);
+  }
+  .shell .match-list .match-card.no-clock[data-status='scheduled'] .match-open {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .shell .match-list .match-card.no-clock[data-status='scheduled'] .teams {
+    grid-column: 1;
+  }
+  .shell .match-list .match-card[data-status='scheduled'] .match-state:empty {
+    display: none;
+  }
+  .shell .match-list .match-open > .match-state {
+    grid-column: 3;
+    grid-row: 1;
+    justify-content: flex-end;
+    min-width: calc(20px * var(--text-scale, 1));
+    padding-right: 0;
+  }
+  .shell .match-list .teams {
+    gap: 2px;
+  }
+  .shell .match-list .teams.plain-teams {
+    display: block;
+    overflow: hidden;
+    padding-left: calc(17px * var(--text-scale, 1) + 6px);
+    white-space: pre;
+    text-overflow: ellipsis;
+    font-size: var(--font-base);
+    font-weight: 500;
+    letter-spacing: var(--tracking-tight);
+    line-height: calc(20px * var(--text-scale, 1) + 1px);
+  }
+  .shell.compact-view .match-list .teams.plain-teams {
+    font-size: var(--font-body);
+    line-height: calc(18px * var(--text-scale, 1) + 1px);
+  }
+  .shell .match-list .team-line {
+    min-height: calc(20px * var(--text-scale, 1));
+    gap: 6px;
+    font-size: var(--font-base);
+    line-height: 1.15;
+  }
+  .shell .match-list .team-line .team-name {
+    overflow: hidden;
+    color: var(--text);
+    font-weight: 500;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .shell .match-list .team-line.is-winner .team-name {
+    font-weight: 600;
+    color: var(--text);
+  }
+  .shell .match-list .team-line.is-beaten .team-name {
+    color: var(--beaten-text);
+    font-weight: 400;
+  }
+  .shell .match-list .team-line.is-beaten .badge {
+    opacity: 0.72;
+  }
+  .shell .match-list .team-line .fav {
+    width: 12px;
+    height: 12px;
+    margin-left: -2px;
+    flex: none;
+  }
+  .shell .match-list .badge {
+    width: calc(17px * var(--text-scale, 1));
+    height: calc(17px * var(--text-scale, 1));
+    font-size: var(--font-xs);
+  }
+  .shell .match-list .badge img {
+    transform: scale(1.08);
+  }
+  .shell .match-list .scores {
+    justify-items: end;
+    gap: 3px;
+    font-size: var(--font-score-list);
+    line-height: 1;
+  }
+  .shell .match-list .scores strong {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    min-width: 18px;
+    min-height: calc(20px * var(--text-scale, 1));
+    padding-right: 0;
+    font-weight: 700;
+  }
+  .shell .match-list .scores strong.is-beaten {
+    color: var(--beaten-text);
+    font-weight: 500;
+  }
+  .shell .match-list .match-state.is-live .scores {
+    font-size: var(--font-score-live);
+  }
+  .shell .match-list .scores .score-mark {
+    position: absolute;
+    top: 50%;
+    right: -6px;
+    display: block;
+    width: 5px;
+    height: 5px;
+    margin-top: -2.5px;
+    color: currentColor;
+  }
+  .shell .match-list .scores .score-mark svg {
+    display: block;
+    width: 5px;
+    height: 5px;
+    fill: currentColor;
+  }
+  .shell .match-list .match-open .scores strong.just-changed {
+    animation: none;
+  }
+  .shell .match-list .match-open .scores strong.score-cue {
+    animation: score-digit-flip var(--duration-digit) var(--ease-out) 1;
+  }
+  @keyframes score-digit-flip {
+    0% {
+      opacity: 0.35;
+      transform: translateY(0.14em) scale(0.94);
+    }
+    100% {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  .shell .match-list .teams:has(.tie-tag) {
+    grid-template-columns: minmax(0, 1fr) fit-content(54%);
+  }
+  .shell .match-list .teams:has(.tie-tag) .team-line {
+    grid-column: 1;
+  }
+  .shell:not(.compact-view) .match-list .teams:has(.tie-tag) .team-line:first-child {
+    grid-column: 1 / -1;
+  }
+  .shell .match-list .teams:has(.tie-tag) .tie-tag {
+    grid-column: 2;
+    grid-row: 2;
+    align-self: center;
+    min-width: 0;
+    max-width: 100%;
+    margin-top: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: var(--font-xs);
+    line-height: 1.35;
+  }
+  .shell .match-list .fixture-time .match-clock.is-estimated {
+    text-decoration: underline dotted;
+    text-underline-offset: 2px;
+  }
+  .shell .match-list .match-card.is-goal-active {
+    box-shadow: inset 2px 0 0 var(--live);
+  }
+  .shell .match-list .match-card.is-correction-active {
+    box-shadow: inset 2px 0 0 var(--warning);
+  }
+  .shell .match-list .team-line.is-scoring-team .team-name {
+    font-weight: 600;
+  }
+  .shell .match-list .team-line.is-score-corrected .team-name {
+    color: var(--warning);
+    font-weight: 600;
+  }
+  @media (max-width: 420px) {
+    .shell .match-list .match-open:has(.competition-tag) .teams:has(.tie-tag) {
+      grid-template-columns: minmax(60%, 1fr) fit-content(38%);
+    }
+  }
+  .shell[data-text-size='150'] .match-list .match-open:has(.competition-tag) .teams:has(.tie-tag) {
+    grid-template-columns: minmax(60%, 1fr) fit-content(38%);
+  }
+  @media (max-width: 460px) {
+    .shell[data-text-size='150'] .match-list .match-open:has(.competition-tag) .teams:has(.tie-tag) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .shell[data-text-size='150'] .match-list .match-open:has(.competition-tag) .teams:has(.tie-tag) .tie-tag {
+      display: none;
+    }
+  }
+  @media (max-width: 360px) {
+    .shell .match-list .match-open:has(.competition-tag) .teams:has(.tie-tag) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .shell .match-list .match-open:has(.competition-tag) .teams:has(.tie-tag) .tie-tag {
+      display: none;
+    }
+  }
+  .shell.compact-view .match-list .teams:has(.tie-tag) {
+    grid-template-columns: minmax(0, 1fr) fit-content(58%);
+  }
+  .shell.compact-view .match-list .teams:has(.tie-tag) .tie-tag {
+    grid-row: 1 / span 2;
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    line-height: 1.1;
+  }
+  .shell .match-list .match-row-actions {
+    grid-template-columns: 24px;
+    align-content: center;
+    justify-content: end;
+    gap: 0;
+    width: var(--list-actions-track);
+    margin-left: 0;
+    padding-right: 6px;
+  }
+  .shell .match-list .card-more {
+    position: relative;
+    width: 24px;
+    height: 24px;
+    opacity: 1;
+  }
+  .shell .match-list .card-more::after {
+    inset: -4px 0;
+  }
+  .shell .match-list .card-more:empty::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: 2px;
+    height: 2px;
+    border-radius: 50%;
+    background: currentColor;
+    box-shadow:
+      -4px 0 currentColor,
+      4px 0 currentColor;
+    opacity: 0.7;
+  }
+  .shell .match-list .card-more svg {
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    transition: opacity var(--duration-fast) var(--ease-out);
+  }
+  .shell .match-list .match-card:hover .card-alert-state,
+  .shell .match-list .match-card:focus-within .card-alert-state,
+  .shell .match-list .card-more[aria-expanded='true'] .card-alert-state {
+    opacity: 0;
+  }
+  .shell .match-list .card-more-dots {
+    opacity: 0.7;
+  }
+  .shell .match-list .card-more[data-alert-state='on'] .card-more-dots,
+  .shell .match-list .card-more[data-alert-state='muted'] .card-more-dots,
+  .shell .match-list .card-more[data-alert-state='team-active'] .card-more-dots {
+    opacity: 0;
+  }
+  .shell .match-list .match-card:hover .card-more-dots,
+  .shell .match-list .match-card:focus-within .card-more-dots,
+  .shell .match-list .card-more[aria-expanded='true'] .card-more-dots {
+    opacity: 0.92;
+  }
+  .shell .match-list .card-alert-state {
+    color: var(--accent);
+  }
+  .shell .match-list .card-more[data-alert-state='muted'] .card-alert-state {
+    color: var(--warning);
+  }
+  .shell .match-list .match-note {
+    position: absolute;
+    left: var(--gutter);
+    right: calc(var(--list-actions-track) + 8px);
+    bottom: 2px;
+    z-index: 2;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
+    padding: 2px 6px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--surface-solid);
+    color: var(--text);
+    font-size: var(--font-xs);
+    font-weight: 600;
+    line-height: 1.3;
+    pointer-events: none;
+  }
+  .shell .match-list .match-note:empty {
+    padding: 0;
+    border-color: transparent;
+    background: none;
+  }
+  .shell .match-list .match-note[data-tone='ok'] {
+    border-color: var(--accent-border);
+  }
+  .shell .match-list .match-note[data-tone='error'] {
+    border-color: var(--danger-border);
+  }
+  .group-title .results-prefix {
+    margin-inline-end: var(--space-2);
+    padding-inline-end: var(--space-2);
+    border-inline-end: 1px solid var(--border-strong);
+    color: var(--muted);
+  }
+  .shell .match-list > section > .group-title {
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  .shell .match-list > section > .group-title > span:first-child {
+    white-space: nowrap;
+  }
+  .shell .match-list > section > .group-title > .group-competition {
+    margin-inline-start: auto;
+  }
+  .shell .match-list .match-row::after {
+    background: var(--row-hairline);
+  }
+  .shell .match-list > section > .match-row:last-child::after,
+  .shell .match-list .competition-group > .match-row:last-child::after,
+  .shell .match-list .empty-up-next-league:last-child > .match-row:last-child::after {
+    content: none;
+  }
+  .shell .match-list .match-card .saved-tag {
+    align-self: flex-end;
+    color: var(--warning);
+    padding-inline: 1px;
+    font-size: var(--font-xs);
+    line-height: 1.36;
+    letter-spacing: var(--tracking-caps);
+  }
+  .shell .match-list .match-card .competition-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-width: 0;
+    max-width: 100%;
+    color: var(--faint);
+    font-size: var(--font-micro);
+    font-weight: 500;
+    letter-spacing: 0;
+  }
+  .shell .match-list .group-competition > span:last-child {
+    min-width: 0;
+    margin-block: -0.2em;
+    padding-block: 0.2em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .shell .match-list .competition-tag .league-mark,
+  .shell .match-list .group-competition .league-mark {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .shell .match-list .group-competition .league-mark,
+  .shell .match-list .group-competition .league-mark svg,
+  .shell .match-list .group-competition .league-mark img {
+    width: 12px;
+    height: 12px;
+    object-fit: contain;
+  }
+  .shell .match-list .competition-tag .league-mark {
+    width: 14px;
+    height: 14px;
+    overflow: hidden;
+    border-radius: 3px;
+  }
+  .shell .match-list .competition-tag .league-mark svg,
+  .shell .match-list .competition-tag .league-mark img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .shell.theme-light .match-list .group-competition .league-mark[data-league='championsLeague'] img {
+    filter: brightness(0.32) contrast(1.6);
+  }
+  .shell .match-list .match-open:has(.competition-tag) {
+    grid-template-columns: minmax(0, 1fr) fit-content(calc(min(42%, 132px * var(--text-scale, 1)))) var(
+        --list-score-track
+      );
+  }
+  .shell .match-list .match-card .match-open > .fixture-time:has(> .competition-tag) {
+    display: grid;
+    grid-template-columns: auto minmax(var(--list-clock-track), 1fr);
+    align-content: center;
+    align-items: center;
+    justify-items: end;
+    gap: 2px var(--space-2);
+    min-width: 0;
+    overflow: clip;
+    overflow-clip-margin: 4px;
+  }
+  .shell .match-list .match-open:has(.competition-tag) > .fixture-time.is-long {
+    max-width: 100%;
+  }
+  .shell .match-list .match-card[data-status='scheduled']:not(.no-clock) .match-open {
+    grid-template-columns: minmax(0, 1fr) fit-content(44%);
+  }
+  .shell .match-list .match-card[data-status='scheduled'] .match-open:has(.competition-tag) > .fixture-time {
+    grid-template-columns: auto minmax(
+        calc(var(--list-clock-track) + var(--list-column-gap) + var(--list-score-track)),
+        1fr
+      );
+  }
+  .shell .match-list .fixture-time > .competition-tag {
+    grid-column: 1;
+    grid-row: 1;
+    align-self: center;
+  }
+  .shell .match-list .fixture-time:has(> :nth-child(3)) > .competition-tag {
+    grid-row: 1 / span 2;
+  }
+  .shell .match-list .fixture-time:has(> .competition-tag) > :not(.competition-tag) {
+    grid-column: 2;
+    margin-inline: 0;
+  }
+  .shell .match-list .match-card[data-status='scheduled'] .fixture-time > small {
+    white-space: normal;
+    text-align: right;
+  }
+  .shell.compact-view .match-list .match-card[data-status='scheduled'] .fixture-time > small {
+    line-height: 1.05;
+  }
+  .shell .match-list .fixture-time > .competition-tag:empty {
+    width: 14px;
+    height: 14px;
+  }
+  .shell .match-list .match-open:focus-visible {
+    outline-offset: -2px;
+  }
+
+  .shell.compact-view .match-list .match-card {
+    --list-row-floor: 46px;
+    --list-live-score-size: 19px;
+  }
+  .shell.compact-view .match-list.is-dense .match-card {
+    contain-intrinsic-size: auto 46px;
+  }
+  .shell.compact-view .match-list .match-open {
+    padding: 3px 2px 3px var(--gutter);
+  }
+  .shell.compact-view .match-list .team-line {
+    min-height: calc(18px * var(--text-scale, 1));
+    font-size: var(--font-body);
+  }
+  .shell.compact-view .match-list .teams {
+    gap: 2px;
+  }
+  .shell.compact-view .match-list .badge {
+    width: calc(15px * var(--text-scale, 1));
+    height: calc(15px * var(--text-scale, 1));
+    font-size: var(--font-xs);
+  }
+  .shell.compact-view .match-list .scores {
+    gap: 2px;
+    --font-score-list: calc(17.5px * var(--text-scale, 1));
+    line-height: 1;
+  }
+  .shell.compact-view .match-list .scores strong {
+    min-height: calc(18px * var(--text-scale, 1));
+  }
+  .shell.compact-view .match-list .match-state.is-live .scores {
+    --font-score-live: calc(19px * var(--text-scale, 1));
+  }
+  .shell.compact-view .match-list .match-note {
+    -webkit-line-clamp: 2;
+    font-size: var(--font-xs);
+  }
+  @media (max-width: 350px) {
+    .shell .match-list .match-card {
+      --list-actions-track: 26px;
+      --list-column-gap: 6px;
+      --list-clock-track: calc(32px * var(--text-scale, 1));
+    }
+    .shell[data-text-size='150'] .match-list .match-open:has(.competition-tag) {
+      grid-template-columns: minmax(0, 1fr) fit-content(42%) auto;
+    }
+    .shell .match-list .match-row-actions {
+      padding-right: 2px;
+    }
+    .shell .match-list .match-note {
+      left: var(--gutter);
+      right: calc(var(--list-actions-track) + 6px);
+    }
+  }
+  .shell[data-text-size='125'] .match-list .group-competition > span:last-child,
+  .shell[data-text-size='150'] .match-list .group-competition > span:last-child {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+  }
+
+  @media (min-width: 460px) {
+    .shell .match-list .match-card {
+      --list-row-floor: 56px;
+      --list-live-score-size: 22px;
+      --list-clock-track: calc(40px * var(--text-scale, 1));
+      --list-column-gap: var(--space-3);
+    }
+    .shell .match-list.is-dense .match-card {
+      contain-intrinsic-size: auto 56px;
+    }
+    .shell .match-list .team-line {
+      min-height: calc(21px * var(--text-scale, 1));
+      gap: var(--space-2);
+      font-size: var(--font-base);
+    }
+    .shell .match-list .teams.plain-teams {
+      padding-left: calc(20px * var(--text-scale, 1) + var(--space-2));
+      line-height: calc(21px * var(--text-scale, 1) + 1px);
+    }
+    .shell .match-list .team-line .fav {
+      width: 12px;
+      height: 12px;
+      margin-left: -2px;
+      flex: none;
+    }
+    .shell .match-list .badge {
+      width: calc(20px * var(--text-scale, 1));
+      height: calc(20px * var(--text-scale, 1));
+    }
+    .shell .match-list .scores {
+      --font-score-list: calc(20px * var(--text-scale, 1));
+    }
+    .shell .match-list .scores strong {
+      min-height: calc(21px * var(--text-scale, 1));
+    }
+    .shell .match-list .match-state.is-live .scores {
+      --font-score-live: var(--font-score);
+    }
+    .shell .match-list .match-note {
+      left: var(--gutter);
+      right: calc(var(--list-actions-track) + 10px);
+      font-size: var(--font-xs);
+    }
+  }
+
+  @media (hover: none) {
+    .shell .match-list .card-more-dots:only-child {
+      opacity: 0.85;
+    }
+  }
+
+  /* --- Broadcast row surface -------------------------------------------
+     Rows read as lit strips on the ground: a live rail, a separator that
+     fades at both edges, and a hover that brightens in place. Paint only —
+     no box model changes, so rows stay on the raster grid the polish tests
+     pin. */
+  .shell .match-list .match-row::after {
+    background-image: linear-gradient(
+      to right,
+      transparent,
+      var(--row-hairline) 10%,
+      var(--row-hairline) 90%,
+      transparent
+    );
+  }
+  .shell .match-list .match-row[data-status='live']::before,
+  .shell .match-list .match-row.is-goal-active::before,
+  .shell .match-list .match-row.is-correction-active::before {
+    content: '';
+    position: absolute;
+    top: 5px;
+    bottom: 5px;
+    left: 0;
+    width: 2px;
+    border-radius: var(--radius-pill);
+    background: var(--live);
+    box-shadow: 0 0 10px var(--live-border);
+    pointer-events: none;
+  }
+  .shell .match-list .match-row.is-correction-active::before {
+    background: var(--warning);
+    box-shadow: 0 0 10px var(--warning-border);
+  }
+  .shell .match-list .match-row {
+    transition:
+      background-color var(--duration-quick) var(--ease-out),
+      box-shadow var(--duration-quick) var(--ease-out);
+  }
+  .shell .match-list .match-row:hover {
+    background-color: var(--surface-1);
+    box-shadow: var(--shadow-row-hover);
+  }
+  .shell .match-list .match-row:focus-within {
+    background-color: var(--surface-1);
+    box-shadow: var(--shadow-row-hover);
+  }
+
+  /* Crest plates: a hairline ring and a contact shadow lift the crest off
+     the strip without enlarging the 17px mark the layout reserves. */
+  .shell .match-list .badge {
+    border-radius: var(--radius-xs);
+    background-color: var(--surface-1);
+    box-shadow:
+      0 0 0 1px var(--hairline),
+      0 1px 2px var(--rim-bottom),
+      inset 0 1px 0 var(--rim-top);
+    transition: box-shadow var(--duration-quick) var(--ease-out);
+  }
+  .shell .match-list .match-row:hover .badge {
+    box-shadow:
+      0 0 0 1px var(--border-strong),
+      0 2px 4px var(--rim-bottom),
+      inset 0 1px 0 var(--rim-top-strong);
+  }
+  .shell .match-list .team-line .team-name {
+    letter-spacing: var(--tracking-tight);
+  }
+  .shell .match-list .team-line.is-winner .team-name {
+    color: var(--text);
+  }
+
+  /* Scores: engineered numerals, one shared baseline shadow, and no shine
+     on the beaten side so the winner reads first. */
+  .shell .match-list .scores {
+    font-variant-numeric: tabular-nums;
+    letter-spacing: var(--tracking-tight);
+    text-shadow: var(--text-shadow-score);
+  }
+  .shell .match-list .scores strong.is-beaten {
+    text-shadow: none;
+  }
+  .shell .match-list .match-open > .fixture-time.is-live {
+    font-variant-numeric: tabular-nums;
+    text-shadow: var(--text-shadow-live);
+  }
+  .shell .match-list .card-more {
+    border-radius: var(--radius-sm);
+    transition:
+      opacity var(--duration-quick) var(--ease-out),
+      background-color var(--duration-quick) var(--ease-out),
+      box-shadow var(--duration-quick) var(--ease-out);
+  }
+  .shell .match-list .card-more:hover,
+  .shell .match-list .card-more:focus-visible {
+    background-color: var(--surface-2);
+    box-shadow: var(--elev-1);
+  }
+  .shell .match-list .card-more:focus-visible {
+    outline-offset: -1px;
+  }
+  .shell .match-list .match-note {
+    box-shadow: var(--elev-2);
+    border-radius: var(--radius-control);
+  }
+
+  /* Press feedback is paint only: the row box never moves, so the raster
+     grid the polish tests pin stays put while the press still registers. */
+  .shell .match-list .match-open:active {
+    background-color: var(--surface-2);
+  }
+  .shell .match-list .match-open {
+    transition: background-color var(--duration-snap) var(--ease-out);
+  }
+}

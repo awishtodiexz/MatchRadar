@@ -1,0 +1,481 @@
+@layer base, scoreboard;
+
+@layer base {
+  .match-centre .commentary-controls .timeline-toolbar {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: nowrap;
+  }
+  .match-centre .commentary-filter-chips {
+    position: relative;
+    display: flex;
+    flex: 1 1 auto;
+    min-width: 0;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 4px;
+    overflow: visible;
+  }
+  .match-centre .commentary-filter-chips > button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+  .match-centre .commentary-filter-overflow {
+    flex: 0 1 auto;
+    min-width: 0;
+  }
+  .match-centre .commentary-filter-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    max-width: 100%;
+    white-space: nowrap;
+  }
+  .match-centre .commentary-filter-trigger-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .match-centre .commentary-filter-trigger svg {
+    flex: none;
+  }
+  .match-centre .commentary-filter-menu {
+    position: absolute;
+    top: calc(100% + 4px);
+    right: 0;
+    z-index: 20;
+    width: max-content;
+    min-width: 162px;
+    max-height: 45vh;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 4px;
+  }
+  .match-centre .commentary-filter-menu button {
+    display: grid;
+    grid-template-columns: 11px minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 5px;
+    width: 100%;
+    text-align: left;
+    white-space: nowrap;
+  }
+  .match-centre .commentary-filter-menu .filter-menu-check {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 11px;
+    height: 11px;
+  }
+  .match-centre .commentary-controls .sort-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+  .match-centre .commentary-toolbar-meta {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    min-height: 0;
+    margin-top: 6px;
+  }
+  .match-centre .commentary .event-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 15px;
+    height: 18px;
+  }
+  .match-centre .commentary .event-meta {
+    min-width: 0;
+  }
+  .match-centre .commentary .event-kind {
+    display: block;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
+
+@layer scoreboard {
+  .match-centre .commentary {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: var(--space-2) var(--space-3);
+  }
+  .shell.theme-light .match-centre .commentary-controls button,
+  .shell.theme-light
+    .match-centre
+    .commentary
+    :is(
+      .event-kind:not(:has(svg)),
+      .event p,
+      .timeline-period,
+      .event:not(.is-new-event, .goal) time,
+      .event-team > span
+    ) {
+    filter: grayscale(1);
+  }
+  .match-centre .commentary .timeline-period {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin: 4px 0;
+    padding: 0;
+    color: var(--muted);
+    font-size: var(--font-xs);
+    font-weight: 600;
+    letter-spacing: var(--tracking-label);
+    line-height: 1.3;
+  }
+  .shell.theme-light .match-centre .commentary .timeline-period {
+    color: var(--muted);
+  }
+  .match-centre .commentary .timeline-period > span {
+    flex: none;
+  }
+  .match-centre .commentary .timeline-period::before,
+  .match-centre .commentary .timeline-period::after {
+    content: '';
+    flex: 1;
+    border-top: 1px solid var(--row-hairline);
+  }
+  .match-centre .commentary .event {
+    position: relative;
+    margin-inline: 0;
+    padding: 8px 0;
+    border: 0;
+    border-radius: 0;
+  }
+  .match-centre .commentary .event:not(:last-child, .is-marker, .substitution)::before {
+    content: '';
+    position: absolute;
+    left: calc(var(--event-minute-col) + var(--event-gap) + var(--event-icon-col) / 2 - 0.5px);
+    top: 29px;
+    bottom: -5px;
+    width: 1px;
+    background: var(--border-strong);
+    pointer-events: none;
+  }
+  .match-centre .commentary .event.goal time {
+    color: var(--live);
+  }
+  .match-centre .commentary .event.is-routine:not(.yellow) .event-icon {
+    color: var(--faint);
+  }
+  .match-centre .commentary .event.is-new-event time {
+    color: var(--live);
+    font-weight: 700;
+  }
+  .match-centre .commentary .event time {
+    padding-top: 0;
+    text-align: right;
+    color: var(--muted);
+    font-family: var(--font-scoreboard);
+    font-size: var(--font-body);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.5;
+    white-space: nowrap;
+  }
+  .match-centre .commentary .event.is-marker {
+    grid-template-rows: auto;
+    padding-block: 4px;
+  }
+  .match-centre .commentary .event.is-marker .event-row__icon {
+    grid-row: 1;
+    align-self: center;
+  }
+  .match-centre .commentary .event.is-marker .event-row__body {
+    grid-row: 1;
+    align-self: center;
+  }
+  .match-centre .commentary .event.is-marker time {
+    align-self: center;
+    line-height: 1.4;
+  }
+  .match-centre .commentary .event.is-marker .event-kind {
+    color: var(--muted);
+    font-weight: 600;
+  }
+  .match-centre .commentary .event.is-boundary .event-icon {
+    color: var(--text);
+  }
+  .match-centre .commentary .event-icon {
+    padding-top: 0;
+    color: var(--muted);
+  }
+  .match-centre .commentary .event-meta {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto calc(37px * var(--text-scale, 1)) 14px;
+    align-items: start;
+    gap: 0 4px;
+    margin: 0;
+  }
+  .match-centre .commentary summary.event-meta {
+    list-style: none;
+    cursor: pointer;
+    border-radius: var(--radius-sm);
+  }
+  .match-centre .commentary summary.event-meta:hover {
+    background-color: var(--surface-soft);
+  }
+  .match-centre .commentary summary.event-meta:focus-visible {
+    outline: 2px solid var(--focus-outline);
+    outline-offset: 2px;
+  }
+  .match-centre .commentary .event-expand {
+    grid-column: 4;
+    grid-row: 1;
+    margin-top: 2px;
+    color: var(--muted);
+  }
+  .match-centre .commentary details[open] .event-expand {
+    transform: rotate(180deg);
+  }
+  .match-centre .commentary .event-meta > .event-kind {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .match-centre .commentary .event-kind:has(> .event-kind-label) {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: subgrid;
+  }
+  .match-centre .commentary .event-kind-label {
+    grid-column: 1;
+  }
+  .match-centre .commentary .event-kind-label + .incident-player {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .match-centre .commentary .event-tag {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+  .match-centre .commentary .event-tag {
+    display: inline-flex;
+    align-items: center;
+    color: var(--muted);
+    font-weight: 500;
+  }
+  .match-centre .commentary .event-meta > .score-chip {
+    grid-column: 2;
+    grid-row: 1;
+    z-index: 1;
+  }
+  .match-centre .commentary .event.goal .score-chip {
+    background: var(--live);
+    color: var(--live-ink);
+    border-color: transparent;
+    font-weight: 700;
+    padding-inline: 6px;
+  }
+  .match-centre .commentary .event-meta > .event-team {
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: stretch;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 18px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    color: var(--muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-xs);
+    font-weight: 600;
+    letter-spacing: var(--tracking-caps);
+    line-height: 1.45;
+    white-space: nowrap;
+  }
+  .match-centre .commentary .event-meta > .event-team::before {
+    content: '';
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--muted);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 12%, transparent);
+  }
+  .match-centre .commentary .event.home .event-team::before {
+    background: var(--home);
+  }
+  .match-centre .commentary .event.away .event-team::before {
+    background: var(--away);
+  }
+  .match-centre .commentary-controls {
+    padding: 6px 0 5px;
+  }
+  .match-centre .commentary-controls .timeline-toolbar {
+    margin: 0;
+  }
+  .shell
+    .match-centre
+    .commentary-controls
+    .timeline-toolbar
+    :is(.commentary-filter-chips > button, .commentary-filter-trigger, .sort-toggle):not(:hover) {
+    border-color: transparent;
+    background: none;
+    box-shadow: none;
+    color: var(--muted);
+  }
+  .shell
+    .match-centre
+    .commentary-controls
+    .timeline-toolbar
+    :is(.commentary-filter-chips > button, .commentary-filter-trigger).is-active {
+    background: var(--surface-solid);
+    border-color: var(--border-strong);
+    color: var(--text);
+  }
+  .match-centre .commentary-filter-menu {
+    border: 1px solid var(--border-strong);
+    border-radius: var(--radius-control);
+    background: var(--surface-elevated);
+    box-shadow: var(--shadow-menu);
+  }
+  .match-centre .commentary-filter-menu button {
+    min-height: var(--control-size);
+    padding: 5px 8px 5px 6px;
+    border: 0;
+    border-radius: var(--radius-sm);
+    background: transparent;
+    color: var(--text);
+    font-family: var(--font-ui);
+    font-size: var(--font-xs);
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      color var(--duration-fast) var(--ease-out),
+      transform var(--duration-fast) var(--ease-out);
+  }
+  .match-centre .commentary-filter-menu button:hover {
+    background: var(--surface-hover);
+  }
+  .match-centre .commentary-filter-menu button:active {
+    background: var(--surface-hover);
+  }
+  .match-centre .commentary-filter-menu button.is-active {
+    background: var(--interactive-soft);
+    color: var(--interactive-text);
+    font-weight: 600;
+  }
+  .match-centre .commentary-filter-menu .filter-menu-count {
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    font-size: var(--font-xs);
+  }
+  .match-centre .commentary-filter-menu button.is-active .filter-menu-count {
+    color: inherit;
+  }
+  .match-centre .commentary-controls .sort-toggle svg {
+    flex: none;
+  }
+  .match-centre .commentary-toolbar-meta .timeline-count {
+    color: var(--muted);
+    font-size: var(--font-xs);
+    line-height: 1.1;
+    white-space: nowrap;
+  }
+  .match-centre .commentary .event-icon svg {
+    width: 14px;
+    height: 14px;
+  }
+  .match-centre .commentary .event-kind {
+    flex: 0 1 auto;
+    min-width: 0;
+    color: var(--text);
+    font-size: var(--font-base);
+    font-weight: 650;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
+  }
+  .match-centre .commentary .event-kind-label {
+    display: block;
+    font-weight: 650;
+  }
+  .match-centre .commentary .event:is(.goal, .red, .own-goal, .major) .event-kind-label {
+    color: var(--text);
+    font-weight: 700;
+  }
+  .match-centre .commentary .event-kind-label + .incident-player {
+    display: block;
+    color: var(--muted);
+    font-size: var(--font-body);
+    font-weight: 500;
+  }
+  .match-centre .commentary :is(.player-on, .player-off) {
+    display: grid;
+    margin-inline-start: calc(-1 * (var(--event-icon-col) + var(--event-gap)));
+    grid-template-columns: var(--event-icon-col) minmax(0, 1fr);
+    gap: var(--event-gap);
+  }
+  .match-centre .commentary .player-off {
+    color: var(--muted);
+    font-weight: 500;
+  }
+  .match-centre .commentary :is(.player-on, .player-off) svg {
+    place-self: start center;
+    margin-top: 0.16em;
+    stroke-width: 2.5;
+    color: var(--live);
+  }
+  .match-centre .commentary .player-off svg {
+    color: var(--danger);
+  }
+  .match-centre .commentary .event p {
+    margin-top: 4px;
+    color: var(--muted);
+    font-size: var(--font-body);
+    font-weight: 400;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+    text-wrap: pretty;
+  }
+  .match-centre .commentary .event.goal .event-icon {
+    color: var(--live);
+  }
+  .match-centre .commentary .event.major .event-icon {
+    color: var(--warning);
+  }
+  .match-centre .commentary .event.own-goal .event-icon,
+  .match-centre .commentary .event.red .event-icon {
+    color: var(--danger);
+  }
+  @media (max-width: 420px) {
+    .shell[data-text-size='150'] .commentary-filter-chips .key-moments-label,
+    .shell[data-text-size='150'] .commentary-controls .sort-toggle-label {
+      display: none;
+    }
+  }
+  @media (max-width: 340px) {
+    .match-centre .commentary-controls .timeline-toolbar {
+      gap: 4px;
+    }
+    .match-centre .commentary-filter-chips > button,
+    .match-centre .commentary-filter-trigger {
+      padding-inline: 7px;
+      font-size: var(--font-xs);
+    }
+    .match-centre .commentary-controls .sort-toggle {
+      padding: 2px 6px;
+    }
+    .match-centre .commentary-controls .sort-toggle-label {
+      display: none;
+    }
+  }
+}

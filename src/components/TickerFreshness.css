@@ -1,0 +1,169 @@
+@layer base, scoreboard;
+
+/* The ticker freshness readout.
+   The strip has one 27px nav row to give, so every state shares a single
+   line: one word, an age and the competition code. Only colour separates
+   them, grouped calmly by what the user can still do with the strip:
+   - fresh / live the word carries full text colour; the feed is current
+   - checking / loading / refreshing
+                    dimmed; a request is in flight and no age is claimed
+   - saved / stale / offline / paused
+                    amber; the visible match is served from saved data
+                    (paused: ESPN rate limit, no request will run until it lifts)
+   - unavailable / error
+                    red; nothing is being served at all, which is worse than saved
+   Red and amber stay distinct on purpose: a saved match may still be read,
+   an unavailable feed may not. Freshness tones from `footerStatus`
+   (live/fresh/stale/offline/error) map onto the same groups, so the ticker
+   and the footer dot can share one derivation without looking alike. */
+
+@layer base {
+  .ticker-freshness {
+    flex-wrap: nowrap;
+  }
+}
+
+@layer scoreboard {
+  .ticker-freshness.is-fresh,
+  .ticker-freshness.is-live {
+    color: var(--text);
+  }
+
+  .ticker-freshness.is-fresh time,
+  .ticker-freshness.is-live time {
+    color: var(--faint);
+  }
+
+  .ticker-freshness.is-checking,
+  .ticker-freshness.is-loading,
+  .ticker-freshness.is-refreshing {
+    color: var(--faint);
+  }
+
+  .ticker-freshness.is-saved,
+  .ticker-freshness.is-stale,
+  .ticker-freshness.is-offline,
+  .ticker-freshness.is-paused {
+    color: var(--warning);
+  }
+
+  .ticker-freshness.is-unavailable,
+  .ticker-freshness.is-error {
+    color: var(--danger);
+  }
+
+  .ticker .ticker-card {
+    grid-template-columns: minmax(72px, 1fr) clamp(110px, 43%, 172px) minmax(72px, 1fr);
+  }
+
+  .ticker-centre {
+    min-width: 0;
+    max-width: 100%;
+    width: 100%;
+  }
+
+  .ticker-team > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ticker-meta {
+    min-width: 0;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .ticker-meta.is-estimated {
+    opacity: 0.78;
+    text-decoration: underline dotted;
+    text-underline-offset: 2px;
+  }
+
+  .ticker-live-cue {
+    max-width: 100%;
+    min-width: 0;
+    overflow: hidden;
+  }
+
+  .ticker-cue-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .ticker-live-cue.is-goal {
+    color: var(--live);
+    text-shadow: var(--text-shadow-live);
+  }
+
+  .ticker-score {
+    text-shadow: var(--text-shadow-score);
+  }
+
+  .ticker-live-cue.is-correction {
+    color: var(--warning);
+  }
+
+  .ticker-live-cue.is-red-card {
+    color: var(--danger);
+  }
+
+  .ticker-red-pip {
+    flex: none;
+    width: 7px;
+    height: 9px;
+    border-radius: 1px;
+    background: var(--danger);
+  }
+
+  .ticker-team.is-scoring-team {
+    color: var(--live);
+  }
+
+  .ticker-team.is-score-corrected {
+    color: var(--warning);
+  }
+
+  .ticker-score.is-score-pulse {
+    animation: ticker-score-pulse var(--duration-ticker-pulse) var(--ease-out);
+  }
+
+  .ticker-card.is-entering {
+    animation: panel-in var(--duration-panel) var(--ease-out);
+  }
+
+  @keyframes ticker-score-pulse {
+    0% {
+      opacity: 0.55;
+      transform: scale(0.96);
+    }
+    55% {
+      opacity: 1;
+      transform: scale(1.04);
+    }
+    100% {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+
+  .ticker.is-reduced-motion .ticker-score.is-score-pulse,
+  .ticker.is-reduced-motion .ticker-card.is-entering,
+  .reduced .ticker-score.is-score-pulse,
+  .reduced .ticker-card.is-entering,
+  .reduced-motion .ticker-score.is-score-pulse,
+  .reduced-motion .ticker-card.is-entering {
+    animation: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .ticker-score.is-score-pulse,
+    .ticker-card.is-entering {
+      animation: none;
+    }
+  }
+}

@@ -1,0 +1,155 @@
+@layer base, scoreboard;
+
+@layer scoreboard {
+  .shell .match-list .live-empty-state {
+    --signal-size: 22px;
+    --signal-gap: 8px;
+    padding: 10px var(--gutter) var(--space-4);
+    color: var(--muted);
+  }
+  .shell .match-list .live-empty-state-head {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+    gap: var(--signal-gap);
+  }
+  .shell .match-list .live-empty-state-signal {
+    display: grid;
+    flex: none;
+    width: var(--signal-size);
+    height: var(--signal-size);
+    place-items: center;
+    border: 0;
+    border-radius: var(--radius-pill);
+    background: var(--surface-soft);
+    color: var(--muted);
+  }
+  .shell .match-list .live-empty-state-head h2 {
+    min-width: 0;
+    margin: 0;
+    overflow-wrap: anywhere;
+    color: var(--text);
+    font-family: var(--font-ui);
+    font-size: var(--font-base);
+    font-weight: 600;
+    line-height: 1.25;
+    letter-spacing: 0;
+    text-wrap: balance;
+  }
+  .shell .match-list .live-empty-state-meta {
+    min-width: 0;
+    margin-top: 2px;
+    margin-inline-start: calc(var(--signal-size) + var(--signal-gap));
+  }
+  .shell .match-list .live-empty-state-message {
+    max-width: none;
+    margin: 0;
+    overflow-wrap: anywhere;
+    color: var(--muted);
+    font-size: var(--font-body);
+    line-height: 1.4;
+  }
+  .shell .match-list .live-empty-state-next {
+    max-width: 100%;
+    margin: 0;
+    overflow-wrap: anywhere;
+    color: var(--muted);
+    font-size: var(--font-body);
+    font-weight: 400;
+    line-height: 1.35;
+    font-variant-numeric: tabular-nums;
+  }
+  .shell .match-list .live-empty-state-recovery,
+  .shell .match-list .live-empty-state-view-all {
+    min-height: var(--control-size-roomy);
+    padding: 5px 11px;
+    margin: 0;
+    color: var(--text);
+    font-family: var(--font-ui);
+    line-height: 1.2;
+    cursor: pointer;
+  }
+  .shell .match-list .live-empty-state-recovery {
+    margin-top: 8px;
+  }
+  .shell .match-list .live-empty-state-recovery:hover:not(:disabled),
+  .shell .match-list .live-empty-state-view-all:hover:not(:disabled) {
+    border-color: var(--accent-border);
+    background: var(--surface-hover);
+    color: var(--text);
+  }
+  .shell .match-list .live-empty-state-recovery:active:not(:disabled),
+  .shell .match-list .live-empty-state-view-all:active:not(:disabled) {
+    transform: translateY(0.5px);
+  }
+  .shell .match-list .live-empty-state-view-all svg {
+    flex: none;
+    color: var(--muted);
+    transition: transform var(--duration-fast) var(--ease-out);
+  }
+  .shell .match-list .live-empty-state-view-all:hover:not(:disabled) svg {
+    transform: translateX(2px);
+  }
+  .shell .match-list .live-empty-state .empty-up-next {
+    width: auto;
+    margin: var(--space-3) calc(-1 * var(--gutter)) 0;
+    text-align: left;
+  }
+  .shell .match-list .live-empty-state-up-next-head {
+    margin: 0 0 6px;
+    padding-inline: var(--gutter);
+  }
+  .shell .match-list .live-empty-state-up-next-head h3 {
+    margin: 0;
+    color: var(--muted);
+    font-family: var(--font-ui);
+    font-size: var(--font-xs);
+    font-weight: 700;
+    letter-spacing: var(--tracking-caps);
+    line-height: 1.2;
+    text-transform: uppercase;
+  }
+  .shell .match-list .live-empty-state-rows {
+    border-top: 1px solid var(--border);
+    border-bottom: 1px solid var(--border);
+    background: transparent;
+  }
+  .shell .match-list .live-empty-state-rows .match-card {
+    color: var(--text);
+  }
+  .shell .match-list .live-empty-state-up-next-action {
+    padding: 10px var(--gutter) 0;
+  }
+  .shell .match-list .live-empty-state-signal {
+    box-shadow:
+      var(--shadow-control),
+      inset 0 0 0 1px var(--border);
+  }
+  .shell .match-list .live-empty-state-recovery,
+  .shell .match-list .live-empty-state-view-all {
+    background-image: var(--control-sheen);
+    box-shadow: var(--shadow-control);
+    transition:
+      background-color var(--duration-fast) var(--ease-out),
+      border-color var(--duration-fast) var(--ease-out),
+      box-shadow var(--duration-fast) var(--ease-out),
+      color var(--duration-fast) var(--ease-out),
+      transform var(--duration-fast) var(--ease-out);
+  }
+  .shell .match-list .live-empty-state-recovery:hover:not(:disabled),
+  .shell .match-list .live-empty-state-view-all:hover:not(:disabled) {
+    box-shadow: var(--shadow-action-hover);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .shell .match-list .live-empty-state-recovery,
+    .shell .match-list .live-empty-state-view-all,
+    .shell .match-list .live-empty-state-view-all svg {
+      transition: none;
+    }
+    .shell .match-list .live-empty-state-view-all:hover:not(:disabled) svg,
+    .shell .match-list .live-empty-state-recovery:active:not(:disabled),
+    .shell .match-list .live-empty-state-view-all:active:not(:disabled) {
+      transform: none;
+    }
+  }
+}

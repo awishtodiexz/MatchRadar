@@ -1,0 +1,1259 @@
+@layer base, scoreboard;
+
+@layer base {
+  .lineups {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-top: 2px;
+  }
+
+  .lineups > [role='tabpanel'] {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .lineups .lineup-tabs {
+    position: sticky;
+    top: calc(var(--tabs-height) + 4px);
+    z-index: 5;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 3px;
+    margin-bottom: 0;
+    padding: 3px;
+  }
+
+  .lineups .lineup-tab {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    min-height: 42px;
+    padding: 5px 9px;
+  }
+
+  .lineups .lineup-tab small:not(.sr-only) {
+    grid-column: 1 / -1;
+    order: 2;
+    white-space: nowrap;
+  }
+
+  .lineups .lineup-tab-copy {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+    min-width: 0;
+  }
+
+  .lineups .lineup-team-name {
+    max-width: 100%;
+    overflow-wrap: break-word;
+    hyphens: auto;
+    text-align: left;
+    white-space: normal;
+  }
+
+  .lineups .lineup-pitch {
+    position: relative;
+    display: grid;
+    align-content: space-around;
+    row-gap: 6px;
+    padding-block: 6px;
+    min-height: calc(clamp(340px, 92vw, 458px) * (0.7 + 0.3 * var(--text-scale, 1)));
+    margin-inline: 0;
+    overflow: hidden;
+    container-type: inline-size;
+  }
+
+  .lineups .lineup-pitch.is-many-rows .pitch-player {
+    min-height: 44px;
+  }
+
+  .lineups .lineup-pitch::before,
+  .lineups .pitch-halfway,
+  .lineups .pitch-circle,
+  .lineups .pitch-spot,
+  .lineups .pitch-box,
+  .lineups .pitch-box::before,
+  .lineups .pitch-box::after,
+  .lineups .pitch-goal-box,
+  .lineups .pitch-arc {
+    position: absolute;
+    pointer-events: none;
+  }
+
+  .lineups .lineup-pitch::before {
+    content: '';
+    inset: 1.49% 2.3cqw;
+  }
+
+  .lineups .pitch-halfway {
+    top: 50%;
+    left: 2.3cqw;
+    right: 2.3cqw;
+  }
+
+  .lineups .pitch-circle {
+    top: calc(50% - 13.45cqw);
+    left: calc(50% - 13.45cqw);
+    width: 26.9cqw;
+    height: 26.9cqw;
+    border-radius: 50%;
+  }
+
+  .lineups .pitch-spot {
+    top: 50%;
+    left: 50%;
+    width: clamp(3px, 1.15cqw, 4px);
+    height: clamp(3px, 1.15cqw, 4px);
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+  }
+
+  .lineups .pitch-box {
+    top: 1.49%;
+    left: 20.3%;
+    width: 59.3%;
+    height: 15.7%;
+  }
+
+  .lineups .pitch-goal-box {
+    top: 1.49%;
+    left: 36.6%;
+    width: 26.9%;
+    height: 5.2%;
+  }
+
+  .lineups .pitch-box-bottom,
+  .lineups .pitch-goal-box-bottom {
+    top: auto;
+    bottom: 1.49%;
+    transform: scaleY(-1);
+  }
+
+  .lineups .pitch-arc {
+    width: clamp(6px, 1.8cqw, 10px);
+    height: clamp(6px, 1.8cqw, 10px);
+  }
+
+  .lineups .pitch-arc-tl {
+    top: 1.49%;
+    left: 2.3cqw;
+    border-radius: 0 0 100% 0;
+  }
+
+  .lineups .pitch-arc-tr {
+    top: 1.49%;
+    right: 2.3cqw;
+    border-radius: 0 0 0 100%;
+  }
+
+  .lineups .pitch-arc-bl {
+    bottom: 1.49%;
+    left: 2.3cqw;
+    border-radius: 0 100% 0 0;
+  }
+
+  .lineups .pitch-arc-br {
+    bottom: 1.49%;
+    right: 2.3cqw;
+    border-radius: 100% 0 0 0;
+  }
+
+  .lineups .pitch-box::before,
+  .lineups .pitch-box::after {
+    content: '';
+    left: 50%;
+    transform: translateX(-50%);
+  }
+
+  .lineups .pitch-box::before {
+    top: 66.7%;
+    width: clamp(3px, 1.15cqw, 4px);
+    height: clamp(3px, 1.15cqw, 4px);
+    border-radius: 50%;
+  }
+
+  .lineups .pitch-box::after {
+    top: 100%;
+    width: 36.3%;
+    height: 22.1%;
+    border-radius: 0 0 100% 100%;
+  }
+
+  .lineups .pitch-row {
+    --pitch-shirt-size: clamp(28px, 8.6cqw, 40px);
+    position: relative;
+    margin-inline: 10px;
+    z-index: 1;
+    display: grid;
+    grid-auto-flow: column;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto;
+    column-gap: 4px;
+  }
+
+  .lineups .pitch-row-n1 .pitch-player {
+    max-width: clamp(180px, 56cqw, 250px);
+  }
+
+  .lineups .pitch-row-n2 {
+    padding-inline: 13.5%;
+  }
+
+  .lineups .pitch-row-n3 {
+    padding-inline: 7%;
+  }
+
+  .lineups .pitch-player {
+    display: grid;
+    grid-row: 1 / -1;
+    grid-template-rows: subgrid;
+    justify-items: center;
+    align-items: start;
+    justify-self: center;
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+    scroll-margin-top: calc(var(--tabs-height) + 56px);
+  }
+
+  .lineups .pitch-shirt-wrap {
+    position: relative;
+    display: inline-flex;
+    width: var(--pitch-shirt-size);
+    height: var(--pitch-shirt-size);
+  }
+
+  .lineups .pitch-shirt {
+    display: grid;
+    place-items: center;
+    width: var(--pitch-shirt-size);
+    height: var(--pitch-shirt-size);
+    border-radius: 50%;
+  }
+
+  .lineups .pitch-corner {
+    position: absolute;
+    display: inline-flex;
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  .lineups .pitch-badge {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    min-width: 14px;
+    height: 14px;
+    border-radius: var(--radius-pill);
+  }
+
+  .lineups .pitch-name-row {
+    grid-row: 3;
+    margin-top: 5px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    width: 100%;
+    min-width: 0;
+    padding-inline: 2px;
+    overflow: visible;
+  }
+
+  .lineups .pitch-name {
+    flex: none;
+    min-width: 0;
+    max-width: var(--pitch-name-max, 100%);
+    overflow-wrap: break-word;
+    hyphens: auto;
+    text-wrap: balance;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
+
+  .lineups .pitch-off {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 1px;
+    white-space: nowrap;
+  }
+
+  .lineups .pitch-inspection {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    margin-inline: 0;
+    padding: 9px var(--space-3);
+    overflow-wrap: break-word;
+  }
+
+  .lineups .inspection-jersey {
+    display: grid;
+    flex: none;
+    place-items: center;
+    width: 28px;
+    height: var(--control-size);
+    border-radius: 50%;
+  }
+
+  .lineups .inspection-copy {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .lineups .inspection-copy > * {
+    display: block;
+  }
+
+  .lineups .lineup-key {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px var(--space-3);
+    margin-inline: 0;
+    padding: 6px var(--space-3) 8px;
+  }
+
+  .lineups .lineup-legend,
+  .lineups .lineup-caption {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 3px 9px;
+    margin: 0;
+  }
+
+  .lineups .lineup-legend {
+    grid-column: 2;
+  }
+
+  .lineups .lineup-caption {
+    grid-column: 1;
+  }
+
+  .lineups .lineup-legend > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 3.5px;
+    white-space: nowrap;
+  }
+
+  @container (max-width: 340px) {
+    .lineups .lineup-key {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .lineups .lineup-caption {
+      grid-column: 1;
+      grid-row: 1;
+    }
+
+    .lineups .lineup-legend {
+      grid-column: 1 / -1;
+      grid-row: 2;
+      gap: 3px 7px;
+    }
+  }
+
+  .lineups .coach-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-3);
+    margin-inline: 0;
+    padding: 7px var(--space-3);
+  }
+
+  .lineups .lineup-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  .lineups .lineup-list li {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    min-width: 0;
+    padding: 7px 0;
+  }
+
+  .lineups .lineup-group li > span:not(.jersey) {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: break-word;
+  }
+
+  .lineups .lineup-group li > small {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 1px;
+    max-width: 42%;
+  }
+
+  .lineups .jersey {
+    flex: none;
+    width: calc(18px * var(--text-scale, 1));
+    text-align: right;
+  }
+
+  .lineups .sub-marker,
+  .lineups .bench-status-used {
+    white-space: nowrap;
+  }
+
+  .lineups .bench-list.is-used-list li {
+    flex-wrap: nowrap;
+    column-gap: 9px;
+  }
+
+  .lineups .bench-list.is-unused-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(210px * var(--text-scale, 1))), 1fr));
+    column-gap: var(--space-4);
+  }
+
+  .lineups .bench-list.is-unused-list li {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: baseline;
+    column-gap: 8px;
+  }
+
+  .lineups .bench-list.is-unused-list li:not(:has(.jersey)) {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .lineups .bench-minute {
+    display: flex;
+    flex: 0 0 calc(38px * var(--text-scale, 1));
+    flex-direction: column;
+  }
+
+  .lineups .bench-name {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+
+  .lineups .bench-list.is-used-list li > .bench-name {
+    flex: 1 1 0;
+  }
+
+  .lineups .bench-meta {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+  }
+
+  .lineups .bench-list.is-used-list li > .bench-meta {
+    flex: none;
+    margin-left: auto;
+  }
+
+  .lineups .bench-meta:empty {
+    display: none;
+  }
+
+  .lineups .sub-for {
+    display: block;
+  }
+
+  .lineups .player-event-notes {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 2px 8px;
+    margin-top: 2px;
+  }
+
+  .lineups .player-event-notes > span {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    white-space: nowrap;
+  }
+
+  .lineups .player-event-notes .note-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 13px;
+    flex: none;
+  }
+
+  .lineups .bench-meta .player-event-notes {
+    flex-direction: column;
+    align-items: stretch;
+    min-width: 0;
+    margin-top: 0;
+  }
+
+  .lineups .bench-meta .player-event-notes > span {
+    display: grid;
+    grid-template-columns: 13px minmax(0, 1fr) auto;
+    align-items: center;
+    column-gap: 4px;
+  }
+
+  .lineups .bench-meta .player-event-notes .note-minute {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .lineups .lineup-roster {
+    margin-inline: 0;
+    overflow: hidden;
+  }
+
+  .lineups .lineup-roster summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    list-style: none;
+    min-height: 36px;
+    padding: 8px var(--space-3);
+  }
+
+  .lineups .lineup-roster .lineup-group {
+    padding: 0 var(--space-3) 8px;
+  }
+
+  .lineups .lineup-roster .player-event-notes {
+    margin-top: 1px;
+  }
+}
+
+@layer scoreboard {
+  .lineups h3.sr-only {
+    margin: -1px;
+    padding: 0;
+    border: 0;
+  }
+
+  .lineups .lineup-card:not(.lineup-pitch-card):not(.lineup-roster) {
+    padding: 10px var(--space-3);
+  }
+
+  .lineups .lineup-pitch-card {
+    container-type: inline-size;
+    overflow: hidden;
+  }
+
+  .shell.theme-light .lineups .lineup-card {
+    background-image: none;
+  }
+
+  .lineups {
+    --lineup-sticky-bg: rgba(var(--panel-rgb), var(--panel-opacity));
+  }
+
+  .shell.theme-light:not(.transparent-panel) .lineups {
+    --lineup-sticky-bg: var(--bg-subtle);
+  }
+
+  .lineups .lineup-tabs {
+    container-type: scroll-state;
+    border: 1px solid color-mix(in srgb, var(--border) 88%, transparent);
+    border-radius: var(--radius-panel);
+    background: var(--bg-subtle);
+    box-shadow: var(--inset-well);
+    transition: box-shadow var(--duration-normal) var(--ease-out);
+  }
+
+  .shell.theme-light .lineups .lineup-tabs {
+    border-color: color-mix(in srgb, var(--border) 95%, transparent);
+    background: color-mix(in srgb, var(--border) 42%, var(--bg-subtle));
+  }
+
+  .lineups .lineup-tabs::before {
+    content: '';
+    position: absolute;
+    top: -6px;
+    right: calc(-1 * var(--gutter));
+    left: calc(-1 * var(--gutter));
+    height: 6px;
+    pointer-events: none;
+  }
+
+  @container scroll-state(stuck: top) {
+    .lineups .lineup-tabs::before {
+      background: var(--lineup-sticky-bg);
+    }
+
+    .lineups .lineup-tabs {
+      box-shadow:
+        var(--shadow-sticky),
+        var(--inset-well),
+        0 -4px 0 4px var(--lineup-sticky-bg),
+        0 0 0 4px var(--lineup-sticky-bg);
+    }
+  }
+
+  .lineups .lineup-tab {
+    border: 0;
+    border-radius: calc(var(--radius-panel) - 3px);
+    background: transparent;
+    color: var(--muted);
+    font-size: var(--font-xs);
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+      background-color var(--duration-normal) var(--ease-out),
+      color var(--duration-normal) var(--ease-out),
+      box-shadow var(--duration-normal) var(--ease-out);
+  }
+
+  .lineups .lineup-tab:active:not(:disabled):not([aria-selected='true']) {
+    background: var(--surface-hover);
+  }
+
+  .lineups .lineup-tab:hover:not([aria-selected='true']) {
+    background: var(--surface-soft);
+    color: var(--text);
+  }
+
+  .lineups .lineup-tab[aria-selected='true'] {
+    background: var(--surface-hover);
+    background-image: var(--control-sheen);
+    box-shadow:
+      inset 0 0 0 1px var(--border-strong),
+      var(--shadow-control);
+    color: var(--text);
+  }
+
+  .shell.theme-light .lineups .lineup-tab[aria-selected='true'] {
+    background: var(--surface-solid);
+  }
+
+  .lineups .lineup-tab .badge {
+    width: 23px;
+    height: 23px;
+    font-size: var(--font-tiny);
+  }
+
+  .lineups .lineup-team-name {
+    font-family: var(--font-scoreboard);
+    font-size: var(--font-base);
+    font-weight: 700;
+    letter-spacing: var(--tracking-subtle);
+    line-height: 1.2;
+  }
+
+  .lineups .lineup-team-name-short {
+    display: none;
+  }
+
+  @media (max-width: 450px) {
+    .lineups .lineup-team-name-full {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .lineups .lineup-team-name-short {
+      display: inline;
+    }
+  }
+
+  @media (max-width: 510px) {
+    .shell[data-text-size='125'] .lineups .lineup-team-name-full {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .shell[data-text-size='125'] .lineups .lineup-team-name-short {
+      display: inline;
+    }
+  }
+
+  @media (max-width: 570px) {
+    .shell[data-text-size='150'] .lineups .lineup-team-name-full {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
+
+    .shell[data-text-size='150'] .lineups .lineup-team-name-short {
+      display: inline;
+    }
+  }
+
+  .lineups .lineup-tab-formation {
+    color: color-mix(in srgb, var(--muted) 88%, var(--text));
+    font-family: var(--font-scoreboard);
+    font-size: var(--font-xs);
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    letter-spacing: var(--tracking-caps);
+    line-height: 1.1;
+    white-space: nowrap;
+  }
+
+  .lineups .lineup-pitch {
+    background:
+      radial-gradient(ellipse at center, transparent 42%, var(--pitch-edge)),
+      repeating-linear-gradient(180deg, var(--pitch-bg) 0 11.11%, var(--pitch-stripe) 11.11% 22.22%);
+  }
+
+  .lineups .lineup-pitch::before,
+  .lineups .pitch-circle,
+  .lineups .pitch-box,
+  .lineups .pitch-box::after,
+  .lineups .pitch-goal-box {
+    border: 1px solid var(--pitch-line);
+  }
+
+  .lineups .pitch-box,
+  .lineups .pitch-box::after,
+  .lineups .pitch-goal-box {
+    border-top: 0;
+  }
+
+  .lineups .pitch-halfway {
+    border-top: 1px solid var(--pitch-line);
+  }
+
+  .lineups .pitch-arc-tl {
+    border-right: 1px solid var(--pitch-line);
+    border-bottom: 1px solid var(--pitch-line);
+  }
+
+  .lineups .pitch-arc-tr {
+    border-bottom: 1px solid var(--pitch-line);
+    border-left: 1px solid var(--pitch-line);
+  }
+
+  .lineups .pitch-arc-bl {
+    border-top: 1px solid var(--pitch-line);
+    border-right: 1px solid var(--pitch-line);
+  }
+
+  .lineups .pitch-arc-br {
+    border-top: 1px solid var(--pitch-line);
+    border-left: 1px solid var(--pitch-line);
+  }
+
+  .lineups .pitch-spot,
+  .lineups .pitch-box::before {
+    background: var(--pitch-line);
+  }
+
+  .lineups .pitch-player {
+    border-radius: var(--radius-control);
+  }
+
+  .lineups .pitch-shirt {
+    border: 2px solid var(--pitch-token-border);
+    background: var(--kit, var(--pitch-token-bg));
+    box-shadow: var(--pitch-shirt-shadow), var(--pitch-token-shadow);
+    color: var(--kit-ink, var(--pitch-token-fg));
+    font-family: var(--font-scoreboard);
+    font-size: calc(clamp(12px, calc(var(--pitch-shirt-size) * 0.46), 18px) * (0.7 + 0.3 * var(--text-scale, 1)));
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    line-height: 1;
+    transition:
+      transform var(--duration-fast) var(--ease-out),
+      box-shadow var(--duration-fast) var(--ease-out);
+  }
+
+  .lineups .pitch-shirt.is-keeper {
+    background: var(--pitch-keeper-bg);
+    color: var(--pitch-keeper-fg);
+  }
+
+  /* The scoreboard font's line box centres the advance box, not the digit
+     ink: ink sits ~0.15em high in the rendered shirt, so nudge down
+     optically (horizontal ink is already centred). */
+  .lineups .pitch-shirt-number {
+    display: inline-block;
+    transform: translate(0.01em, 0.15em);
+  }
+
+  .lineups .pitch-shirt.is-no-number {
+    font-size: calc(clamp(10px, 3.2cqw, 12px) * (0.7 + 0.3 * var(--text-scale, 1)));
+    letter-spacing: var(--tracking-subtle);
+  }
+
+  .lineups .pitch-shirt-wrap {
+    transition: transform var(--duration-fast) var(--ease-out);
+  }
+
+  .lineups .pitch-player:hover .pitch-shirt-wrap {
+    transform: translateY(-2px) scale(1.04);
+  }
+
+  .lineups .pitch-player:hover .pitch-shirt {
+    box-shadow:
+      var(--pitch-shirt-shadow),
+      0 0 0 3px color-mix(in srgb, var(--pitch-text) 50%, transparent),
+      var(--pitch-token-shadow);
+  }
+
+  .lineups .pitch-player:active .pitch-shirt-wrap {
+    transform: scale(0.95);
+  }
+
+  .lineups .pitch-player.is-inspected .pitch-shirt-wrap {
+    transform: none;
+  }
+
+  .lineups .pitch-player.is-inspected .pitch-shirt {
+    box-shadow:
+      0 0 0 2px var(--pitch-text),
+      var(--pitch-token-shadow);
+  }
+
+  .shell .lineups .pitch-player:focus-visible {
+    outline: none;
+  }
+
+  .lineups .pitch-player:focus-visible .pitch-shirt {
+    outline: 2px solid var(--pitch-text);
+    outline-offset: 3px;
+  }
+
+  .lineups .pitch-name {
+    padding-inline: 2px;
+    filter: grayscale(1);
+    color: var(--pitch-text);
+    font-size: calc(clamp(11px, 3.4cqw, 13px) * (0.7 + 0.3 * var(--text-scale, 1)));
+    font-weight: 500;
+    line-height: 1.3;
+    text-shadow: var(--pitch-name-shadow);
+  }
+
+  .lineups .pitch-off {
+    padding: 0 5px;
+    border: 1px solid color-mix(in srgb, var(--pitch-text) 45%, transparent);
+    border-radius: var(--radius-pill);
+    background: var(--pitch-badge-assist-bg);
+    color: var(--pitch-text);
+    font-family: var(--font-scoreboard);
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+    grid-row: 2;
+    margin-top: 2px;
+    min-height: 16px;
+    font-size: var(--font-xs);
+    line-height: 1;
+    box-shadow:
+      0 0 0 1.5px color-mix(in srgb, var(--pitch-bg) 50%, var(--pitch-stripe) 50%),
+      var(--pitch-marker-shadow);
+  }
+
+  .lineups .lineup-pitch.is-many-rows .pitch-off-corner {
+    min-height: 14px;
+    margin-top: 1px;
+  }
+
+  .lineups .pitch-corner-tl,
+  .lineups .pitch-corner-bl {
+    right: calc(100% + var(--badge-gap, 1px));
+  }
+  .lineups .pitch-corner-tr,
+  .lineups .pitch-corner-br {
+    left: calc(100% + var(--badge-gap, 1px));
+  }
+  .lineups .pitch-corner-tl,
+  .lineups .pitch-corner-tr {
+    top: 0;
+  }
+  .lineups .pitch-corner-bl,
+  .lineups .pitch-corner-br {
+    bottom: 0;
+  }
+  @container (width < 340px) {
+    .lineups .pitch-row-n5 {
+      --badge-gap: -3px;
+      margin-inline: 5px;
+    }
+  }
+
+  .lineups .pitch-off svg {
+    flex: none;
+    color: var(--sub-off);
+  }
+
+  .lineups .pitch-badge {
+    box-shadow:
+      0 0 0 1.5px color-mix(in srgb, var(--pitch-bg) 50%, var(--pitch-stripe) 50%),
+      var(--pitch-marker-shadow);
+    font-family: var(--font-scoreboard);
+    font-size: var(--font-tiny);
+    font-weight: 700;
+    line-height: 1;
+  }
+
+  .lineups .pitch-badge b {
+    font-weight: 700;
+  }
+
+  .lineups .badge-goal {
+    background: var(--pitch-badge-goal-bg);
+    color: var(--football-mark);
+  }
+
+  .lineups .badge-assist {
+    border: 1px solid color-mix(in srgb, var(--pitch-text) 42%, transparent);
+    background: var(--pitch-badge-assist-bg);
+    color: var(--pitch-badge-assist-fg);
+  }
+
+  .lineups .badge-og {
+    background: var(--pitch-badge-goal-bg);
+    color: var(--own-goal-seam);
+  }
+
+  .lineups .pitch-badge.has-count {
+    padding-inline: 1px;
+    font-size: var(--font-tiny);
+  }
+
+  .lineups .badge-goal.has-count {
+    padding-inline: 1px;
+  }
+
+  .lineups .badge-cards.is-bench-dismissal {
+    outline: 1px dashed color-mix(in srgb, var(--pitch-text) 75%, transparent);
+    outline-offset: 1px;
+    opacity: 0.92;
+  }
+
+  .lineups .badge-cards {
+    gap: 0;
+    box-shadow: none;
+  }
+
+  .lineups .badge-cards .match-card-icon {
+    box-shadow:
+      0 0 0 1.5px color-mix(in srgb, var(--pitch-bg) 50%, var(--pitch-stripe) 50%),
+      var(--pitch-name-shadow);
+  }
+
+  .lineups .badge-cards .card-yellow {
+    background: var(--card-yellow-pitch);
+  }
+
+  .lineups .badge-cards .card-yellow.is-pair + .card-red.is-pair {
+    margin-left: 1.5px;
+  }
+
+  .lineups .pitch-inspection {
+    background: var(--surface-elevated);
+    font-size: var(--font-base);
+  }
+
+  .lineups .inspection-copy strong {
+    font-weight: 650;
+  }
+
+  .lineups .inspection-copy > span {
+    margin-top: 2px;
+    font-size: var(--font-body);
+    color: var(--muted);
+  }
+
+  .lineups .inspection-jersey {
+    border: 1px solid var(--border-strong);
+    background: var(--kit, var(--pitch-token-bg));
+    color: var(--kit-ink, var(--pitch-token-fg));
+    font-family: var(--font-scoreboard);
+    font-size: var(--font-base);
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+  }
+
+  .lineups .inspection-jersey.is-keeper {
+    background: var(--pitch-keeper-bg);
+    color: var(--pitch-keeper-fg);
+  }
+
+  .lineups .inspection-jersey.is-no-number {
+    font-size: var(--font-xs);
+    letter-spacing: var(--tracking-subtle);
+  }
+
+  .lineups .inspection-close {
+    flex: none;
+    width: 24px;
+    height: 24px;
+  }
+
+  .lineups .lineup-key {
+    border-top: 1px solid var(--card-border);
+    color: var(--muted);
+    font-size: var(--font-xs);
+    line-height: 1.3;
+  }
+
+  .lineups .lineup-key .pitch-badge {
+    box-shadow: none;
+  }
+
+  .lineups .lineup-key .badge-goal.pitch-badge,
+  .lineups .lineup-key .badge-og.pitch-badge {
+    box-shadow: 0 0 0 1px var(--border-strong);
+  }
+
+  .lineups .legend-sub-off {
+    color: var(--sub-off);
+  }
+
+  .lineups .lineup-help-toggle {
+    grid-column: 3;
+    justify-self: end;
+    width: 28px;
+    height: var(--control-size);
+  }
+
+  @container (max-width: 340px) {
+    .lineups .lineup-help-toggle {
+      grid-column: 2;
+      grid-row: 1;
+    }
+  }
+
+  .lineups .lineup-help {
+    margin: 0;
+    padding: 8px var(--space-3) 10px;
+    border-top: 1px solid var(--row-hairline);
+    color: var(--muted);
+    font-size: var(--font-xs);
+    line-height: 1.45;
+  }
+
+  .lineups .lineup-help p {
+    margin: 0;
+  }
+
+  .lineups .coach-row {
+    color: var(--muted);
+    font-size: var(--font-xs);
+  }
+
+  .lineups .coach-row strong {
+    color: var(--text);
+    font-weight: 600;
+    overflow-wrap: anywhere;
+    text-align: right;
+  }
+
+  .lineups .lineup-pitch-card .coach-row {
+    border-top: 1px solid var(--row-hairline);
+  }
+
+  .lineups > [role='tabpanel'] > .field-note {
+    margin: 0;
+  }
+
+  .lineups .lineup-card > .lineup-section-title {
+    justify-content: flex-start;
+    gap: 6px;
+    margin: 0 0 6px;
+    padding: 0 0 6px;
+    border-bottom: 1px solid var(--row-hairline);
+  }
+
+  .lineups .roster-group-title {
+    margin: 4px 0 0;
+    padding-block: 4px;
+    border-bottom: 1px solid var(--border);
+    letter-spacing: var(--tracking-label);
+    text-transform: uppercase;
+    color: var(--muted);
+    font-size: var(--font-xs);
+    font-weight: 600;
+  }
+
+  .lineups .lineup-list li {
+    border-bottom: 1px solid var(--row-hairline);
+    font-size: var(--font-base);
+    line-height: 1.3;
+  }
+
+  .shell.theme-light .lineups :is(.inspection-copy, .bench-name, .jersey, .lineup-section-title) {
+    filter: grayscale(1);
+  }
+
+  .lineups .lineup-list li:last-child {
+    border-bottom: 0;
+    padding-bottom: 2px;
+  }
+
+  .lineups .lineup-group li > small {
+    color: var(--muted);
+    font-size: var(--font-xs);
+    line-height: 1.35;
+    text-align: right;
+  }
+
+  .lineups .lineup-list abbr[title] {
+    cursor: help;
+    text-decoration: none;
+  }
+
+  .lineups .jersey {
+    color: var(--muted);
+    font-family: var(--font-scoreboard);
+    font-size: var(--font-base);
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+  }
+
+  .lineups .sub-marker {
+    font-family: var(--font-scoreboard);
+    font-size: var(--font-body);
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+  }
+
+  .lineups .sub-marker {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+
+  .lineups .sub-marker.on {
+    color: var(--win);
+  }
+
+  .lineups .sub-marker.off {
+    color: var(--sub-off);
+  }
+
+  .lineups .bench-status-used {
+    color: var(--muted);
+    font-size: var(--font-xs);
+    font-weight: 600;
+  }
+
+  .lineups .bench-list li.is-used .bench-name {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .lineups .bench-list.is-used-list li {
+    align-items: center;
+  }
+
+  .lineups .lineup-section-title[data-count]::after {
+    content: attr(data-count);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    margin-left: auto;
+    min-width: 18px;
+    height: 1.2em;
+    padding: 0 5px;
+    border-radius: var(--radius-pill);
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    line-height: 1;
+  }
+
+  .lineups .bench-list li.is-unused .bench-name {
+    color: color-mix(in srgb, var(--text) 78%, var(--muted));
+  }
+
+  .lineups .sub-for {
+    color: var(--muted);
+    font-size: var(--font-xs);
+    font-weight: 400;
+  }
+
+  .lineups .bench-pos {
+    color: var(--muted);
+    font-size: var(--font-xs);
+  }
+
+  .lineups .player-event-notes {
+    color: color-mix(in srgb, var(--text) 82%, var(--muted));
+    font-size: var(--font-xs);
+    font-weight: 500;
+    line-height: 1.3;
+  }
+
+  .lineups .player-event-notes > span.is-goal-note {
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .lineups .player-event-notes .note-assist-icon {
+    min-width: 13px;
+    height: 13px;
+    box-shadow: none;
+    font-size: var(--font-tiny);
+  }
+
+  .lineups .player-event-notes svg {
+    flex: none;
+  }
+
+  .lineups .lineup-roster {
+    overflow: hidden;
+  }
+
+  .lineups .lineup-roster summary {
+    color: var(--text);
+    font-size: var(--font-base);
+    font-weight: 650;
+    cursor: pointer;
+    transition: background-color var(--duration-fast) var(--ease-out);
+  }
+
+  .lineups .lineup-roster summary:hover {
+    background: var(--surface-hover);
+  }
+
+  .lineups .lineup-roster summary:focus-visible {
+    outline: 2px solid var(--focus-outline);
+    outline-offset: -2px;
+  }
+
+  .lineups .lineup-roster summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .lineups .lineup-roster .disclosure-chevron {
+    order: 1;
+    margin-left: auto;
+  }
+
+  .lineups .lineup-roster[open] .disclosure-chevron {
+    transform: rotate(90deg);
+  }
+
+  .lineups .lineup-roster .lineup-group:last-child li:last-child {
+    border-bottom: 0;
+  }
+}
